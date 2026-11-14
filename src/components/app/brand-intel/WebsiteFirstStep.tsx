@@ -55,7 +55,7 @@ export default function WebsiteFirstStep({ initialUrl = '', onApplied, onManual 
    * sign-in window couldn't be relied on: after Facebook's pages it no longer knew it had been
    * opened by setup, so it stayed open on Connected Accounts and people lost their place. */
   const connect = async (source: SocialSource) => {
-    localStorage.setItem('outstand_connect_platform', source);
+    localStorage.setItem('uri_connect_platform', source);
     localStorage.setItem(SETUP_RETURN_KEY, JSON.stringify({ source, at: Date.now() }));
     setConnecting(true);
     setConnectNote('');

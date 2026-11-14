@@ -4,7 +4,7 @@ import { STORE_KEYS } from './store.config';
 import { getActiveBrandIdForUser, wipeUserData } from '@/src/utils/userStorage.util';
 
 // Any call that connects, finalizes or disconnects a social account goes to a /connect/ or
-// /connections/ path (Facebook, Instagram, TikTok, LinkedIn, X, Outstand). When one succeeds,
+// /connections/ path (Facebook, Instagram, TikTok, LinkedIn, X). When one succeeds,
 // the connected-accounts tracker (src/hooks/useConnectedAccounts) is told to refresh.
 const CONNECTION_CHANGE = /(^|\/)(connect|connections)(\/|$|\?)/;
 
