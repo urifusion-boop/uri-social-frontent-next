@@ -212,7 +212,14 @@ export default function ContentLibraryPage() {
           has_image: false,
         });
       }
-      setItems(Array.from(byId.values()));
+      // Newest first. The calendar comes back in that order, but the videos above are appended after it, so a
+      // video saved a minute ago landed at the very bottom. parseApiDate: images send UTC with no zone, videos
+      // with "+00:00", and plain new Date() would read the first kind as local time.
+      const madeAt = (d: ContentDraft) => {
+        const t = d.created_at ? parseApiDate(d.created_at).getTime() : NaN;
+        return Number.isNaN(t) ? 0 : t;
+      };
+      setItems(Array.from(byId.values()).sort((a, b) => madeAt(b) - madeAt(a)));
     } catch {
       setError(true);
     } finally {
