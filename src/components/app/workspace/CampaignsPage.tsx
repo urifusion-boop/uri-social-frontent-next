@@ -4263,7 +4263,7 @@ export function ResultCard({
         if (st.status === 'pending') {
           setLaunchError(
             st.last_launch_error
-              ? `The launch didn't go through: ${st.last_launch_error} Nothing was charged — you can launch again.`
+              ? `The launch didn't go through. ${st.last_launch_error} Nothing was charged — you can launch again.`
               : "The launch didn't go through. Nothing was charged — you can launch again."
           );
         } else if (st.status === 'expired') {
