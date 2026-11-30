@@ -1,4 +1,5 @@
 import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
+import { cleanErrorFields, isTechnical, plainError, validationSentence } from '@/src/utils/plainError';
 import { EventBus, EVENTS } from '@/src/services/EventBus';
 import { STORE_KEYS } from './store.config';
 import { getActiveBrandIdForUser, wipeUserData } from '@/src/utils/userStorage.util';
@@ -65,6 +66,15 @@ class UriHttpClient {
         if (method && method !== 'get' && CONNECTION_CHANGE.test(response.config.url ?? '')) {
           EventBus.emit(EVENTS.CONNECTIONS_CHANGED);
         }
+        // A "200 but failed" reply and any saved error text (a failed publish, a failed
+        // launch) reach the screen as written: technical text becomes a plain sentence.
+        const data = response.data as Record<string, unknown> | null;
+        if (data && typeof data === 'object') {
+          if (data.status === false && typeof data.responseMessage === 'string') {
+            data.responseMessage = plainError(data.responseMessage, Number(data.responseCode) || 500);
+          }
+          cleanErrorFields(data);
+        }
         return response;
       },
       (error: AxiosError) => {
@@ -124,7 +134,51 @@ class UriHttpClient {
     return getActiveBrandIdForUser();
   }
 
+  /**
+   * Every error the app shows passes through here, so this is where it becomes readable:
+   * the server's message (detail / responseMessage) with technical text swapped for a plain
+   * sentence, a validation list as one sentence, an HTML error page or empty body as a
+   * sentence for its status. `.message` is set too, so `err.message` reads well.
+   */
+  private static makeReadable(error: AxiosError) {
+    if (!error.response) {
+      // No reply: offline, a timeout, the server unreachable. A cancelled request is left alone.
+      if (error.code !== 'ERR_CANCELED') error.message = plainError(error.message, 0);
+      return;
+    }
+    const status = error.response.status;
+    let data = error.response.data as unknown;
+    if (data === undefined || data === null || data === '' || typeof data === 'string') {
+      const text = typeof data === 'string' ? data : '';
+      data = { detail: text && !isTechnical(text) && text.length < 300 ? text : plainError(text, status) };
+      error.response.data = data;
+    }
+    const d = data as Record<string, unknown>;
+    const fromList = validationSentence(d.detail);
+    if (fromList) {
+      d.detail_list = d.detail;
+      d.detail = fromList;
+    } else if (typeof d.detail === 'string') {
+      d.detail = plainError(d.detail, status);
+    } else if (d.detail && typeof d.detail === 'object') {
+      const inner = d.detail as Record<string, unknown>;
+      for (const key of ['message', 'detail', 'error', 'reason']) {
+        if (typeof inner[key] === 'string') inner[key] = plainError(inner[key], status);
+      }
+    }
+    if (typeof d.responseMessage === 'string') d.responseMessage = plainError(d.responseMessage, status);
+    cleanErrorFields(d);
+    const inner = d.detail && typeof d.detail === 'object' ? (d.detail as Record<string, unknown>) : null;
+    const message =
+      (typeof d.detail === 'string' && d.detail) ||
+      (typeof inner?.message === 'string' && inner.message) ||
+      (typeof d.responseMessage === 'string' && d.responseMessage) ||
+      plainError('', status);
+    Object.defineProperty(error.response, 'message', { value: message, enumerable: false, configurable: true });
+  }
+
   private static async handleErrorResponse(error: AxiosError) {
+    this.makeReadable(error);
     if (error.response) {
       // Callers receive the response itself (err.data.detail), but many read
       // it the standard axios way (err.response.data.detail) and so lost the

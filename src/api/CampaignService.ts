@@ -1158,6 +1158,8 @@ export class CampaignService {
     campaign_id: string;
     platform: string;
     last_launch_error: string;
+    /** Anything the client should know about how it launched (e.g. a post run as a new ad). */
+    launch_note?: string;
   }> {
     return (await UriHttpClient.getClient().get(`/jane-ads/meta/plan/${planId}/status`)).data;
   }

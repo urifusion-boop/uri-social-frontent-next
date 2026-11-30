@@ -1,4 +1,5 @@
 'use client';
+import { plainError, readable } from '@/src/utils/plainError';
 
 import { SETUP_RETURN_KEY } from '@/src/components/app/brand-intel/setupReturn';
 import { IS_PRODUCTION } from '@/src/configs/env.config';
@@ -7401,7 +7402,7 @@ const PlaybookPage = ({
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save profile. Please try again.';
+      const msg = err instanceof Error ? plainError(err.message) : 'Failed to save profile. Please try again.';
       alert(msg);
     } finally {
       setSaving(false);
@@ -10380,7 +10381,7 @@ const SettingsPage = ({
       }, 2000);
     } catch (err: unknown) {
       const e = err as { data?: { detail?: string; responseMessage?: string }; message?: string };
-      setPasswordError(e?.data?.detail || e?.data?.responseMessage || e?.message || 'Failed to change password.');
+      setPasswordError(e?.data?.detail || e?.data?.responseMessage || readable(e?.message) || 'Failed to change password.');
     } finally {
       setPasswordLoading(false);
     }

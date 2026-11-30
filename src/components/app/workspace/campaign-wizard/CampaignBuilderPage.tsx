@@ -1,3 +1,4 @@
+import { plainError } from '@/src/utils/plainError';
 /**
  * The real top-level page behind the sidebar's "Campaigns" entry (nav id
  * 'campaign-wizard' — named "New Campaign Builder" while the old chat-driven
@@ -46,8 +47,8 @@ const PINK = '#C2185B';
 function extractErrorMessage(e: unknown, fallback: string): string {
   const obj = e as { response?: { data?: { detail?: unknown } }; data?: { detail?: unknown } } | null;
   const detail = obj?.response?.data?.detail ?? obj?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  if (e instanceof Error && e.message) return e.message;
+  if (typeof detail === 'string' && detail) return plainError(detail);
+  if (e instanceof Error && e.message) return plainError(e.message);
   return fallback;
 }
 

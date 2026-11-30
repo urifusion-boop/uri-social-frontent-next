@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { useRef, useState } from 'react';
 import { SocialMediaAgentService } from '@/src/api/SocialMediaAgentService';
@@ -142,7 +143,7 @@ export default function VideoEditForm({ onEditComplete }: VideoEditFormProps) {
       startPolling(res.responseData.job_id);
     } catch (err: unknown) {
       setPhase('failed');
-      const message = err instanceof Error ? err.message : 'Upload failed. Please try again.';
+      const message = err instanceof Error ? plainError(err.message) : 'Upload failed. Please try again.';
       ToastService.showToast(message, ToastTypeEnum.Error);
     }
   };
