@@ -58,7 +58,9 @@ export class PublicFormsService {
    * err.data.detail — a string for 429, a list of field errors for a 422.
    */
   static errorMessage(err: unknown, fallback: string): string {
-    const detail = (err as { data?: { detail?: unknown } })?.data?.detail;
+    const data = (err as { data?: { detail?: unknown; detail_list?: unknown } })?.data;
+    // The HTTP client turns a 422's field list into a sentence and keeps the list here.
+    const detail = Array.isArray(data?.detail_list) ? data?.detail_list : data?.detail;
     if (typeof detail === 'string') return detail;
     if (Array.isArray(detail)) {
       const field = (detail[0] as { loc?: unknown[] } | undefined)?.loc?.slice(-1)[0];

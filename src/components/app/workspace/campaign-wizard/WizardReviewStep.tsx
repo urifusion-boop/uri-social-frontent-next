@@ -1,3 +1,4 @@
+import { plainError } from '@/src/utils/plainError';
 /**
  * Step 6 — the only step that actually talks to the backend. Composes everything
  * collected in steps 1-5 into the one message planFromMessage takes, then reuses the
@@ -65,8 +66,8 @@ function goalPayload(objective: WizardObjectiveValue, onPlatform: string): Parti
 function extractErrorMessage(e: unknown, fallback: string): string {
   const obj = e as { response?: { data?: { detail?: unknown } }; data?: { detail?: unknown } } | null;
   const detail = obj?.response?.data?.detail ?? obj?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  if (e instanceof Error && e.message) return e.message;
+  if (typeof detail === 'string' && detail) return plainError(detail);
+  if (e instanceof Error && e.message) return plainError(e.message);
   return fallback;
 }
 
