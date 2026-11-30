@@ -229,7 +229,10 @@ export default function ContentLibraryPage({
           has_image: false,
         });
       }
-      setItems(Array.from(byId.values()));
+      // Newest first, whichever request a post came from. Video drafts were appended
+      // after everything else, so a video just saved landed at the bottom of a long list.
+      const created = (d: ContentDraft) => (d.created_at ? parseApiDate(d.created_at).getTime() || 0 : 0);
+      setItems(Array.from(byId.values()).sort((a, b) => created(b) - created(a)));
     } catch {
       setError(true);
     } finally {
