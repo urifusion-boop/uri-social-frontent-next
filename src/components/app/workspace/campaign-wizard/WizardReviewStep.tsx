@@ -1,4 +1,3 @@
-import { plainError } from '@/src/utils/plainError';
 /**
  * Step 6 — the only step that actually talks to the backend. Composes everything
  * collected in steps 1-5 into the one message planFromMessage takes, then reuses the
@@ -25,6 +24,7 @@ import { plainError } from '@/src/utils/plainError';
  *    was still working, had failed, or needed a retry.
  */
 'use client';
+import { plainError } from '@/src/utils/plainError';
 import { useEffect, useRef, useState } from 'react';
 import {
   AdFormat,

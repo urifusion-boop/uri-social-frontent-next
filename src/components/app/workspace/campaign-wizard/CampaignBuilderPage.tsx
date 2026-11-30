@@ -1,4 +1,3 @@
-import { plainError } from '@/src/utils/plainError';
 /**
  * The real top-level page behind the sidebar's "Campaigns" entry (nav id
  * 'campaign-wizard' — named "New Campaign Builder" while the old chat-driven
@@ -18,6 +17,7 @@ import { plainError } from '@/src/utils/plainError';
  * logic needed.
  */
 'use client';
+import { plainError } from '@/src/utils/plainError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '@/src/hooks/useIsMobile';
 import { CampaignCard, PLATFORM_CHOICES, uid } from '../CampaignsPage';
