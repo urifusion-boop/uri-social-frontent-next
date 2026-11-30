@@ -3704,11 +3704,9 @@ export function ConnectMetaAdsLink({ children }: { children: React.ReactNode }) 
     <a
       href={href}
       onClick={(e) => {
-        // Android: keep Facebook's sign-in in the browser instead of the Facebook app.
-        const target = keepInBrowser(href);
-        if (target === href) return;
+        // Keep Facebook's sign-in in the browser instead of the Facebook app.
         e.preventDefault();
-        window.location.href = target;
+        window.location.href = keepInBrowser(href);
       }}
       style={{
         display: 'inline-block',
