@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { ReactElement } from 'react';
 import {
@@ -704,7 +705,7 @@ const DraftCard = ({ draft: initialDraft, onRefresh, selectable, selected, onSel
         ToastService.showToast(response.responseMessage || 'Edit failed', ToastTypeEnum.Error);
       }
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Edit failed';
+      const errorMessage = error instanceof Error ? plainError(error.message) : 'Edit failed';
       EventBus.emit(EVENTS.IMAGE_EDIT_FAILED, {
         draftId,
         error: errorMessage,
@@ -746,7 +747,7 @@ const DraftCard = ({ draft: initialDraft, onRefresh, selectable, selected, onSel
         ToastService.showToast(response.responseMessage || 'Undo failed', ToastTypeEnum.Error);
       }
     } catch (error: unknown) {
-      ToastService.showToast(error instanceof Error ? error.message : 'Undo failed', ToastTypeEnum.Error);
+      ToastService.showToast(error instanceof Error ? plainError(error.message) : 'Undo failed', ToastTypeEnum.Error);
     } finally {
       setEditLoading(false);
     }

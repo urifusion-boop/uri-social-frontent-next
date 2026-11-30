@@ -17,6 +17,7 @@
  * logic needed.
  */
 'use client';
+import { plainError } from '@/src/utils/plainError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '@/src/hooks/useIsMobile';
 import { CampaignCard, PLATFORM_CHOICES, uid } from '../CampaignsPage';
@@ -46,8 +47,8 @@ const PINK = '#C2185B';
 function extractErrorMessage(e: unknown, fallback: string): string {
   const obj = e as { response?: { data?: { detail?: unknown } }; data?: { detail?: unknown } } | null;
   const detail = obj?.response?.data?.detail ?? obj?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  if (e instanceof Error && e.message) return e.message;
+  if (typeof detail === 'string' && detail) return plainError(detail);
+  if (e instanceof Error && e.message) return plainError(e.message);
   return fallback;
 }
 

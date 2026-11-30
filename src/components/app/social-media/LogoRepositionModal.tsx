@@ -1,3 +1,4 @@
+import { plainError } from '@/src/utils/plainError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Box, Button, Typography, CircularProgress } from '@mui/material';
 import { MdClose } from 'react-icons/md';
@@ -209,7 +210,7 @@ export default function LogoRepositionModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the new logo position. Please try again.');
+      setError(err instanceof Error ? plainError(err.message) : 'Could not save the new logo position. Please try again.');
     } finally {
       setSaving(false);
     }

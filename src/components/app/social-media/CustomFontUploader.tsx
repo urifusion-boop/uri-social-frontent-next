@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useState, useRef } from 'react';
@@ -105,7 +106,7 @@ export default function CustomFontUploader({ onFontAnalyzed, onAllDone, onCancel
         setStatuses((prev) => ({ ...prev, [file.name]: 'error' }));
         setErrors((prev) => ({
           ...prev,
-          [file.name]: err instanceof Error ? err.message : 'Upload failed. Please try again.',
+          [file.name]: err instanceof Error ? plainError(err.message) : 'Upload failed. Please try again.',
         }));
       }
     }

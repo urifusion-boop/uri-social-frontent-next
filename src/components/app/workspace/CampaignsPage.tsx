@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { CalendarPlus, Check, Copy, Loader2, MapPin, Music2, Pause, Pencil, Play, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -265,8 +266,8 @@ function launchStillRunning(e: unknown): boolean {
 function extractErrorMessage(e: unknown, fallback: string): string {
   const obj = e as { response?: { data?: { detail?: unknown } }; data?: { detail?: unknown } } | null;
   const detail = obj?.response?.data?.detail ?? obj?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  if (e instanceof Error && e.message) return e.message;
+  if (typeof detail === 'string' && detail) return plainError(detail);
+  if (e instanceof Error && e.message) return plainError(e.message);
   return fallback;
 }
 
@@ -4250,7 +4251,8 @@ export function ResultCard({
           launch: {
             campaign_id: st.campaign_id,
             status: 'paused',
-            note: 'It is now with the platform for its usual ad review before it starts showing.',
+            note:
+              st.launch_note || 'It is now with the platform for its usual ad review before it starts showing.',
             ads_manager_url: '',
             platform: (st.platform || undefined) as 'tiktok' | 'meta' | 'google' | undefined,
           },
@@ -4263,7 +4265,7 @@ export function ResultCard({
         if (st.status === 'pending') {
           setLaunchError(
             st.last_launch_error
-              ? `The launch didn't go through: ${st.last_launch_error} Nothing was charged — you can launch again.`
+              ? `The launch didn't go through. ${st.last_launch_error} Nothing was charged — you can launch again.`
               : "The launch didn't go through. Nothing was charged — you can launch again."
           );
         } else if (st.status === 'expired') {

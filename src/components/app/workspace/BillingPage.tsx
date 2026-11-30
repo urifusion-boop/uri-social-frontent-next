@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 /**
  * Billing Page Component for Workspace
@@ -464,7 +465,7 @@ export default function BillingPage({ onBack, initialTab = 'overview', focusBuyC
       }
     } catch (error: unknown) {
       console.error('Payment initialization failed:', error);
-      alert(error instanceof Error ? error.message : 'Failed to initialize payment. Please try again.');
+      alert(error instanceof Error ? plainError(error.message) : 'Failed to initialize payment. Please try again.');
       setSubscribing(null);
       setConfirmTier(null);
     }
@@ -501,7 +502,7 @@ export default function BillingPage({ onBack, initialTab = 'overview', focusBuyC
       }
     } catch (error: unknown) {
       console.error('Custom credit purchase failed:', error);
-      alert(error instanceof Error ? error.message : 'Failed to start checkout. Please try again.');
+      alert(error instanceof Error ? plainError(error.message) : 'Failed to start checkout. Please try again.');
       setBuyingCustomCredits(false);
     }
   };

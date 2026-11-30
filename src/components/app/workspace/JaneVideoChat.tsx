@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SocialMediaAgentService, MultiClipJob, MultiClipClip } from '@/src/api/SocialMediaAgentService';
@@ -1615,7 +1616,7 @@ export default function JaneVideoChat({ onSaveToDrafts, isMobile = false, initia
           axiosErr.response?.data?.responseMessage || 'You do not have enough credits to edit this video.'
         );
       } else {
-        setRenderError(err instanceof Error ? err.message : 'Upload failed');
+        setRenderError(err instanceof Error ? plainError(err.message) : 'Upload failed');
       }
       setStage('preview');
     }
@@ -1665,7 +1666,7 @@ export default function JaneVideoChat({ onSaveToDrafts, isMobile = false, initia
         setRenderStatus(`Upload dropped — retrying (${attempt}/${max - 1})…`);
       });
     } catch (err) {
-      setRenderError(err instanceof Error ? err.message : 'Upload failed');
+      setRenderError(err instanceof Error ? plainError(err.message) : 'Upload failed');
       setStage('preview');
       return;
     }
@@ -1769,7 +1770,7 @@ export default function JaneVideoChat({ onSaveToDrafts, isMobile = false, initia
         setRenderStatus(`Upload dropped — retrying (${attempt}/${max - 1})…`);
       });
     } catch (err) {
-      setRenderError(err instanceof Error ? err.message : 'Upload failed');
+      setRenderError(err instanceof Error ? plainError(err.message) : 'Upload failed');
       setRenderStatus('failed');
       return;
     }

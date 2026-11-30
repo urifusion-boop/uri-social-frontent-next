@@ -24,6 +24,7 @@
  *    was still working, had failed, or needed a retry.
  */
 'use client';
+import { plainError } from '@/src/utils/plainError';
 import { useEffect, useRef, useState } from 'react';
 import {
   AdFormat,
@@ -65,8 +66,8 @@ function goalPayload(objective: WizardObjectiveValue, onPlatform: string): Parti
 function extractErrorMessage(e: unknown, fallback: string): string {
   const obj = e as { response?: { data?: { detail?: unknown } }; data?: { detail?: unknown } } | null;
   const detail = obj?.response?.data?.detail ?? obj?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  if (e instanceof Error && e.message) return e.message;
+  if (typeof detail === 'string' && detail) return plainError(detail);
+  if (e instanceof Error && e.message) return plainError(e.message);
   return fallback;
 }
 
