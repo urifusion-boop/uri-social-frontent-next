@@ -11,6 +11,7 @@ import {
 import { AutomationRules } from './AutomationRules';
 import { MSG_MUTED } from './MessagingHeader';
 import { Box, Btn, Col, Field, Label, Muted, Pane, Pill, Title, Toggle, apiError } from './ui';
+import { Modal } from './catalogUi';
 
 type AutomationId = 'dm' | 'comments' | 'away' | 'faq' | 'alerts' | 'ad_welcome';
 
@@ -68,7 +69,10 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [error, setError] = useState('');
   const [faqQ, setFaqQ] = useState('');
   const [faqA, setFaqA] = useState('');
-  const [faqEditing, setFaqEditing] = useState<string | null>(null);
+  // The answer being edited, in a pop-up: editing it in the add form further down the panel
+  // left people pressing the pencil with nothing visibly happening.
+  const [faqEdit, setFaqEdit] = useState<{ id: string; question: string; answer: string } | null>(null);
+  const [faqEditSaving, setFaqEditSaving] = useState(false);
   const [emails, setEmails] = useState('');
 
   useEffect(() => {
@@ -200,20 +204,32 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const saveFaq = async () => {
     if (!faqQ.trim() || !faqA.trim()) return;
     try {
-      if (faqEditing) {
-        const entry = faqs.find((f) => f.id === faqEditing)!;
-        await InboxService.updateKnowledge({ ...entry, question: faqQ.trim(), answer: faqA.trim() });
-        setFaqs(faqs.map((f) => (f.id === faqEditing ? { ...f, question: faqQ.trim(), answer: faqA.trim() } : f)));
-      } else {
-        const id = await InboxService.createKnowledge({ question: faqQ.trim(), answer: faqA.trim(), approved: true });
-        setFaqs([...faqs, { id, question: faqQ.trim(), answer: faqA.trim(), approved: true }]);
-      }
+      const id = await InboxService.createKnowledge({ question: faqQ.trim(), answer: faqA.trim(), approved: true });
+      setFaqs([...faqs, { id, question: faqQ.trim(), answer: faqA.trim(), approved: true }]);
       setFaqQ('');
       setFaqA('');
-      setFaqEditing(null);
       setStatus('Saved');
     } catch (e) {
       setError(apiError(e, "Couldn't save the answer."));
+    }
+  };
+
+  const saveFaqEdit = async () => {
+    if (!faqEdit || !faqEdit.question.trim() || !faqEdit.answer.trim()) return;
+    const entry = faqs.find((f) => f.id === faqEdit.id);
+    if (!entry) return;
+    const question = faqEdit.question.trim();
+    const answer = faqEdit.answer.trim();
+    setFaqEditSaving(true);
+    try {
+      await InboxService.updateKnowledge({ ...entry, question, answer });
+      setFaqs(faqs.map((f) => (f.id === faqEdit.id ? { ...f, question, answer } : f)));
+      setFaqEdit(null);
+      setStatus('Saved');
+    } catch (e) {
+      setError(apiError(e, "Couldn't save the answer."));
+    } finally {
+      setFaqEditSaving(false);
     }
   };
 
@@ -438,11 +454,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
                   <button
                     type="button"
                     aria-label="Edit"
-                    onClick={() => {
-                      setFaqEditing(f.id);
-                      setFaqQ(f.question);
-                      setFaqA(f.answer);
-                    }}
+                    onClick={() => setFaqEdit({ id: f.id, question: f.question, answer: f.answer })}
                     style={{ border: 'none', background: 'none', cursor: 'pointer', color: MSG_MUTED }}
                   >
                     <Pencil size={14} />
@@ -480,21 +492,38 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
             <Btn onClick={saveFaq} disabled={!faqQ.trim() || !faqA.trim()}>
-              {faqEditing ? 'Save answer' : 'Add answer'}
+              Add answer
             </Btn>
-            {faqEditing && (
-              <Btn
-                kind="outline"
-                onClick={() => {
-                  setFaqEditing(null);
-                  setFaqQ('');
-                  setFaqA('');
-                }}
-              >
-                Cancel
-              </Btn>
-            )}
           </div>
+          {faqEdit && (
+            <Modal title="Edit answer" onClose={() => !faqEditSaving && setFaqEdit(null)} width={520}>
+              <Label>Question</Label>
+              <Field
+                value={faqEdit.question}
+                onChange={(v) => setFaqEdit({ ...faqEdit, question: v })}
+                style={{ marginTop: 6 }}
+              />
+              <Label style={{ marginTop: 12 }}>Answer</Label>
+              <Field
+                multiline
+                value={faqEdit.answer}
+                onChange={(v) => setFaqEdit({ ...faqEdit, answer: v })}
+                style={{ marginTop: 6 }}
+              />
+              <Muted style={{ marginTop: 4 }}>Exactly as a customer should hear it.</Muted>
+              <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+                <Btn kind="outline" onClick={() => setFaqEdit(null)} disabled={faqEditSaving}>
+                  Cancel
+                </Btn>
+                <Btn
+                  onClick={saveFaqEdit}
+                  disabled={faqEditSaving || !faqEdit.question.trim() || !faqEdit.answer.trim()}
+                >
+                  {faqEditSaving ? 'Saving…' : 'Save answer'}
+                </Btn>
+              </div>
+            </Modal>
+          )}
         </>
       )}
       {selected === 'alerts' && (
