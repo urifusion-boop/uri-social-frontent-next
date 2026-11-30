@@ -46,7 +46,7 @@ import {
 } from '@/src/components/app/workspace/GooglePlacementPreview';
 import ObjectivePicker from '@/src/components/app/workspace/ObjectivePicker';
 import { ToastService } from '@/src/utils/toast.util';
-import { keepInBrowser } from '@/src/utils/keepInBrowser.util';
+import { metaConnectUrl } from '@/src/utils/metaConnect.util';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import EmptyState from '@/src/components/app/atoms/EmptyState';
 import { userStorage } from '@/src/utils/userStorage.util';
@@ -3704,9 +3704,12 @@ export function ConnectMetaAdsLink({ children }: { children: React.ReactNode }) 
     <a
       href={href}
       onClick={(e) => {
-        // Keep Facebook's sign-in in the browser instead of the Facebook app.
+        // A ticket first (so the connect finishes in any browser), and Facebook's sign-in
+        // kept in the browser instead of the Facebook app.
         e.preventDefault();
-        window.location.href = keepInBrowser(href);
+        metaConnectUrl('facebook_ads', 'jane_ads').then((url) => {
+          window.location.href = url;
+        });
       }}
       style={{
         display: 'inline-block',
@@ -4357,10 +4360,10 @@ export function ResultCard({
       return (
         <div>
           <JaneBubble>
-            Almost there — Facebook needs you to approve URI Social&rsquo;s business account, <b>Uri Creative</b>, as a partner on{' '}
-            {result.page_name || 'your Page'} before I can run ads from it. We&rsquo;ve sent the request: open Meta
-            Business Suite, go to <b>Settings → Requests</b>, and approve Uri Creative. Then come back and continue — no
-            need to reconnect.
+            Almost there — Facebook needs you to approve URI Social&rsquo;s business account, <b>Uri Creative</b>, as a
+            partner on {result.page_name || 'your Page'} before I can run ads from it. We&rsquo;ve sent the request:
+            open Meta Business Suite, go to <b>Settings → Requests</b>, and approve Uri Creative. Then come back and
+            continue — no need to reconnect.
           </JaneBubble>
           <div className="camp-indent" style={{ marginLeft: 40, marginTop: 8 }}>
             <a

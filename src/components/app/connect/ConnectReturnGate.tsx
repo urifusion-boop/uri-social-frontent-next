@@ -4,7 +4,15 @@ import { ReactNode, useEffect, useState } from 'react';
 import { STORE_KEYS } from '@/src/configs/store.config';
 
 // Returns from Meta that /connect/finish can complete without a Uri Social session.
-const META_RETURNS = new Set(['facebook_pending', 'instagram_pending', 'instagram_direct', 'facebook_direct', 'false']);
+const META_RETURNS = new Set([
+  'facebook_pending',
+  'instagram_pending',
+  'instagram_direct',
+  'facebook_direct',
+  'facebook_ads_pick',
+  'facebook_ads',
+  'false',
+]);
 
 function signedIn(): boolean {
   try {

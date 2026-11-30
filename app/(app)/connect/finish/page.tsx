@@ -17,7 +17,15 @@ const API = (process.env.NEXT_PUBLIC_URI_API_BASE_URL || 'http://localhost:9003'
 
 type Choice = { id: string; title: string; subtitle?: string; picture?: string };
 type Pending = {
-  pages?: { page_id: string; page_name?: string; profile_picture_url?: string }[];
+  // Facebook / Instagram: page_id, page_name… ; Facebook Ads: id, name, picture
+  pages?: {
+    page_id?: string;
+    page_name?: string;
+    profile_picture_url?: string;
+    id?: string;
+    name?: string;
+    picture?: string;
+  }[];
   candidates?: { ig_user_id: string; username?: string; page_name?: string; profile_picture_url?: string }[];
 };
 type View =
@@ -36,7 +44,8 @@ async function call(path: string, body?: unknown): Promise<{ ok: boolean; data: 
     const json = await res.json().catch(() => ({}));
     const ok = res.ok && json?.status !== false;
     const message = (typeof json?.detail === 'string' && json.detail) || json?.responseMessage || '';
-    return { ok, data: json?.responseData, message };
+    // The ads endpoints answer with the data itself, the others inside responseData.
+    return { ok, data: json?.responseData ?? json, message };
   } catch {
     return { ok: false, data: null, message: "We couldn't reach Uri Social. Check your connection and try again." };
   }
@@ -50,6 +59,8 @@ function FinishConnect() {
   const connected = params.get('connected') ?? '';
   const token = params.get('token') ?? '';
   const platform = connected.startsWith('instagram') ? 'Instagram' : 'Facebook';
+  // Facebook Ads connects one Page at a time.
+  const ads = connected === 'facebook_ads_pick';
 
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -69,30 +80,47 @@ function FinishConnect() {
         );
         return;
       }
-      if (!token || (connected !== 'facebook_pending' && connected !== 'instagram_pending')) {
+      if (connected === 'facebook_ads') {
+        setView(
+          params.get('finished') === '1'
+            ? { kind: 'done', names: [params.get('page_name') ?? 'Your Page'] }
+            : { kind: 'problem', message: `Facebook isn't connected for ads yet. ${GO_BACK}` }
+        );
+        return;
+      }
+      if (!token || !['facebook_pending', 'instagram_pending', 'facebook_ads_pick'].includes(connected)) {
         setView({ kind: 'problem', message: `${platform} isn't connected yet. ${GO_BACK}` });
         return;
       }
       const fb = connected === 'facebook_pending';
       const r = await call(
-        `/social-media/connect/${fb ? 'facebook' : 'instagram'}-direct/pending/${encodeURIComponent(token)}`
+        ads
+          ? `/social-media/connect/facebook-ads/choices/${encodeURIComponent(token)}`
+          : `/social-media/connect/${fb ? 'facebook' : 'instagram'}-direct/pending/${encodeURIComponent(token)}`
       );
       if (!r.ok) {
-        setView({ kind: 'problem', message: r.message || `This connection has expired. ${GO_BACK}` });
+        const signInNeeded = r.message.startsWith('Sign in');
+        setView({
+          kind: 'problem',
+          message: signInNeeded
+            ? `It couldn't be finished in this browser. ${GO_BACK}`
+            : r.message || `This connection has expired. ${GO_BACK}`,
+        });
         return;
       }
-      const choices: Choice[] = fb
-        ? (r.data?.pages ?? []).map((p) => ({
-            id: p.page_id,
-            title: p.page_name || 'Facebook Page',
-            picture: p.profile_picture_url,
-          }))
-        : (r.data?.candidates ?? []).map((c) => ({
-            id: c.ig_user_id,
-            title: c.username ? `@${c.username}` : 'Instagram account',
-            subtitle: c.page_name,
-            picture: c.profile_picture_url,
-          }));
+      const choices: Choice[] =
+        fb || ads
+          ? (r.data?.pages ?? []).map((p) => ({
+              id: (ads ? p.id : p.page_id) ?? '',
+              title: (ads ? p.name : p.page_name) || 'Facebook Page',
+              picture: ads ? p.picture : p.profile_picture_url,
+            }))
+          : (r.data?.candidates ?? []).map((c) => ({
+              id: c.ig_user_id,
+              title: c.username ? `@${c.username}` : 'Instagram account',
+              subtitle: c.page_name,
+              picture: c.profile_picture_url,
+            }));
       setPicked(new Set(choices.length === 1 ? [choices[0].id] : []));
       setView({ kind: 'pick', choices });
     })();
@@ -102,10 +130,12 @@ function FinishConnect() {
     const fb = connected === 'facebook_pending';
     const ids = Array.from(picked);
     setSaving(true);
-    const r = await call(
-      `/social-media/connect/${fb ? 'facebook' : 'instagram'}-direct/finish`,
-      fb ? { token, page_ids: ids } : { token, ig_user_ids: ids }
-    );
+    const r = ads
+      ? await call('/social-media/connect/facebook-ads/finish', { token, page_id: ids[0] })
+      : await call(
+          `/social-media/connect/${fb ? 'facebook' : 'instagram'}-direct/finish`,
+          fb ? { token, page_ids: ids } : { token, ig_user_ids: ids }
+        );
     setSaving(false);
     if (!r.ok) {
       // No ticket (a Connect pressed before this page existed): it can only be finished signed in.
@@ -141,10 +171,14 @@ function FinishConnect() {
         {view.kind === 'pick' && (
           <>
             <Typography sx={{ fontSize: 17, fontWeight: 700, mb: 0.5 }}>
-              Choose the {platform === 'Facebook' ? 'Page(s)' : 'account(s)'} to connect
+              {ads
+                ? 'Choose the Page to advertise from'
+                : `Choose the ${platform === 'Facebook' ? 'Page(s)' : 'account(s)'} to connect`}
             </Typography>
             <Typography sx={{ fontSize: 13, color: '#666', mb: 2 }}>
-              Uri Social will post and reply for the ones you tick.
+              {ads
+                ? 'Uri Social will run your ads from this Page.'
+                : 'Uri Social will post and reply for the ones you tick.'}
             </Typography>
             {view.choices.length === 0 ? (
               <Typography sx={{ fontSize: 13, color: '#666' }}>
@@ -171,6 +205,7 @@ function FinishConnect() {
                       checked={picked.has(c.id)}
                       onChange={() =>
                         setPicked((prev) => {
+                          if (ads) return new Set(prev.has(c.id) ? [] : [c.id]);
                           const next = new Set(prev);
                           if (next.has(c.id)) next.delete(c.id);
                           else next.add(c.id);

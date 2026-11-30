@@ -122,7 +122,6 @@ import { BrandTooltip } from '@/src/components/app/workspace/BrandTooltip';
 import { EventBus, EVENTS } from '@/src/services/EventBus';
 import { AuthService } from '@/src/api/AuthService';
 import { loadConnections, useConnectedAccounts } from '@/src/hooks/useConnectedAccounts';
-import { keepInBrowser } from '@/src/utils/keepInBrowser.util';
 import { metaConnectUrl } from '@/src/utils/metaConnect.util';
 
 /* ── Icons ─────────────────────────────────────────────────────────────── */
@@ -3495,8 +3494,7 @@ const ConnectionsPage = ({
       setConnecting(id);
       // Ads-scoped grant (Per-Brand Page Connection plan) — separate from the
       // organic Facebook connection above; requesting ads_management etc.
-      const apiBase = process.env.NEXT_PUBLIC_URI_API_BASE_URL?.replace(/\/$/, '') ?? '';
-      window.location.href = keepInBrowser(`${apiBase}/social-media/connect/facebook-ads/initiate?source=settings`);
+      window.location.href = await metaConnectUrl('facebook_ads', 'settings');
       return;
     }
     if (flow === 'google_ads_direct') {

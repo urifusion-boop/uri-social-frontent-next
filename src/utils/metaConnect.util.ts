@@ -9,9 +9,13 @@ import { keepInBrowser } from '@/src/utils/keepInBrowser.util';
 // here while still signed in, travels through Meta and tells the backend whose account
 // it is, so the return page (/connect/finish) can complete it in whichever browser it opens.
 // If the ticket can't be had, the link is the one used before.
-export async function metaConnectUrl(platform: 'facebook' | 'instagram', source: string): Promise<string> {
+export async function metaConnectUrl(
+  platform: 'facebook' | 'instagram' | 'facebook_ads',
+  source: string
+): Promise<string> {
   const apiBase = process.env.NEXT_PUBLIC_URI_API_BASE_URL?.replace(/\/$/, '') ?? '';
-  const flow = platform === 'instagram' ? 'instagram-direct' : 'facebook-direct';
+  const flow =
+    platform === 'instagram' ? 'instagram-direct' : platform === 'facebook_ads' ? 'facebook-ads' : 'facebook-direct';
   let ticket = '';
   try {
     const res = await UriHttpClient.getClient().post('/social-media/connect/intent', { platform });
