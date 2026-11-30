@@ -207,6 +207,9 @@ const updateItem = async (id: string, body: CatalogItemInput): Promise<CatalogIt
 const archiveItem = async (id: string): Promise<void> => {
   await http().delete(`/catalog/items/${id}`);
 };
+const deleteItem = async (id: string): Promise<void> => {
+  await http().delete(`/catalog/items/${id}`, { params: { permanent: true } });
+};
 
 const createVariant = async (
   itemId: string,
@@ -300,6 +303,7 @@ export const CatalogService = {
   createItem,
   updateItem,
   archiveItem,
+  deleteItem,
   createVariant,
   updateVariant,
   setManualAvailability,
