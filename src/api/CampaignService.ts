@@ -824,6 +824,8 @@ export interface PlanChecks {
     campaigns: number;
     ad_sets: number;
     ads_per_ad_set: number;
+    /** "ad set" on Meta, "ad group" on Google and TikTok. */
+    group_word?: string;
     per_ad_set_daily_ngn?: number;
     budget_type: string;
     daily_ngn: number;
