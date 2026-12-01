@@ -4073,6 +4073,7 @@ export function ResultCard({
   stale,
   busy,
   onPickPlatform,
+  onOpenCampaigns,
 }: {
   result: LaunchFromMessageResult;
   adFormats: AdFormat[];
@@ -4115,6 +4116,9 @@ export function ResultCard({
   // nothing to click. Sets the same preferred-platform state the composer's
   // own PLATFORM chips use, then resends the brief so Jane replans with it.
   onPickPlatform?: (platform: '' | 'meta' | 'tiktok' | 'google') => void;
+  // Shown once the ad is created: takes the owner to the Campaigns list, where it
+  // is switched on.
+  onOpenCampaigns?: () => void;
 }) {
   const [launching, setLaunching] = useState(false);
   const [planChecks, setPlanChecks] = useState<PlanChecksState>({
@@ -4500,7 +4504,7 @@ export function ResultCard({
     }
   };
 
-  const { plan, creative, launch, wallet } = result;
+  const { plan, creative, wallet } = result;
   const geoLabel = plan?.geo?.pins?.length
     ? plan.geo.pins.map((x) => x.name).join(', ')
     : plan?.geo?.fallback_area
@@ -4925,14 +4929,42 @@ export function ResultCard({
             />
           )}
           {result.stage !== 'planned' && (
-            <div style={{ background: '#f6fbf6', border: '1px solid #cde9cd', borderRadius: 10, padding: '10px 12px' }}>
-              <p style={{ margin: 0, fontSize: 12.5, color: '#2e7d32', fontWeight: 700 }}>
+            <div
+              style={{
+                background: '#f6fbf6',
+                border: '1px solid #cde9cd',
+                borderRadius: 10,
+                padding: '10px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+              }}
+            >
+              <p style={{ margin: 0, fontSize: 12.5, color: '#2e7d32', fontWeight: 700, flex: '1 1 220px' }}>
                 <Check size={13} strokeWidth={2.5} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-                Campaign created on{' '}
-                {runsOnLabel(plan?.platforms?.[0]?.platform, plan?.google_keyword_context?.placement)} — paused, no
-                spend yet
+                Your ad is live. Activate your ads in &ldquo;Campaigns&rdquo; to go live.
               </p>
-              <p style={{ margin: '4px 0 0', fontSize: 12, color: '#666' }}>{launch?.note}</p>
+              {onOpenCampaigns && (
+                <button
+                  type="button"
+                  onClick={onOpenCampaigns}
+                  style={{
+                    border: 'none',
+                    background: '#2e7d32',
+                    color: '#fff',
+                    borderRadius: 9,
+                    padding: '7px 15px',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  Go to Campaigns
+                </button>
+              )}
             </div>
           )}
         </div>
