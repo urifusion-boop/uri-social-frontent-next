@@ -947,6 +947,7 @@ export default function WizardReviewStep({
             onChooseOwnAudience={(text) => answerAudience(r.key, { ownAudience: text.trim() })}
             onChooseDestination={(answer) => answerDestination(r.key, answer as Partial<PlanFromMessagePayload>)}
             onPickPlatform={!isMulti ? (p) => void submitRun(r.key, { preferred_platform: p || undefined }) : undefined}
+            onOpenCampaigns={onCreateAnother}
           />
           {/* Live-found on staging: TikTok's "needs a video" answer ends with "send your
               message again" — there is no message box in the wizard, so it was a dead end.
