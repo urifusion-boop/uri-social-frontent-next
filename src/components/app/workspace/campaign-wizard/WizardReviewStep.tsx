@@ -719,6 +719,7 @@ export default function WizardReviewStep({
             }}
             onChooseDestination={(answer) => void submitSingle(answer as Partial<PlanFromMessagePayload>)}
             onPickPlatform={(p) => void submitSingle({ preferred_platform: p || undefined })}
+            onOpenCampaigns={onCreateAnother}
           />
           {pendingAttestation && (
             <WizardAssetAttestation previewUrls={[pendingAttestation.url]} onAnswer={resolveAttestation} />
@@ -912,6 +913,7 @@ export default function WizardReviewStep({
             />
             <ResultCard
               result={activeSlot.result}
+              onOpenCampaigns={onCreateAnother}
               adFormats={adFormats}
               onResultChange={(r) => setSlots((s) => ({ ...s, [active]: { ...s[active]!, result: r } }))}
               onLaunched={() => {
