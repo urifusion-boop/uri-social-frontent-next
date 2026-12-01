@@ -442,6 +442,17 @@ export function CatalogDetail({
     onChanged();
   };
 
+  const remove = async () => {
+    if (!item || !window.confirm(`Delete ${item.name} for good? This cannot be undone.`)) return;
+    try {
+      await CatalogService.deleteItem(item.id);
+      onChanged();
+      onClose();
+    } catch (e) {
+      setError(apiError(e, 'Could not delete this item.'));
+    }
+  };
+
   const archive = async () => {
     if (!item || !window.confirm(`Archive ${item.name}? It stops being sold. Past orders are kept.`)) return;
     try {
@@ -476,6 +487,9 @@ export function CatalogDetail({
                 Archive
               </Btn>
             )}
+            <Btn kind="danger" onClick={remove}>
+              Delete
+            </Btn>
           </div>
           {item.description && <Muted style={{ marginTop: 8 }}>{item.description}</Muted>}
           {error && <Notice text={error} bad />}
@@ -491,7 +505,13 @@ export function CatalogDetail({
               </Muted>
             </Section>
           )}
-          <CheckPanel item={item} reload={reload} />
+          {t === 'unlimited' ? (
+            <Muted style={{ marginTop: 10 }}>
+              Unlimited: this never runs out, so there is nothing to check or hold.
+            </Muted>
+          ) : (
+            <CheckPanel item={item} reload={reload} />
+          )}
         </div>
       )}
     </Modal>
