@@ -288,6 +288,13 @@ export default function BillingPage({ onBack, initialTab = 'overview', focusBuyC
   const [currency, setCurrency] = useState<'NGN' | 'USD'>('NGN');
   const [customQty, setCustomQty] = useState(10);
   const [buyingCustomCredits, setBuyingCustomCredits] = useState(false);
+  // Custom credits in dollars: the custom plan carries one credit's USD price (live rate + premium);
+  // the total is rounded up to whole dollars, exactly as the checkout charges it.
+  const customUsdPerCredit = tiers.find((t) => t.tier_id === 'custom')?.price_usd_per_credit;
+  const customInUsd = currency === 'USD' && !!customUsdPerCredit;
+  const customUsdTotal = customInUsd
+    ? Math.max(1, Math.ceil(Number((customQty * (customUsdPerCredit as number)).toFixed(6))))
+    : 0;
   const [paymentModal, setPaymentModal] = useState<{
     show: boolean;
     type: 'success' | 'error' | 'warning';
@@ -477,7 +484,7 @@ export default function BillingPage({ onBack, initialTab = 'overview', focusBuyC
     setBuyingCustomCredits(true);
 
     try {
-      const paymentData = await BillingService.purchaseCustomCredits(customQty);
+      const paymentData = await BillingService.purchaseCustomCredits(customQty, customInUsd ? 'USD' : 'NGN');
 
       // Same inline-modal-with-redirect-fallback pattern as confirmSubscription
       if (typeof window !== 'undefined' && window.squadPay) {
@@ -1167,6 +1174,8 @@ export default function BillingPage({ onBack, initialTab = 'overview', focusBuyC
                         <I n="loader" s={14} c="#fff" />
                         Processing...
                       </>
+                    ) : customInUsd ? (
+                      `Buy for $${customUsdTotal.toLocaleString()}`
                     ) : (
                       `Buy for ₦${(customQty * CUSTOM_CREDIT_PRICE_NGN).toLocaleString()}`
                     )}
