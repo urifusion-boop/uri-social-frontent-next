@@ -76,6 +76,8 @@ export interface SubscriptionTier {
   price_usd_3months?: number;
   price_usd_6months?: number;
   price_usd_12months?: number;
+  /** Custom plan only: one credit in USD; N credits cost ceil(N × this) whole dollars. */
+  price_usd_per_credit?: number;
 
   credits_monthly?: number;
 
@@ -270,10 +272,13 @@ export class BillingService {
    * initializePayment — verify with verifyPayment() after redirect, same as
    * a subscription purchase.
    */
-  static async purchaseCustomCredits(quantity: number): Promise<InitializePaymentResponse> {
+  static async purchaseCustomCredits(
+    quantity: number,
+    currency: 'NGN' | 'USD' = 'NGN'
+  ): Promise<InitializePaymentResponse> {
     const response: AxiosResponse<InitializePaymentResponse> = await UriHttpClient.getClient().post(
       '/social-media/billing/credits/purchase-custom',
-      { quantity }
+      { quantity, currency }
     );
 
     return response.data;
