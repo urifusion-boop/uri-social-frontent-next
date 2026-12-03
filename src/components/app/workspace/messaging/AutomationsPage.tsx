@@ -1,19 +1,44 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BookOpenCheck, Bot, Clock, Megaphone, MessageCircle, Pencil, Siren, Trash2 } from 'lucide-react';
+import { BookOpenCheck, Bot, Brain, Clock, Megaphone, MessageCircle, Pencil, Siren, Trash2 } from 'lucide-react';
 import {
   InboxService,
   type InboxAgentSettings,
   type InboxConversationDTO,
   type InboxKnowledgeEntry,
+  type InboxKnowledgeGap,
+  type InboxLinkKind,
+  type InboxSiteKnowledge,
 } from '@/src/api/InboxService';
 import { AutomationRules } from './AutomationRules';
 import { MSG_MUTED } from './MessagingHeader';
 import { Box, Btn, Col, Field, Label, Muted, Pane, Pill, Title, Toggle, apiError } from './ui';
 import { Modal } from './catalogUi';
 
-type AutomationId = 'dm' | 'comments' | 'away' | 'faq' | 'alerts' | 'ad_welcome';
+type AutomationId = 'dm' | 'comments' | 'away' | 'faq' | 'alerts' | 'ad_welcome' | 'knowledge';
+
+// The links Jane may share, in the order owners usually have them.
+const LINK_FIELDS: { kind: InboxLinkKind; label: string; placeholder: string }[] = [
+  { kind: 'signup', label: 'Sign-up', placeholder: 'https://yourbusiness.com/signup' },
+  { kind: 'shop', label: 'Shop', placeholder: 'https://yourbusiness.com/shop' },
+  { kind: 'booking', label: 'Booking', placeholder: 'https://yourbusiness.com/book' },
+  { kind: 'pricing', label: 'Pricing', placeholder: 'https://yourbusiness.com/pricing' },
+  { kind: 'menu', label: 'Menu', placeholder: 'https://yourbusiness.com/menu' },
+  { kind: 'whatsapp', label: 'WhatsApp', placeholder: 'https://wa.me/234...' },
+];
+
+function siteLine(k: InboxSiteKnowledge | null): string {
+  if (!k) return '';
+  if (!k.website) return 'No website in your Brand Playbook';
+  if (k.status === 'reading') return 'Reading your website…';
+  if (k.status === 'failed') return `Couldn't read ${k.website}${k.error ? `: ${k.error}` : ''}`;
+  if (k.status === 'ready')
+    return `Read ${k.pages} page${k.pages === 1 ? '' : 's'} of ${k.website}${
+      k.read_at ? ` · ${new Date(k.read_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''
+    }`;
+  return `Jane reads ${k.website} with the next message`;
+}
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAY_NAMES: Record<string, string> = {
@@ -74,6 +99,9 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [faqEdit, setFaqEdit] = useState<{ id: string; question: string; answer: string } | null>(null);
   const [faqEditSaving, setFaqEditSaving] = useState(false);
   const [emails, setEmails] = useState('');
+  const [gaps, setGaps] = useState<InboxKnowledgeGap[]>([]);
+  const [site, setSite] = useState<InboxSiteKnowledge | null>(null);
+  const [names, setNames] = useState('');
 
   useEffect(() => {
     Promise.all([InboxService.getAgentSettings(), InboxService.listKnowledge()])
@@ -82,8 +110,15 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
         setDraft(s);
         setFaqs(k);
         setEmails((s.alert_emails ?? []).join(', '));
+        setNames((s.assistant_names ?? []).join(', '));
       })
       .catch(() => setError("Couldn't load your automations."));
+    InboxService.listKnowledgeGaps()
+      .then(setGaps)
+      .catch(() => undefined);
+    InboxService.getSiteKnowledge()
+      .then(setSite)
+      .catch(() => undefined);
     InboxService.listConversations({ limit: 200 })
       .then(setConvs)
       .catch(() => undefined);
@@ -169,10 +204,22 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       icon: <BookOpenCheck size={17} />,
       tone: 'green',
       title: 'FAQ answers',
-      desc: 'Your own answers, the only facts Jane may send without review.',
+      desc: "Your own answers, and the questions Jane couldn't answer yet.",
       on: faqs.some((f) => f.approved),
       state: `${faqs.length} answer${faqs.length === 1 ? '' : 's'}`,
       meta: `${faqs.filter((f) => f.approved).length} approved`,
+    },
+    {
+      id: 'knowledge',
+      icon: <Brain size={17} />,
+      tone: 'blue',
+      title: 'What Jane knows',
+      desc: 'Your website, links, product names and sales goal, so Jane answers like your team.',
+      on: site?.status === 'ready' || Object.keys(settings.links ?? {}).length > 0,
+      state: site?.status === 'ready' ? 'Website read' : site?.website ? 'Website not read' : 'Add your website',
+      meta: `${Object.keys(settings.links ?? {}).length} link${Object.keys(settings.links ?? {}).length === 1 ? '' : 's'}${
+        gaps.length ? ` · ${gaps.length} to answer` : ''
+      }`,
     },
     {
       id: 'alerts',
@@ -495,6 +542,48 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
               Add answer
             </Btn>
           </div>
+          {gaps.length > 0 && (
+            <>
+              <Label style={{ marginTop: 18 }}>Questions Jane couldn&apos;t answer</Label>
+              <Muted style={{ marginTop: 2 }}>
+                Answer one and Jane uses it from then on. Your team&apos;s reply is filled in when there was one.
+              </Muted>
+              <div style={{ marginTop: 6 }}>
+                {gaps.slice(0, 8).map((g) => (
+                  <div
+                    key={g.question}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '8px 0',
+                      borderBottom: '1px dashed #EFE6EA',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 12.5 }}>{g.question}</div>
+                      <Muted>
+                        Asked {g.count} time{g.count === 1 ? '' : 's'}
+                        {g.team_reply ? ' · your team replied' : ''}
+                      </Muted>
+                    </div>
+                    <Btn
+                      kind="outline"
+                      style={{ flexShrink: 0 }}
+                      onClick={() => {
+                        setFaqQ(g.question);
+                        setFaqA(g.team_reply);
+                        setGaps(gaps.filter((x) => x.question !== g.question));
+                      }}
+                    >
+                      Add as FAQ
+                    </Btn>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           {faqEdit && (
             <Modal title="Edit answer" onClose={() => !faqEditSaving && setFaqEdit(null)} width={520}>
               <Label>Question</Label>
@@ -524,6 +613,73 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
               </div>
             </Modal>
           )}
+        </>
+      )}
+      {selected === 'knowledge' && (
+        <>
+          <Label style={{ marginTop: 16 }}>Your website</Label>
+          <Muted style={{ marginTop: 2 }}>{siteLine(site)}</Muted>
+          {site?.website && (
+            <Btn
+              kind="outline"
+              style={{ marginTop: 8 }}
+              disabled={site.status === 'reading'}
+              onClick={async () => {
+                try {
+                  setSite(await InboxService.refreshSiteKnowledge());
+                  setStatus('Reading your website. It takes a minute.');
+                } catch (e) {
+                  setError(apiError(e, "Couldn't start reading your website."));
+                }
+              }}
+            >
+              {site.status === 'reading' ? 'Reading…' : 'Read website again'}
+            </Btn>
+          )}
+          <Label style={{ marginTop: 16 }}>Product and assistant names</Label>
+          <Field value={names} onChange={setNames} placeholder="e.g. Jane, Onebox" style={{ marginTop: 6 }} />
+          <Muted style={{ marginTop: 4 }}>
+            Names of your own product or AI assistant. Jane treats questions about them as product questions, never as a
+            request for a person.
+          </Muted>
+          <Label style={{ marginTop: 16 }}>Links Jane can share</Label>
+          {LINK_FIELDS.map((f) => (
+            <div key={f.kind} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+              <span style={{ width: 66, fontSize: 12, color: MSG_MUTED, flexShrink: 0 }}>{f.label}</span>
+              <Field
+                value={draft.links?.[f.kind] ?? ''}
+                onChange={(v) => setDraft({ ...draft, links: { ...(draft.links ?? {}), [f.kind]: v } })}
+                placeholder={f.placeholder}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+            </div>
+          ))}
+          <Label style={{ marginTop: 16 }}>What a sales chat should lead to</Label>
+          <Field
+            multiline
+            value={draft.goal ?? ''}
+            onChange={(v) => setDraft({ ...draft, goal: v })}
+            placeholder="e.g. Get them to sign up, or book a visit, or order on WhatsApp"
+            style={{ marginTop: 6 }}
+          />
+          <Btn
+            style={{ marginTop: 14 }}
+            onClick={() => {
+              const links = Object.fromEntries(
+                Object.entries(draft.links ?? {}).filter(([, v]) => (v ?? '').trim())
+              ) as InboxAgentSettings['links'];
+              save({
+                ...draft,
+                links,
+                assistant_names: names
+                  .split(',')
+                  .map((n) => n.trim())
+                  .filter(Boolean),
+              });
+            }}
+          >
+            Save changes
+          </Btn>
         </>
       )}
       {selected === 'alerts' && (
