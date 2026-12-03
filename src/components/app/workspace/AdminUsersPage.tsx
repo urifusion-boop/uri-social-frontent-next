@@ -3070,7 +3070,7 @@ function OneboxPlanManagement({ user }: { user: AdminUserDetails }) {
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <span style={{ fontSize: 12, fontWeight: 600, color: '#666', minWidth: 100 }}>Give plan</span>
-          <select value={planId} onChange={(e) => setPlanId(e.target.value)} style={{ ...inputStyle, width: 190 }}>
+          <select value={planId} onChange={(e) => setPlanId(e.target.value)} style={{ ...inputStyle, width: 240 }}>
             {data?.plans.map((p) => (
               <option key={p.plan_id} value={p.plan_id}>
                 {p.name} · {p.conversations.toLocaleString()} conversations
