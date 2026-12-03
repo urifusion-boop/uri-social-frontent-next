@@ -43,7 +43,15 @@ export interface AiVideoChoice {
   about: string;
 }
 
-export type PlanAdLayout = 'single_ad_set' | 'abo';
+// grouped: the ads spread across a few ad sets (PRD WS5 budget table, e.g. 4 ads in 2 ad sets).
+export type PlanAdLayout = 'single_ad_set' | 'abo' | 'grouped';
+/** What the PRD's budget table recommends for a plan's daily budget. */
+export interface BudgetStructure {
+  ads: number;
+  ad_sets: number;
+  band: string;
+  why: string;
+}
 
 export interface AdsPlanAd {
   image_url: string;
@@ -57,6 +65,8 @@ export interface AdsPlanAd {
 export interface PlanAdsState {
   concepts: AdsPlanAd[];
   ad_layout: PlanAdLayout;
+  ad_set_count?: number;
+  recommended?: BudgetStructure;
   can_split: boolean;
   concepts_wanted?: number;
 }
@@ -357,11 +367,16 @@ export interface LaunchFromMessageResult {
     // plain generic generation, no format was used.
     vsg01_format_id?: string;
     vsg01_format_attributes?: Record<string, unknown>;
+    /** Google video ads: a video already on YouTube, and the picture shown beside a video. */
+    youtube_video_id?: string;
+    video_still_url?: string;
     concept?: string;
   };
   /** The other ads tested beside `creative` in the same campaign. */
   concepts?: AdsPlanAd[];
   ad_layout?: PlanAdLayout;
+  ad_set_count?: number;
+  recommended_structure?: BudgetStructure | null;
   can_split?: boolean;
   concepts_wanted?: number;
   whatsapp_number?: string; // where ad leads route (wa.me/<this>); shown on the plan card
@@ -410,6 +425,23 @@ export interface AdFormat {
   layers_used: string | null;
   requires: string[];
   status: 'live' | 'built' | 'planned';
+}
+
+export interface BudgetOption {
+  amount_ngn: number;
+  label: string;
+  days: number;
+  ads: number;
+  what: string;
+  detail: string;
+  recommended: boolean;
+}
+
+export interface BudgetSuggestions {
+  platform: string;
+  days: number;
+  options: BudgetOption[];
+  note: string;
 }
 
 export interface PlanAskResult {
@@ -484,7 +516,80 @@ export interface DraftSummary {
   created_at: string;
 }
 
-export type CreativeSource = 'generate' | 'upload' | 'draft' | 'ask' | 'recomposite';
+export type CreativeSource = 'generate' | 'upload' | 'draft' | 'ask' | 'recomposite' | 'existing_post' | 'preview';
+
+/** One ad Jane made on the campaign wizard's Ads step, before the plan. */
+export interface PreviewAd {
+  image_url: string;
+  headline: string;
+  primary_text: string;
+  cta: string;
+  /** The way in this ad takes when several are tested ('' for a single ad). */
+  angle: string;
+  draft_id: string;
+  /** Being made again right now. */
+  redoing: boolean;
+  /** The ad style it was drawn in (an ad format id); '' when no style was used. */
+  style?: string;
+}
+
+/** One line about a video, for the person choosing it: fine, fine with a limit, or can't run. */
+export interface AdVideoFact {
+  tone: 'ok' | 'warn' | 'block';
+  text: string;
+}
+
+/** What Google will make of a video (POST /jane-ads/video/check). */
+export interface AdVideoCheck {
+  ok: boolean;
+  facts: AdVideoFact[];
+  upright: boolean;
+  duration: number;
+  /** Pictures taken from the video, for placements that show one beside it. */
+  stills: string[];
+  /** A video already on YouTube. */
+  video_id?: string;
+  title?: string;
+  thumbnail_url?: string;
+}
+
+/** One of several ads on the Style step: what it says (an angle) and its style ('' = Jane picks). */
+export interface PlannedAd {
+  angle: string;
+  vsg01_format_id: string;
+}
+
+/** The ads Jane is making (or made) for the wizard's Ads step. */
+export interface AdPreview {
+  id: string;
+  count: number;
+  status: 'running' | 'done' | 'failed';
+  error: string;
+  results: PreviewAd[];
+  /** Several ads: what each says and its style, in order. Empty for a single ad. */
+  ads?: PlannedAd[];
+}
+
+export interface ExistingPost {
+  platform: 'instagram' | 'facebook';
+  post_id: string;
+  text: string;
+  image_url: string;
+  is_video: boolean;
+  permalink: string;
+  created_at: string;
+  account?: string;
+}
+
+/** A post URI published for the brand (Content Library), handed to the campaign wizard so
+ *  its video or photos run as a TikTok ad. Unlike ExistingPost, this is a file we host. */
+export interface PublishedPostCreative {
+  draft_id: string;
+  caption: string;
+  video_url?: string;
+  /** Carousel photos, in order — at least 2 when there is no video. */
+  photo_urls?: string[];
+}
 
 export interface BillingRow {
   business_id: string;
@@ -727,7 +832,7 @@ export interface PlanChecks {
     days: number;
     total_ngn: number;
     why: string;
-    recommended?: { concepts: number; structure: 'single' | 'abo' | 'cbo'; why: string };
+    recommended?: { concepts: number; ad_sets?: number; structure: 'single' | 'abo' | 'grouped' | 'cbo'; why: string };
   };
   brief_missing: string[];
   confidence: 'normal' | 'lower';
@@ -776,6 +881,12 @@ export class CampaignService {
     return res.data as LaunchFromMessageResult;
   }
 
+  /** The brand's own recent posts on a connected account, to run as an ad. */
+  static async listExistingPosts(platform: 'instagram' | 'facebook'): Promise<ExistingPost[]> {
+    const res = await UriHttpClient.getClient().get('/jane-ads/existing-posts', { params: { platform } });
+    return res.data?.posts ?? [];
+  }
+
   /** Plan-before-launch, step 1: Jane understands the message, decides the platform,
    * and generates the creative — nothing touches Meta yet. Returns a reviewable plan
    * (plan_id) that can be launched later via launchPlan(), or just left alone —
@@ -786,12 +897,24 @@ export class CampaignService {
      * Omitted means they have not chosen and Jane falls back to the one her goal
      * implies — which is what she always did, and got wrong often enough to matter. */
     objective?: string;
+    /** What the client wants people to DO under that objective (objectives.ACTIONS). */
+    desired_action?: string;
     business_name?: string;
     category?: string;
     creative_source?: CreativeSource;
     reference_image_url?: string;
     is_video?: boolean;
+    /** Google video ads: a video already on YouTube, and the picture shown beside a video. */
+    youtube_video_id?: string;
+    video_still_url?: string;
     draft_id?: string;
+    /** creative_source: 'preview' — the ads already made and approved on the wizard's Ads step. */
+    preview_id?: string;
+    // creative_source: 'existing_post' — a post already published on the brand's own account.
+    // reference_image_url is its picture (preview only).
+    existing_post_platform?: 'instagram' | 'facebook';
+    existing_post_id?: string;
+    existing_post_caption?: string;
     // "Make several ads" — Jane generates this many distinct concepts instead of
     // one, each its own credit. Only meaningful with creative_source: 'generate'.
     concepts?: number;
@@ -1024,7 +1147,8 @@ export class CampaignService {
     return (await UriHttpClient.getClient().delete(`/jane-ads/meta/plan/${planId}/ads/${index}`)).data as PlanAdsState;
   }
 
-  static async setPlanAdLayout(planId: string, layout: PlanAdLayout): Promise<PlanAdsState> {
+  /** 'auto' hands the layout back to the budget table. */
+  static async setPlanAdLayout(planId: string, layout: PlanAdLayout | 'auto'): Promise<PlanAdsState> {
     return (await UriHttpClient.getClient().post(`/jane-ads/meta/plan/${planId}/layout`, { layout }))
       .data as PlanAdsState;
   }
@@ -1036,6 +1160,8 @@ export class CampaignService {
     campaign_id: string;
     platform: string;
     last_launch_error: string;
+    /** Anything the client should know about how it launched (e.g. a post run as a new ad). */
+    launch_note?: string;
   }> {
     return (await UriHttpClient.getClient().get(`/jane-ads/meta/plan/${planId}/status`)).data;
   }
@@ -1141,6 +1267,85 @@ export class CampaignService {
 
   /** The Visual Styles — Ads library (Brand Playbook section + the "Style: {name}"
    *  chip on a generated ad). Not brand-scoped — same list for everyone. */
+  /** Suggested budgets for the builder's budget step, worked out from the same rules the planner
+   *  enforces (daily floors, the fee, the longest run), each saying what it buys. */
+  /** How many ads, in how many ad sets, a Meta budget should test (PRD WS5 budget table). */
+  static async getBudgetStructure(
+    budgetNgn: number,
+    days: number
+  ): Promise<{ ads: number; ad_sets: number; band: string; why: string; days: number }> {
+    const res = await UriHttpClient.getClient().get('/jane-ads/budget-structure', {
+      params: { budget_ngn: budgetNgn, days },
+    });
+    return res.data;
+  }
+
+  static async getBudgetSuggestions(platform: string, days: number): Promise<BudgetSuggestions> {
+    const res = await UriHttpClient.getClient().get('/jane-ads/budget-suggestions', { params: { platform, days } });
+    return res.data as BudgetSuggestions;
+  }
+
+  // ── The wizard's Ads step: the ads before the plan ──────────────────────────
+  /** Jane starts making the campaign's ads; poll getAdPreview to see each as it arrives. */
+  static async startAdPreview(body: {
+    count: number;
+    description: string;
+    city?: string;
+    objective?: string;
+    destination_type?: string;
+    budget_ngn?: number;
+    vsg01_format_id?: string;
+    platform?: 'meta' | 'tiktok';
+    /** Several ads: what each says and its style. Sets the count. */
+    ads?: PlannedAd[];
+  }): Promise<AdPreview> {
+    return (await UriHttpClient.getClient().post('/jane-ads/ad-previews', body)).data as AdPreview;
+  }
+
+  static async getAdPreview(previewId: string): Promise<AdPreview> {
+    return (await UriHttpClient.getClient().get(`/jane-ads/ad-previews/${previewId}`)).data as AdPreview;
+  }
+
+  static async editPreviewAd(
+    previewId: string,
+    index: number,
+    headline: string,
+    primaryText: string
+  ): Promise<PreviewAd> {
+    return (
+      await UriHttpClient.getClient().patch(`/jane-ads/ad-previews/${previewId}/ads/${index}`, {
+        headline,
+        primary_text: primaryText,
+      })
+    ).data as PreviewAd;
+  }
+
+  static async removePreviewAd(previewId: string, index: number): Promise<AdPreview> {
+    return (await UriHttpClient.getClient().delete(`/jane-ads/ad-previews/${previewId}/ads/${index}`))
+      .data as AdPreview;
+  }
+
+  /** Make one ad again; with a style, in that style ("Change style"). */
+  static async redoPreviewAd(previewId: string, index: number, vsg01FormatId?: string): Promise<AdPreview> {
+    return (
+      await UriHttpClient.getClient().post(
+        `/jane-ads/ad-previews/${previewId}/ads/${index}/redo`,
+        vsg01FormatId ? { vsg01_format_id: vsg01FormatId } : {}
+      )
+    ).data as AdPreview;
+  }
+
+  /** What Google will make of a video before it's used: an uploaded/saved video (video_url) or a
+   *  video already on YouTube (youtube_link). Throws with a plain message when it can't run. */
+  static async checkAdVideo(body: {
+    video_url?: string;
+    youtube_link?: string;
+    placement: string;
+  }): Promise<AdVideoCheck> {
+    return (await UriHttpClient.getClient().post('/jane-ads/video/check', body, { timeout: 90000 }))
+      .data as AdVideoCheck;
+  }
+
   static async getAdFormats(): Promise<{ formats: AdFormat[] }> {
     const res = await UriHttpClient.getClient().get('/jane-ads/ad-formats');
     return res.data as { formats: AdFormat[] };
@@ -1160,9 +1365,26 @@ export class CampaignService {
      *  quoted testimonial, a comparison), on top of plain photo/eligibility
      *  ranking. Optional — omitted just means eligibility-only ranking. */
     description?: string;
-  }): Promise<{ suggested: AdFormat | null; alternatives: AdFormat[] }> {
+  }): Promise<{
+    suggested: AdFormat | null;
+    alternatives: AdFormat[];
+    needs_in_brief?: Record<string, string>;
+    credits?: Record<string, number>;
+    billing_mode?: 'off' | 'shadow' | 'on';
+    /** Several ads: for each angle, the styles that carry it best, best first (only ones this brief supports). */
+    for_angles?: Record<string, string[]>;
+  }> {
     const res = await UriHttpClient.getClient().post('/jane-ads/creative/suggest-format', params);
-    return res.data as { suggested: AdFormat | null; alternatives: AdFormat[] };
+    // needs_in_brief: the fact-led styles this brief can't support, with why ("Needs an event with a date
+    // in your brief") — shown greyed, never suggested.
+    return res.data as {
+      suggested: AdFormat | null;
+      alternatives: AdFormat[];
+      needs_in_brief?: Record<string, string>;
+      credits?: Record<string, number>;
+      billing_mode?: 'off' | 'shadow' | 'on';
+      for_angles?: Record<string, string[]>;
+    };
   }
 
   /** Turn a campaign on (starts spending its budget) or off. */

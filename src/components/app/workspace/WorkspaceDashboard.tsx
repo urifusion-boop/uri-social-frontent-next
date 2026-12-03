@@ -1,4 +1,5 @@
 'use client';
+import { plainError, readable } from '@/src/utils/plainError';
 
 import { SETUP_RETURN_KEY } from '@/src/components/app/brand-intel/setupReturn';
 import { IS_PRODUCTION } from '@/src/configs/env.config';
@@ -40,7 +41,14 @@ import {
   SocialConnectionService,
 } from '@/src/api/SocialConnectionService';
 import { SocialAccountService } from '@/src/api/SocialAccountService';
-import { AdFormat, CampaignService, DraftSummary, PlanVariant } from '@/src/api/CampaignService';
+import {
+  AdFormat,
+  CampaignService,
+  DraftSummary,
+  ExistingPost,
+  PlanVariant,
+  PublishedPostCreative,
+} from '@/src/api/CampaignService';
 import { AdFormatGalleryCard } from '@/src/components/app/workspace/AdFormatGallery';
 import { useAuth } from '@/src/providers/AuthProvider';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -94,14 +102,16 @@ import ScheduledCard from '@/src/components/app/social-media/ScheduledCard';
 import BillingPage from '@/src/components/app/workspace/BillingPage';
 import CampaignsPage from '@/src/components/app/workspace/CampaignsPage';
 import CampaignBuilderPage from '@/src/components/app/workspace/campaign-wizard/CampaignBuilderPage';
-import type { WizardDraft } from '@/src/components/app/workspace/campaign-wizard/wizardDraft';
+import { loadWizardDrafts, type WizardDraft } from '@/src/components/app/workspace/campaign-wizard/wizardDraft';
+import { ADS_RETURN_KEY, ADS_RETURN_MAX_AGE_MS } from '@/src/components/app/workspace/campaign-wizard/adsConnectReturn';
 import CampaignOverviewPage from '@/src/components/app/workspace/campaign-wizard/CampaignOverviewPage';
 import CampaignGrowthPage from '@/src/components/app/workspace/campaign-wizard/CampaignGrowthPage';
+import CompetitorsPage from '@/src/components/app/competitors/CompetitorsPage';
 import { useFeatures } from '@/src/hooks/useFeatures';
-import PageHeader from '@/src/components/app/atoms/PageHeader';
 import CampaignWalletPage from '@/src/components/app/workspace/campaign-wizard/CampaignWalletPage';
 import CampaignRevenuePage from '@/src/components/app/workspace/campaign-wizard/CampaignRevenuePage';
 import HelpSupportPage from '@/src/components/app/workspace/HelpSupportPage';
+import PageHeader from '@/src/components/app/atoms/PageHeader';
 import CreativesLibraryPage from '@/src/components/app/workspace/CreativesLibraryPage';
 import InboxDashboard from '@/src/components/app/workspace/InboxDashboard';
 import RecordsPanel from '@/src/components/app/workspace/RecordsPanel';
@@ -243,6 +253,13 @@ const I = ({ n, s = 18, c = 'currentColor' }: { n: string; s?: number; c?: strin
       <>
         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
         <circle cx="12" cy="12" r="3" />
+      </>
+    ),
+    target: (
+      <>
+        <circle cx="12" cy="12" r="10" />
+        <circle cx="12" cy="12" r="6" />
+        <circle cx="12" cy="12" r="2" />
       </>
     ),
     arrowUp: (
@@ -855,10 +872,13 @@ const ContentManagerPage = ({
   onReturnToCampaignFromPolish,
   initialTab,
   onOpenSectionNav,
+  onRunAsTikTokAd,
 }: {
   onJane: () => void;
   isMobile?: boolean;
   requireEmailVerification: (callback?: () => void) => boolean;
+  /** Content Library → "Run as TikTok ad": opens the campaign wizard on that post's media. */
+  onRunAsTikTokAd?: (post: PublishedPostCreative) => void;
   janeMessage: JaneFirstMessageResponse | null;
   janeGenerating: boolean;
   onAcceptJaneMessage: () => void;
@@ -1301,7 +1321,6 @@ const ContentManagerPage = ({
       }
     };
 
-
     checkV3Status();
   }, []);
 
@@ -1375,30 +1394,18 @@ const ContentManagerPage = ({
   // same reason it moved there: a small chip up in the Topbar read as
   // nothing happening when tapped; the page's own title is the one thing
   // actually visible and obviously "this page" to tap on instead).
-  const DedicatedTitle = ({ children }: { children: ReactNode }) =>
-    isMobile && onOpenSectionNav ? (
-      <button
-        onClick={onOpenSectionNav}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          border: 'none',
-          background: 'none',
-          padding: 0,
-          cursor: 'pointer',
-          font: 'inherit',
-          color: 'inherit',
-        }}
-      >
-        <h2 style={{ fontSize: 15, fontWeight: 800, color: '#111', margin: 0, lineHeight: 1.2 }}>{children}</h2>
-        <I n="chevronRight" s={12} c="#C2185B" />
-      </button>
-    ) : (
-      <h2 style={{ fontSize: isMobile ? 15 : 17, fontWeight: 800, color: '#111', margin: 0, lineHeight: 1.2 }}>
-        {children}
-      </h2>
-    );
+  // Content Studio's sub-pages (Create, Library, Calendar, Auto-Generate, Video) all use the
+  // shared page header; on mobile the title still opens the section switcher.
+  const StudioHeader = ({ title, desc }: { title: string; desc: string }) => (
+    <PageHeader
+      section="Content Studio"
+      title={title}
+      description={desc}
+      compact={isMobile}
+      titleOnClick={isMobile && onOpenSectionNav ? onOpenSectionNav : undefined}
+      titleSuffix={isMobile && onOpenSectionNav ? <I n="chevronRight" s={12} c="#C2185B" /> : undefined}
+    />
+  );
 
   return (
     <div
@@ -1418,10 +1425,7 @@ const ContentManagerPage = ({
             borderBottom: '1px solid #edecea',
           }}
         >
-          <DedicatedTitle>Create Content</DedicatedTitle>
-          <p style={{ fontSize: 12, color: '#999', margin: '2px 0 0' }}>
-            Turn your ideas into high-performing content with AI.
-          </p>
+          <StudioHeader title="Create Content" desc="Turn your ideas into high-performing content with AI." />
         </div>
       ) : libraryActive ? (
         <div
@@ -1437,10 +1441,7 @@ const ContentManagerPage = ({
           }}
         >
           <div style={{ minWidth: 0, flex: 1 }}>
-            <DedicatedTitle>Content Library</DedicatedTitle>
-            <p style={{ fontSize: 12, color: '#999', margin: '2px 0 0' }}>
-              Manage, approve, schedule and track all your content.
-            </p>
+            <StudioHeader title="Content Library" desc="Manage, approve, schedule and track all your content." />
           </div>
           <button
             onClick={() => setActiveTab('create')}
@@ -1467,10 +1468,10 @@ const ContentManagerPage = ({
             borderBottom: '1px solid #edecea',
           }}
         >
-          <DedicatedTitle>Content Calendar</DedicatedTitle>
-          <p style={{ fontSize: 12, color: '#999', margin: '2px 0 0' }}>
-            A 30-day plan tailored to your brand — ad-ready posts, exact copy, built in.
-          </p>
+          <StudioHeader
+            title="Content Calendar"
+            desc="A 30-day plan tailored to your brand — ad-ready posts, exact copy, built in."
+          />
         </div>
       ) : autoActive ? (
         <div
@@ -1480,10 +1481,10 @@ const ContentManagerPage = ({
             borderBottom: '1px solid #edecea',
           }}
         >
-          <DedicatedTitle>Auto-Generate</DedicatedTitle>
-          <p style={{ fontSize: 12, color: '#999', margin: '2px 0 0' }}>
-            Jane keeps a steady stream of on-brand drafts flowing — no manual prompting needed.
-          </p>
+          <StudioHeader
+            title="Auto-Generate"
+            desc="Jane keeps a steady stream of on-brand drafts flowing — no manual prompting needed."
+          />
         </div>
       ) : videoActive ? (
         <div
@@ -1493,10 +1494,10 @@ const ContentManagerPage = ({
             borderBottom: '1px solid #edecea',
           }}
         >
-          <DedicatedTitle>🎬 Video</DedicatedTitle>
-          <p style={{ fontSize: 12, color: '#999', margin: '2px 0 0' }}>
-            Generate branded video Reels from storyboards or edit your own footage.
-          </p>
+          <StudioHeader
+            title="🎬 Video"
+            desc="Generate branded video Reels from storyboards or edit your own footage."
+          />
         </div>
       ) : (
         <div
@@ -1918,7 +1919,7 @@ const ContentManagerPage = ({
           </>
         )}
 
-        {activeTab === 'library' && <ContentLibraryPage />}
+        {activeTab === 'library' && <ContentLibraryPage onRunAsTikTokAd={onRunAsTikTokAd} />}
 
         {activeTab === 'drafts' && (
           <>
@@ -2732,10 +2733,13 @@ const ConnectionsPage = ({
   onJane,
   isMobile,
   onOpenSectionNav,
+  onAdsConnectedFromCampaign,
 }: {
   onJane: () => void;
   isMobile?: boolean;
   onOpenSectionNav?: () => void;
+  /** Ads were connected from inside a campaign: take them back to it. */
+  onAdsConnectedFromCampaign?: () => void;
 }) => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -2852,6 +2856,39 @@ const ConnectionsPage = ({
       .catch(() => undefined);
   };
 
+  // Connecting an account from brand setup: once it's connected (or the owner backed out), send them
+  // straight back to the setup step they were on, which then reads the account — instead of
+  // leaving them here on Connected Accounts having lost their place.
+  const handBackToSetup = (platform: string, ok = true) => {
+    if (typeof window === 'undefined') return false;
+    let back: { source?: string; at?: number } | null = null;
+    try {
+      back = JSON.parse(localStorage.getItem(SETUP_RETURN_KEY) || 'null');
+    } catch {
+      back = null;
+    }
+    localStorage.removeItem(SETUP_RETURN_KEY);
+    if (!back?.at || Date.now() - back.at > 30 * 60 * 1000) return false;
+    const which = platform || back.source || '';
+    window.location.replace(
+      `/social-media/brand-setup/?${ok ? 'read' : 'connect_failed'}=${encodeURIComponent(which)}`
+    );
+    return true;
+  };
+
+  // Ads were connected from inside a campaign: go back to that campaign, not Connected Accounts.
+  const returnToCampaignIfPending = () => {
+    let at = 0;
+    try {
+      at = JSON.parse(localStorage.getItem(ADS_RETURN_KEY) || 'null')?.at ?? 0;
+      localStorage.removeItem(ADS_RETURN_KEY);
+    } catch {
+      return;
+    }
+    if (!at || Date.now() - at > ADS_RETURN_MAX_AGE_MS) return;
+    onAdsConnectedFromCampaign?.();
+  };
+
   const finalizeAdsPage = (fbPageId: string, pageName: string) =>
     SocialAccountService.finalizeFacebookAds(fbPageId)
       .then((res) => {
@@ -2859,6 +2896,7 @@ const ConnectionsPage = ({
           ToastService.showToast(`${pageName} connected for ads!`, ToastTypeEnum.Success);
           posthog.capture('social_account_connected', { platform: 'facebook_ads', page_name: pageName });
           loadStatuses();
+          returnToCampaignIfPending();
         } else {
           ToastService.showToast('Facebook ads connection failed. Please try again.', ToastTypeEnum.Error);
         }
@@ -2878,24 +2916,6 @@ const ConnectionsPage = ({
     } finally {
       setAdsPicking(null);
     }
-  };
-
-  // Connecting an account from brand setup: once it's connected (or the owner backed out), send them
-  // straight back to the setup step they were on, which then reads the account — instead of
-  // leaving them here on Connected Accounts having lost their place.
-  const handBackToSetup = (platform: string, ok = true) => {
-    if (typeof window === 'undefined') return false;
-    let back: { source?: string; at?: number } | null = null;
-    try {
-      back = JSON.parse(localStorage.getItem(SETUP_RETURN_KEY) || 'null');
-    } catch {
-      back = null;
-    }
-    localStorage.removeItem(SETUP_RETURN_KEY);
-    if (!back?.at || Date.now() - back.at > 30 * 60 * 1000) return false;
-    const which = platform || back.source || '';
-    window.location.replace(`/social-media/brand-setup/?${ok ? 'read' : 'connect_failed'}=${encodeURIComponent(which)}`);
-    return true;
   };
 
   const loadStatuses = async () => {
@@ -3029,7 +3049,9 @@ const ConnectionsPage = ({
     if (loading) return;
     const anchor = searchParams?.get('anchor');
     if (anchor !== 'social' && anchor !== 'ads') return;
-    scrollToAndFlash(document.getElementById(anchor === 'ads' ? 'connections-section-ads' : 'connections-section-social'));
+    scrollToAndFlash(
+      document.getElementById(anchor === 'ads' ? 'connections-section-ads' : 'connections-section-social')
+    );
   }, [loading, searchParams]);
 
   useEffect(() => {
@@ -3621,7 +3643,11 @@ const ConnectionsPage = ({
                 >
                   {pg.picture ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={pg.picture} alt="" style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover' }} />
+                    <img
+                      src={pg.picture}
+                      alt=""
+                      style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover' }}
+                    />
                   ) : (
                     <span style={{ fontSize: 22 }}>📘</span>
                   )}
@@ -3637,7 +3663,15 @@ const ConnectionsPage = ({
               setAdsPickToken(null);
               setAdsPickPages([]);
             }}
-            style={{ marginTop: 12, background: 'none', border: 'none', color: '#6B7280', fontSize: 12.5, cursor: 'pointer', padding: 0 }}
+            style={{
+              marginTop: 12,
+              background: 'none',
+              border: 'none',
+              color: '#6B7280',
+              fontSize: 12.5,
+              cursor: 'pointer',
+              padding: 0,
+            }}
           >
             Cancel
           </button>
@@ -4015,8 +4049,8 @@ const ConnectionsPage = ({
                           {p.id === 'facebook_ads' && s?.meta_connection_state === 'page_not_shared' && (
                             <span style={{ color: '#c62828' }}>
                               {' '}
-                              — approve Uri Creative (URI Social) as a partner in Meta Business Suite (Settings → Requests) to run
-                              ads from this Page.{' '}
+                              — approve Uri Creative (URI Social) as a partner in Meta Business Suite (Settings →
+                              Requests) to run ads from this Page.{' '}
                               <a
                                 href="https://business.facebook.com/latest/settings/requests"
                                 target="_blank"
@@ -4370,7 +4404,8 @@ const ConnectionsPage = ({
                           const rowBusy = disconnecting === `${p.id}:${accountKey}`;
                           // An account that can't publish until it is connected again (its login
                           // lapsed, or it was connected the old way): offer a reconnect.
-                          const needsReconnect = Boolean(account.needs_reconnect) || account.connected_via === 'outstand';
+                          const needsReconnect =
+                            Boolean(account.needs_reconnect) || account.connected_via === 'outstand';
                           return (
                             <div
                               key={accountKey}
@@ -4398,7 +4433,8 @@ const ConnectionsPage = ({
                                       marginTop: 2,
                                     }}
                                   >
-                                    {account.reconnect_reason || 'This account needs to be reconnected to keep publishing.'}
+                                    {account.reconnect_reason ||
+                                      'This account needs to be reconnected to keep publishing.'}
                                   </span>
                                 )}
                                 {/* is_active is false only when the account is flagged unhealthy;
@@ -7381,7 +7417,7 @@ const PlaybookPage = ({
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save profile. Please try again.';
+      const msg = err instanceof Error ? plainError(err.message) : 'Failed to save profile. Please try again.';
       alert(msg);
     } finally {
       setSaving(false);
@@ -10360,7 +10396,7 @@ const SettingsPage = ({
       }, 2000);
     } catch (err: unknown) {
       const e = err as { data?: { detail?: string; responseMessage?: string }; message?: string };
-      setPasswordError(e?.data?.detail || e?.data?.responseMessage || e?.message || 'Failed to change password.');
+      setPasswordError(e?.data?.detail || e?.data?.responseMessage || readable(e?.message) || 'Failed to change password.');
     } finally {
       setPasswordLoading(false);
     }
@@ -11180,7 +11216,6 @@ const LOWER_NAV = [
   },
 ];
 
-
 /* ══════════════════════════════════════════════════════════════════════════
    MAIN DASHBOARD
 ═══════════════════════════════════════════════════════════════════════════ */
@@ -11462,6 +11497,17 @@ export default function WorkspaceDashboard() {
       active: nav === 'campaign-growth',
       onClick: () => goTo('campaign-growth'),
     },
+    ...(featureFlags.competitors
+      ? [
+          {
+            id: 'campaign-competitors',
+            icon: 'target',
+            label: 'Competitors',
+            active: nav === 'campaign-competitors',
+            onClick: () => goTo('campaign-competitors'),
+          },
+        ]
+      : []),
     {
       id: 'campaign-wallet',
       icon: 'trending',
@@ -11652,6 +11698,7 @@ export default function WorkspaceDashboard() {
       ['automations', 'sliders', 'Automations'],
       ['audience', 'users', 'Audience'],
       ['catalog', 'grid', 'Products & Services'],
+      ['orders', 'grid', 'Orders'],
       ['voice', 'mic', 'Brand Voice'],
       ['insights', 'chart', 'Insights'],
       ['settings', 'settings', 'Settings'],
@@ -11684,6 +11731,7 @@ export default function WorkspaceDashboard() {
           'campaign-wizard',
           'campaign-overview',
           'campaign-growth',
+          'campaign-competitors',
           'campaign-wallet',
           'campaign-revenue',
         ].includes(nav)
@@ -11806,6 +11854,24 @@ export default function WorkspaceDashboard() {
   // top-level pages via a bit of state set right before navigating, consumed once
   // by the destination.
   const [pendingWizardDraft, setPendingWizardDraft] = useState<DraftSummary | null>(null);
+  // Same hand-off for a post the owner published on their own account.
+  const [pendingWizardPost, setPendingWizardPost] = useState<ExistingPost | null>(null);
+  const handleUsePostInWizard = useCallback(
+    (post: ExistingPost) => {
+      setPendingWizardPost(post);
+      goTo('campaign-wizard');
+    },
+    [goTo]
+  );
+  // And for a TikTok post URI published, from the Content Library.
+  const [pendingWizardPublished, setPendingWizardPublished] = useState<PublishedPostCreative | null>(null);
+  const handleRunAsTikTokAd = useCallback(
+    (post: PublishedPostCreative) => {
+      setPendingWizardPublished(post);
+      goTo('campaign-wizard');
+    },
+    [goTo]
+  );
   const handleUseDraftInWizard = useCallback(
     (draft: DraftSummary) => {
       setPendingWizardDraft(draft);
@@ -11827,6 +11893,13 @@ export default function WorkspaceDashboard() {
     },
     [goTo]
   );
+
+  // Back from connecting ads inside a campaign: reopen the most recent unfinished one.
+  const handleAdsConnectedFromCampaign = useCallback(() => {
+    const latest = loadWizardDrafts()[0];
+    if (latest) handleResumeDraftFromOverview(latest);
+    else goTo('campaign-wizard');
+  }, [goTo, handleResumeDraftFromOverview]);
 
   // A Listening opportunity card recommended as an ad test lands here with a
   // real draft thread already created server-side (POST /listening/cards/
@@ -12217,7 +12290,7 @@ export default function WorkspaceDashboard() {
     .toUpperCase();
 
   const PAGES: Record<string, ReactNode> = {
-    home: <HomePage onNavigate={goTo} />,
+    home: <HomePage onNavigate={goTo} onOpenContent={goToContentStudioTab} />,
     help: <HelpSupportPage />,
     messages: (
       <InboxDashboard
@@ -12243,10 +12316,16 @@ export default function WorkspaceDashboard() {
         onReturnToCampaignFromPolish={handleReturnToCampaignFromPolish}
         initialTab={contentStudioNav}
         onOpenSectionNav={() => setSectionNavOpen(true)}
+        onRunAsTikTokAd={handleRunAsTikTokAd}
       />
     ),
     connections: (
-      <ConnectionsPage onJane={goWorkspace} isMobile={isMobile} onOpenSectionNav={() => setSectionNavOpen(true)} />
+      <ConnectionsPage
+        onJane={goWorkspace}
+        isMobile={isMobile}
+        onOpenSectionNav={() => setSectionNavOpen(true)}
+        onAdsConnectedFromCampaign={handleAdsConnectedFromCampaign}
+      />
     ),
     records: <RecordsPanel />,
     performance: (
@@ -12267,6 +12346,10 @@ export default function WorkspaceDashboard() {
       <CampaignBuilderPage
         pendingDraft={pendingWizardDraft}
         onDraftConsumed={() => setPendingWizardDraft(null)}
+        pendingPost={pendingWizardPost}
+        onPostConsumed={() => setPendingWizardPost(null)}
+        pendingPublished={pendingWizardPublished}
+        onPublishedConsumed={() => setPendingWizardPublished(null)}
         pendingResumeDraft={pendingWizardResumeDraft}
         onResumeDraftConsumed={() => setPendingWizardResumeDraft(null)}
         focusCampaignId={focusCampaignId}
@@ -12284,9 +12367,12 @@ export default function WorkspaceDashboard() {
       />
     ),
     'campaign-growth': <CampaignGrowthPage />,
+    'campaign-competitors': <CompetitorsPage onNavigate={goTo} onUseInWizard={handleUseDraftInWizard} />,
     'campaign-wallet': <CampaignWalletPage />,
     'campaign-revenue': <CampaignRevenuePage />,
-    creatives: <CreativesLibraryPage onUseInWizard={handleUseDraftInWizard} />,
+    creatives: (
+      <CreativesLibraryPage onUseInWizard={handleUseDraftInWizard} onUsePostInWizard={handleUsePostInWizard} />
+    ),
     'market-intelligence': <MarketIntelligencePage />,
     admin: <AdminUsersPage onBack={goWorkspace} />,
     'listening-curation': <ListeningCurationPage onBack={goWorkspace} />,

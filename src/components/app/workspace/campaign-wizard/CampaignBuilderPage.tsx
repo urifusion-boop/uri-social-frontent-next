@@ -17,10 +17,17 @@
  * logic needed.
  */
 'use client';
+import { plainError } from '@/src/utils/plainError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '@/src/hooks/useIsMobile';
 import { CampaignCard, PLATFORM_CHOICES, uid } from '../CampaignsPage';
-import { CampaignRow, CampaignService, DraftSummary } from '@/src/api/CampaignService';
+import {
+  CampaignRow,
+  CampaignService,
+  DraftSummary,
+  ExistingPost,
+  PublishedPostCreative,
+} from '@/src/api/CampaignService';
 import { ToastService } from '@/src/utils/toast.util';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import CampaignWizard from './CampaignWizard';
@@ -33,14 +40,15 @@ import {
   WizardDraft,
 } from './wizardDraft';
 import EmptyState from '@/src/components/app/atoms/EmptyState';
+import PageHeader from '@/src/components/app/atoms/PageHeader';
 
 const PINK = '#C2185B';
 
 function extractErrorMessage(e: unknown, fallback: string): string {
   const obj = e as { response?: { data?: { detail?: unknown } }; data?: { detail?: unknown } } | null;
   const detail = obj?.response?.data?.detail ?? obj?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  if (e instanceof Error && e.message) return e.message;
+  if (typeof detail === 'string' && detail) return plainError(detail);
+  if (e instanceof Error && e.message) return plainError(e.message);
   return fallback;
 }
 
@@ -89,6 +97,10 @@ export function draftHasPlan(draft: WizardDraft): boolean {
 export default function CampaignBuilderPage({
   pendingDraft,
   onDraftConsumed,
+  pendingPost,
+  onPostConsumed,
+  pendingPublished,
+  onPublishedConsumed,
   pendingResumeDraft,
   onResumeDraftConsumed,
   focusCampaignId,
@@ -98,6 +110,12 @@ export default function CampaignBuilderPage({
    *  straight in the wizard with this draft preloaded, same as before. */
   pendingDraft?: DraftSummary | null;
   onDraftConsumed?: () => void;
+  /** A post from the owner's own account, picked on the Creatives page. */
+  pendingPost?: ExistingPost | null;
+  onPostConsumed?: () => void;
+  /** A TikTok post URI published, picked in the Content Library — its media becomes the ad. */
+  pendingPublished?: PublishedPostCreative | null;
+  onPublishedConsumed?: () => void;
   /** "Resume" clicked from the Overview page — same hand-off shape as pendingDraft
    *  above, so it lands straight in the wizard on THIS exact draft instead of on
    *  the list (live-reported: Overview's Resume used to just open the list, making
@@ -109,7 +127,9 @@ export default function CampaignBuilderPage({
   focusCampaignId?: string | null;
   onFocusConsumed?: () => void;
 }) {
-  const [mode, setMode] = useState<'list' | 'wizard'>(pendingDraft || pendingResumeDraft ? 'wizard' : 'list');
+  const [mode, setMode] = useState<'list' | 'wizard'>(
+    pendingDraft || pendingPost || pendingPublished || pendingResumeDraft ? 'wizard' : 'list'
+  );
   // Forces a fresh CampaignWizard mount every time "+ New Campaign" is clicked —
   // without this, clicking it twice in a row (list -> wizard -> list -> wizard)
   // would reuse the same component instance and its stale state.
@@ -235,6 +255,10 @@ export default function CampaignBuilderPage({
         onBack={backToList}
         pendingDraft={pendingDraft}
         onDraftConsumed={onDraftConsumed}
+        pendingPost={pendingPost}
+        onPostConsumed={onPostConsumed}
+        pendingPublished={pendingPublished}
+        onPublishedConsumed={onPublishedConsumed}
         pendingDuplicate={pendingDuplicate}
         onDuplicateConsumed={() => setPendingDuplicate(null)}
         pendingResume={pendingResume}
@@ -256,12 +280,12 @@ export default function CampaignBuilderPage({
             marginBottom: 16,
           }}
         >
-          <div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#1a0a12' }}>Campaigns</h2>
-            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#7a7270' }}>
-              Everything you&rsquo;ve launched or paused. Start, stop, or change who a running one targets.
-            </p>
-          </div>
+          <PageHeader
+            section="Campaign Manager"
+            title="Campaigns"
+            description="Everything you’ve launched or paused. Start, stop, or change who a running one targets."
+            compact={isMobile}
+          />
           <button
             type="button"
             onClick={startWizard}

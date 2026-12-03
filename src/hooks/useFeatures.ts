@@ -3,26 +3,7 @@
 import { IS_PRODUCTION } from '@/src/configs/env.config';
 import { UriHttpClient } from '@/src/configs/http.config';
 import { useEffect, useState } from 'react';
-import { STORE_KEYS } from '@/src/configs/store.config';
-
-// The signed-in user (from the stored access token) and the brand the app has active.
-function currentUserId(): string | null {
-  try {
-    const token = JSON.parse(localStorage.getItem(STORE_KEYS.USER_TOKENS) || '{}')?.accessToken;
-    const payload = JSON.parse(atob(String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return String(payload?.sub ?? payload?.user_id ?? '') || null;
-  } catch {
-    return null;
-  }
-}
-
-function getActiveBrandIdForUser(): string | null {
-  try {
-    return localStorage.getItem('@URI@ACTIVE_BRAND_ID');
-  } catch {
-    return null;
-  }
-}
+import { currentUserId, getActiveBrandIdForUser } from '@/src/utils/userStorage.util';
 
 /** The new capabilities being rolled out in stages (staff first, then a share of brands). */
 export type FeatureFlag = 'website_playbook' | 'builder_products' | 'budget_suggestions' | 'competitors';

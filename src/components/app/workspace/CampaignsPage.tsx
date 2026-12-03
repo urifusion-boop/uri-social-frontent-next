@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { CalendarPlus, Check, Copy, Loader2, MapPin, Music2, Pause, Pencil, Play, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -53,6 +54,8 @@ import { userStorage } from '@/src/utils/userStorage.util';
 
 /** Where a Page's owner approves Uri Creative (URI Social's Business Manager) as a partner (Meta Business Suite → Settings → Requests). */
 const META_REQUESTS_URL = 'https://business.facebook.com/latest/settings/requests';
+
+import { ADS_RETURN_KEY } from './campaign-wizard/adsConnectReturn';
 
 const PINK = '#C2185B';
 
@@ -263,8 +266,8 @@ function launchStillRunning(e: unknown): boolean {
 function extractErrorMessage(e: unknown, fallback: string): string {
   const obj = e as { response?: { data?: { detail?: unknown } }; data?: { detail?: unknown } } | null;
   const detail = obj?.response?.data?.detail ?? obj?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  if (e instanceof Error && e.message) return e.message;
+  if (typeof detail === 'string' && detail) return plainError(detail);
+  if (e instanceof Error && e.message) return plainError(e.message);
   return fallback;
 }
 
@@ -3012,6 +3015,56 @@ function JaneBubble({ children }: { children: React.ReactNode }) {
   );
 }
 
+// A typed answer to one of Jane's open questions ("which cities?"). The chat page has its
+// composer for this; the campaign wizard has none, so without it that question is a dead end.
+function FreeTextReply({ onSend }: { onSend: (text: string) => void }) {
+  const [text, setText] = useState('');
+  const send = () => {
+    const answer = text.trim();
+    if (!answer) return;
+    setText('');
+    onSend(answer);
+  };
+  return (
+    <div className="camp-indent" style={{ display: 'flex', gap: 8, marginTop: 10, marginLeft: 40 }}>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && send()}
+        placeholder="Type your answer…"
+        style={{
+          flex: 1,
+          minWidth: 0,
+          border: '1.5px solid #ece8e6',
+          borderRadius: 10,
+          padding: '9px 12px',
+          fontSize: 13,
+          fontFamily: 'inherit',
+          outline: 'none',
+        }}
+      />
+      <button
+        type="button"
+        onClick={send}
+        disabled={!text.trim()}
+        style={{
+          background: PINK,
+          color: '#fff',
+          border: 'none',
+          borderRadius: 10,
+          padding: '9px 18px',
+          fontSize: 13,
+          fontWeight: 700,
+          cursor: text.trim() ? 'pointer' : 'default',
+          opacity: text.trim() ? 1 : 0.5,
+        }}
+      >
+        Send
+      </button>
+    </div>
+  );
+}
+
 export function QuickReplyChips({ chips, onPick }: { chips: string[]; onPick: (text: string) => void }) {
   return (
     <div className="camp-indent" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, marginLeft: 40 }}>
@@ -3704,6 +3757,11 @@ export function ConnectMetaAdsLink({ children }: { children: React.ReactNode }) 
     <a
       href={href}
       onClick={(e) => {
+        try {
+          localStorage.setItem(ADS_RETURN_KEY, JSON.stringify({ at: Date.now() }));
+        } catch {
+          /* private mode: they just land on Connected Accounts as before */
+        }
         // A ticket first (so the connect finishes in any browser), and Facebook's sign-in
         // kept in the browser instead of the Facebook app.
         e.preventDefault();
@@ -4049,13 +4107,28 @@ function PromptCard({ stale, children }: { stale?: boolean; children: React.Reac
   );
 }
 
+/** Where a plan stands for a launch started from outside its card (the wizard's
+ *  "Launch all"): reported by the card, since only it knows about unsaved edits,
+ *  blocking plan checks and a launch already in flight. */
+export interface ResultCardLaunchState {
+  ready: boolean;
+  busy: boolean;
+  launched: boolean;
+  error: string;
+  dueNgn: number | null;
+  balanceNgn: number | null;
+}
+export type ResultCardLaunchOutcome = 'launched' | 'following' | 'failed' | 'skipped';
+
 export function ResultCard({
   result,
   adFormats,
   formatFallbackFrom,
+  onChangeStyle,
   onResultChange,
   onLaunched,
   onQuickReply,
+  onFreeTextReply,
   onTopUp,
   onSubmitWhatsapp,
   onSubmitMetaConnectionWhatsapp,
@@ -4073,6 +4146,8 @@ export function ResultCard({
   stale,
   busy,
   onPickPlatform,
+  onLaunchState,
+  registerLaunch,
   onOpenCampaigns,
 }: {
   result: LaunchFromMessageResult;
@@ -4082,9 +4157,14 @@ export function ResultCard({
   // one — see runGeneration's own comment for why that can legitimately
   // happen (the chosen format's content step failed for this specific ad).
   formatFallbackFrom?: string;
+  /** The campaign wizard's way back to its Style step ("Change style" beside the style tag). */
+  onChangeStyle?: () => void;
   onResultChange: (result: LaunchFromMessageResult) => void;
   onLaunched: () => void;
   onQuickReply: (text: string) => void;
+  /** Passed only where there is no chat composer to answer in (the campaign wizard): shows
+   *  a text box under Jane's open questions. */
+  onFreeTextReply?: (text: string) => void;
   onTopUp: () => void;
   onSubmitWhatsapp: (number: string) => void;
   onSubmitMetaConnectionWhatsapp: (number: string) => void;
@@ -4116,6 +4196,11 @@ export function ResultCard({
   // nothing to click. Sets the same preferred-platform state the composer's
   // own PLATFORM chips use, then resends the brief so Jane replans with it.
   onPickPlatform?: (platform: '' | 'meta' | 'tiktok' | 'google') => void;
+  /** Reports whether this plan could launch right now — see ResultCardLaunchState. */
+  onLaunchState?: (state: ResultCardLaunchState) => void;
+  /** Hands the parent this card's own launch (the exact same path as its Launch
+   *  button, checks and all), or null on unmount. */
+  registerLaunch?: (launch: (() => Promise<ResultCardLaunchOutcome>) | null) => void;
   // Shown once the ad is created: takes the owner to the Campaigns list, where it
   // is switched on.
   onOpenCampaigns?: () => void;
@@ -4131,6 +4216,15 @@ export function ResultCard({
   // now would run Jane's original ad while the screen shows the client's version.
   const [unsavedEdits, setUnsavedEdits] = useState(false);
   const [launchError, setLaunchError] = useState('');
+  // Google video ads: YouTube is still processing the video. The launch is tried again on its own.
+  const [videoWait, setVideoWait] = useState('');
+  const videoRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (videoRetry.current) clearTimeout(videoRetry.current);
+    },
+    []
+  );
   // A launch still being worked on server-side (a video ad is prepared first and can
   // take minutes — longer than the connection lasts). While true the card says so and
   // follows the plan's real status, instead of calling it failed / "already launched".
@@ -4162,7 +4256,8 @@ export function ResultCard({
           launch: {
             campaign_id: st.campaign_id,
             status: 'paused',
-            note: 'It is now with the platform for its usual ad review before it starts showing.',
+            note:
+              st.launch_note || 'It is now with the platform for its usual ad review before it starts showing.',
             ads_manager_url: '',
             platform: (st.platform || undefined) as 'tiktok' | 'meta' | 'google' | undefined,
           },
@@ -4175,7 +4270,7 @@ export function ResultCard({
         if (st.status === 'pending') {
           setLaunchError(
             st.last_launch_error
-              ? `The launch didn't go through: ${st.last_launch_error} Nothing was charged — you can launch again.`
+              ? `The launch didn't go through. ${st.last_launch_error} Nothing was charged — you can launch again.`
               : "The launch didn't go through. Nothing was charged — you can launch again."
           );
         } else if (st.status === 'expired') {
@@ -4217,6 +4312,69 @@ export function ResultCard({
   // further down. Gathered into one function so a superseded one can be rendered
   // inert in a single place (PromptCard) instead of each card growing its own
   // disabled state — and so a new prompt stage gets that behaviour for free.
+  const confirmLaunch = async (): Promise<ResultCardLaunchOutcome> => {
+    if (launching || followingLaunch || unsavedEdits || !result.plan_id || launchBlocked) return 'skipped';
+    setLaunchError('');
+    setLaunching(true);
+    try {
+      const launched = await CampaignService.launchPlan(result.plan_id, planChecks.allowOutOfArea);
+      // Launching debits the ad wallet in full, so the header badge is now stale.
+      window.dispatchEvent(new Event('ad-wallet-changed'));
+      setVideoWait('');
+      onResultChange(launched);
+      onLaunched();
+      return 'launched';
+    } catch (e) {
+      if (launchStillRunning(e)) {
+        followLaunch(result.plan_id);
+        return 'following';
+      }
+      const msg = extractErrorMessage(e, 'Could not launch this campaign, please try again.');
+      if (/Getting your video ready on YouTube/.test(msg)) {
+        setVideoWait(msg);
+        if (videoRetry.current) clearTimeout(videoRetry.current);
+        videoRetry.current = setTimeout(() => void confirmLaunchRef.current(), 20000);
+        return 'following';
+      }
+      setVideoWait('');
+      setLaunchError(msg);
+      // Meta's own pre-flight rejection when the number Jane has on file isn't actually
+      // linked to the Page yet (a real, live-validated error, not guessed) — offer the
+      // fix right here instead of a dead error the client can only retry blindly.
+      setFixingWhatsapp(isWhatsappNumberError(msg));
+      return 'failed';
+    } finally {
+      setLaunching(false);
+    }
+  };
+  // "Launch all" (the wizard) runs this card's own launch, so every check above applies.
+  // Declared before the early returns below: hooks can't follow them.
+  const confirmLaunchRef = useRef(confirmLaunch);
+  useEffect(() => {
+    confirmLaunchRef.current = confirmLaunch;
+  });
+  useEffect(() => {
+    if (!registerLaunch) return;
+    registerLaunch(() => confirmLaunchRef.current());
+    return () => registerLaunch(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const launchReady =
+    result.stage === 'planned' && !!result.plan_id && !launchBlocked && !unsavedEdits && !launching && !followingLaunch;
+  const dueNgn = result.wallet ? (result.wallet.total_due_ngn ?? result.wallet.budget_ngn ?? null) : null;
+  const balanceNgn = result.wallet?.balance_ngn ?? null;
+  useEffect(() => {
+    onLaunchState?.({
+      ready: launchReady,
+      busy: launching || followingLaunch,
+      launched: result.stage === 'launched',
+      error: launchError,
+      dueNgn,
+      balanceNgn,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchReady, launching, followingLaunch, result.stage, launchError, dueNgn, balanceNgn]);
+
   const renderPrompt = (): React.ReactNode => {
     if (result.stage === 'need_whatsapp') {
       return <NeedWhatsapp question={result.question} onSubmit={onSubmitWhatsapp} />;
@@ -4287,6 +4445,7 @@ export function ResultCard({
           <JaneBubble>{result.question || 'Could you tell me a bit more, especially your budget?'}</JaneBubble>
           {asksForObjective && <QuickReplyChips chips={OBJECTIVE_REPLY_CHIPS} onPick={onQuickReply} />}
           {asksForBudget && <QuickReplyChips chips={BUDGET_REPLY_CHIPS} onPick={onQuickReply} />}
+          {onFreeTextReply && <FreeTextReply onSend={onFreeTextReply} />}
         </div>
       );
     }
@@ -4450,32 +4609,6 @@ export function ResultCard({
   const prompt = renderPrompt();
   if (prompt) return <PromptCard stale={stale}>{prompt}</PromptCard>;
 
-  const confirmLaunch = async () => {
-    if (launching || followingLaunch || !result.plan_id || launchBlocked) return;
-    setLaunchError('');
-    setLaunching(true);
-    try {
-      const launched = await CampaignService.launchPlan(result.plan_id, planChecks.allowOutOfArea);
-      // Launching debits the ad wallet in full, so the header badge is now stale.
-      window.dispatchEvent(new Event('ad-wallet-changed'));
-      onResultChange(launched);
-      onLaunched();
-    } catch (e) {
-      if (launchStillRunning(e)) {
-        followLaunch(result.plan_id);
-        return;
-      }
-      const msg = extractErrorMessage(e, 'Could not launch this campaign, please try again.');
-      setLaunchError(msg);
-      // Meta's own pre-flight rejection when the number Jane has on file isn't actually
-      // linked to the Page yet (a real, live-validated error, not guessed) — offer the
-      // fix right here instead of a dead error the client can only retry blindly.
-      setFixingWhatsapp(isWhatsappNumberError(msg));
-    } finally {
-      setLaunching(false);
-    }
-  };
-
   const submitWhatsappFixAndRetry = async () => {
     const clean = whatsappFix.trim();
     if (!clean || launching) return;
@@ -4596,7 +4729,12 @@ export function ResultCard({
             ad={{
               headline: creative?.headline,
               text: creative?.primary_text,
-              imageUrl: creative?.image_url && !creative.is_video ? creative.image_url : undefined,
+              imageUrl:
+                creative?.video_still_url ||
+                (creative?.image_url && !creative.is_video ? creative.image_url : undefined),
+              // A video ad: a pasted YouTube video, or the owner's own (plays until a still exists).
+              isVideo: Boolean(creative?.is_video || creative?.youtube_video_id),
+              videoUrl: creative?.is_video ? creative.image_url : undefined,
               business: plan.google_keyword_context?.business_name,
             }}
           />
@@ -4615,6 +4753,8 @@ export function ResultCard({
             main={creative}
             concepts={result.concepts ?? []}
             layout={result.ad_layout ?? 'single_ad_set'}
+            adSetCount={result.ad_set_count ?? 0}
+            recommended={result.recommended_structure ?? null}
             canSplit={!!result.can_split}
             dailyNgn={plan.platforms[0].budget_ngn / Math.max(1, plan.platforms[0].days)}
             description={briefText ?? ''}
@@ -4639,7 +4779,7 @@ export function ResultCard({
               const fallbackFrom = formatFallbackFrom
                 ? adFormats.find((f) => f.format_id === formatFallbackFrom)
                 : undefined;
-              return <UsedStyleTag format={usedFormat} fallbackFrom={fallbackFrom} />;
+              return <UsedStyleTag format={usedFormat} fallbackFrom={fallbackFrom} onChange={onChangeStyle} />;
             })()}
           {plan?.explanation && withoutQuestions(plan.explanation) && (
             <div style={{ margin: '14px 0 12px' }}>
@@ -4848,6 +4988,40 @@ export function ResultCard({
                   </>
                 )}
               </button>
+              {videoWait && (
+                <div
+                  role="status"
+                  style={{
+                    marginTop: 8,
+                    display: 'flex',
+                    gap: 9,
+                    alignItems: 'flex-start',
+                    background: 'rgba(194,24,91,.05)',
+                    border: '1px solid #f6c9db',
+                    borderRadius: 10,
+                    padding: '9px 11px',
+                    fontSize: 12.5,
+                    color: '#4a4245',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 14,
+                      height: 14,
+                      marginTop: 2,
+                      flexShrink: 0,
+                      borderRadius: '50%',
+                      border: '2px solid #f3c6d8',
+                      borderTopColor: '#C2185B',
+                      animation: 'wzVidSpin 0.9s linear infinite',
+                    }}
+                  />
+                  <style>{`@keyframes wzVidSpin{to{transform:rotate(360deg)}}`}</style>
+                  <span>{videoWait} Keep this page open.</span>
+                </div>
+              )}
               {launchError && (
                 <p style={{ margin: '8px 0 0', fontSize: 12, color: '#c62828', whiteSpace: 'pre-line' }}>
                   {launchError}
