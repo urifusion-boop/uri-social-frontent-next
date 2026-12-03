@@ -324,6 +324,8 @@ interface Conversation {
   assigneeId?: string;
   notesCount?: number;
   agent?: AgentInfo;
+  /** Onebox stopped the AI here: the code and the sentence to show. Nothing was labelled or drafted. */
+  aiBlocked?: { code: string; reason: string };
   lastDirection?: string;
   lastActivityAt?: string | null;
 }
@@ -547,9 +549,12 @@ function agentFields(
   view: InboxAgentView,
   status: string,
   fromAd: boolean
-): Pick<Conversation, 'agent' | 'aiSuggestion' | 'isComplaint' | 'queue'> & { urgent: boolean } {
+): Pick<Conversation, 'agent' | 'aiBlocked' | 'aiSuggestion' | 'isComplaint' | 'queue'> & { urgent: boolean } {
   const s = view.ai_suggestion;
   return {
+    aiBlocked: view.ai_blocked
+      ? { code: view.ai_blocked, reason: view.handoff_reason || 'The AI is paused for this conversation' }
+      : undefined,
     agent: view.intent
       ? {
           intent: view.intent,
@@ -2822,7 +2827,41 @@ export default function InboxDashboard({
           Always reviewed by a person: {agentInfo.exclusions.join(', ')}
         </div>
       )}
-      {agentInfo?.needsHuman && agentInfo.handoffReason && (
+      {selectedConv.aiBlocked && (
+        <div
+          role="status"
+          style={{
+            color: '#7A4B00',
+            background: '#FFF7E6',
+            border: '1px solid #F5D9A8',
+            borderRadius: 8,
+            padding: '6px 10px',
+          }}
+        >
+          <strong>Jane isn&apos;t replying:</strong> {selectedConv.aiBlocked.reason}. Reply yourself below
+          {selectedConv.aiBlocked.code === 'message_cap' ? '.' : ', or turn AI replies back on.'}
+          {selectedConv.aiBlocked.code !== 'message_cap' && (
+            <button
+              type="button"
+              onClick={() => setSubView('usage')}
+              style={{
+                marginLeft: 8,
+                padding: '3px 10px',
+                borderRadius: 999,
+                border: '1px solid #C2185B',
+                background: '#fff',
+                color: '#C2185B',
+                fontWeight: 700,
+                fontSize: 12,
+                cursor: 'pointer',
+              }}
+            >
+              See Onebox plans
+            </button>
+          )}
+        </div>
+      )}
+      {!selectedConv.aiBlocked && agentInfo?.needsHuman && agentInfo.handoffReason && (
         <div
           style={{
             color: '#7A4B00',
