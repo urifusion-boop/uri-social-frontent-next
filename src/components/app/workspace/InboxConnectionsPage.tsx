@@ -8,7 +8,7 @@ import { SocialMediaAgentService } from '@/src/api/SocialMediaAgentService';
 import { ToastService } from '@/src/utils/toast.util';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import { WhatsAppConnect } from './WhatsAppConnect';
-import { keepInBrowser } from '@/src/utils/keepInBrowser.util';
+import { metaConnectUrl } from '@/src/utils/metaConnect.util';
 import { card, ghostPill, INK, MUTED, primaryPill } from './messaging/look';
 import { FaFacebookF, FaInstagram, FaWhatsapp } from 'react-icons/fa';
 
@@ -297,10 +297,8 @@ const HEALTH_META: Record<TokenHealth, { label: string; fg: string; bg: string; 
 
 // Meta's own sign-in, through URI's app, asking for the messaging permissions. Meta returns
 // here (?tab=messages&view=connections&connected=…), and this page finishes the connection.
-function connectDirect(channelId: string) {
-  const apiBase = process.env.NEXT_PUBLIC_URI_API_BASE_URL?.replace(/\/$/, '') ?? '';
-  const flow = channelId === 'instagram' ? 'instagram-direct' : 'facebook-direct';
-  window.location.href = keepInBrowser(`${apiBase}/social-media/connect/${flow}/initiate?source=inbox`);
+async function connectDirect(channelId: string) {
+  window.location.href = await metaConnectUrl(channelId === 'instagram' ? 'instagram' : 'facebook', 'inbox');
 }
 
 type SwappablePlatform = 'instagram' | 'facebook';

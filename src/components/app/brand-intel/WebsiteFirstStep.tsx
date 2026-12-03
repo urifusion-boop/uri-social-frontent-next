@@ -7,7 +7,7 @@ import { SETUP_RETURN_KEY } from './setupReturn';
 import WebsiteFindings from './WebsiteFindings';
 import WebsiteReadProgress from './WebsiteReadProgress';
 import { useWebsiteRead } from './useWebsiteRead';
-import { keepInBrowser } from '@/src/utils/keepInBrowser.util';
+import { metaConnectUrl } from '@/src/utils/metaConnect.util';
 
 interface Props {
   initialUrl?: string;
@@ -54,14 +54,12 @@ export default function WebsiteFirstStep({ initialUrl = '', onApplied, onManual 
    * here (see returnToSetup in WorkspaceDashboard) and the read starts by itself. A separate
    * sign-in window couldn't be relied on: after Facebook's pages it no longer knew it had been
    * opened by setup, so it stayed open on Connected Accounts and people lost their place. */
-  const connect = (source: SocialSource) => {
-    const apiBase = process.env.NEXT_PUBLIC_URI_API_BASE_URL?.replace(/\/$/, '') ?? '';
-    const path = source === 'instagram' ? 'instagram-direct' : 'facebook-direct';
-    localStorage.setItem('outstand_connect_platform', source);
+  const connect = async (source: SocialSource) => {
+    localStorage.setItem('uri_connect_platform', source);
     localStorage.setItem(SETUP_RETURN_KEY, JSON.stringify({ source, at: Date.now() }));
     setConnecting(true);
     setConnectNote('');
-    window.location.href = keepInBrowser(`${apiBase}/social-media/connect/${path}/initiate?source=settings`);
+    window.location.href = await metaConnectUrl(source === 'instagram' ? 'instagram' : 'facebook', 'settings');
   };
 
   // Back from Facebook: read the account just connected, or say it wasn't connected.
