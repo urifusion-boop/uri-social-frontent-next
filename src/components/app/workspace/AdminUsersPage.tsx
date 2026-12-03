@@ -13,6 +13,8 @@ import {
   AdminService,
   AdminUser,
   AdminUserDetails,
+  AdminOneboxPlan,
+  AdminOneboxWorkspace,
   AdminStats,
   AccessCode,
   AccessCodeRedemption,
@@ -2412,6 +2414,7 @@ function UserDetailsModal({
 
           {/* Subscription Plan */}
           <SubscriptionManagement user={user} onUserUpdated={onUserUpdated} />
+          <OneboxPlanManagement user={user} />
 
           {/* Credit & Trial Management */}
           <CreditTrialManagement user={user} onUserUpdated={onUserUpdated} />
@@ -2926,6 +2929,205 @@ function SubscriptionManagement({
         confirmColor="#B71C1C"
         onConfirm={performClearPlan}
         onCancel={() => setConfirmClearOpen(false)}
+      />
+    </div>
+  );
+}
+
+// Onebox plan — the AI inbox has its own plan, separate from the content subscription above,
+// and it used to start only after a Squad payment. This lets an admin start one for a test
+// account, a demo or a customer owed an outage, with no money moving; every grant is logged
+// server-side with the admin's email.
+function OneboxPlanManagement({ user }: { user: AdminUserDetails }) {
+  const [data, setData] = useState<{ workspaces: AdminOneboxWorkspace[]; plans: AdminOneboxPlan[] } | null>(null);
+  const [workspaceId, setWorkspaceId] = useState('');
+  const [planId, setPlanId] = useState('');
+  const [durationDays, setDurationDays] = useState('30');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState<'grant' | 'end' | null>(null);
+  const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await AdminService.getUserOnebox(user.id);
+      setData(res);
+      setWorkspaceId((w) => w || res.workspaces[0]?.workspace_id || '');
+      setPlanId((p) => p || res.plans[0]?.plan_id || '');
+    } catch {
+      setMessage({ type: 'err', text: "Couldn't load the Onebox plan." });
+    }
+  }, [user.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const inputStyle: React.CSSProperties = {
+    padding: '8px 10px',
+    fontSize: 13,
+    border: '1px solid rgba(0,0,0,.12)',
+    borderRadius: 8,
+    outline: 'none',
+  };
+
+  const buttonStyle: React.CSSProperties = {
+    padding: '8px 14px',
+    fontSize: 12,
+    fontWeight: 700,
+    color: 'white',
+    background: '#AD1457',
+    border: 'none',
+    borderRadius: 8,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  };
+
+  const workspace = data?.workspaces.find((w) => w.workspace_id === workspaceId);
+  const current = workspace?.plan;
+  const running = current && current.status !== 'expired';
+  const endsOn = current?.period_end
+    ? new Date(current.period_end).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    : '';
+
+  const handleGrant = async () => {
+    const days = parseInt(durationDays, 10);
+    if (!days || days <= 0 || !workspaceId || !planId) return;
+    setBusy('grant');
+    setMessage(null);
+    try {
+      const res = await AdminService.grantUserOnebox(user.id, workspaceId, planId, days, reason || undefined);
+      await load();
+      setMessage({ type: 'ok', text: `Started ${res.plan_name} for ${days} days. AI replies are on.` });
+      setReason('');
+    } catch (error) {
+      console.error('Failed to give Onebox plan:', error);
+      setMessage({ type: 'err', text: "Couldn't start the plan." });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const performEnd = async () => {
+    setConfirmEndOpen(false);
+    setBusy('end');
+    setMessage(null);
+    try {
+      await AdminService.endUserOnebox(user.id, workspaceId, reason || undefined);
+      await load();
+      setMessage({ type: 'ok', text: 'Plan ended. AI replies are off for this workspace.' });
+    } catch (error) {
+      console.error('Failed to end Onebox plan:', error);
+      setMessage({ type: 'err', text: "Couldn't end the plan." });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div style={{ marginBottom: 24 }}>
+      <h3 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 12px', color: '#1a1a1a' }}>Onebox Plan (AI inbox)</h3>
+      <div
+        style={{
+          padding: 16,
+          background: 'rgba(0,0,0,.02)',
+          border: '1px solid rgba(0,0,0,.06)',
+          borderRadius: 8,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+        }}
+      >
+        {data && data.workspaces.length > 1 && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#666', minWidth: 100 }}>Workspace</span>
+            <select
+              value={workspaceId}
+              onChange={(e) => setWorkspaceId(e.target.value)}
+              style={{ ...inputStyle, minWidth: 200 }}
+            >
+              {data.workspaces.map((w) => (
+                <option key={w.workspace_id} value={w.workspace_id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#666', minWidth: 100 }}>Current</span>
+          <span style={{ fontSize: 13, color: '#1a1a1a' }}>
+            {!data
+              ? 'Loading…'
+              : !current
+                ? 'No plan yet (a free trial starts the first time the AI replies)'
+                : `${current.plan_name} · ${running ? 'active' : 'expired'} · ${current.used}/${current.allowance} conversations${
+                    endsOn ? ` · ${running ? 'ends' : 'ended'} ${endsOn}` : ''
+                  }${current.granted_by ? ` · given by ${current.granted_by}` : ''}`}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#666', minWidth: 100 }}>Give plan</span>
+          <select value={planId} onChange={(e) => setPlanId(e.target.value)} style={{ ...inputStyle, width: 240 }}>
+            {data?.plans.map((p) => (
+              <option key={p.plan_id} value={p.plan_id}>
+                {p.name} · {p.conversations.toLocaleString()} conversations
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            value={durationDays}
+            onChange={(e) => setDurationDays(e.target.value)}
+            placeholder="Days"
+            min={1}
+            max={366}
+            style={{ ...inputStyle, width: 80 }}
+          />
+          <input
+            type="text"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason (optional)"
+            style={{ ...inputStyle, flex: 1, minWidth: 140 }}
+          />
+          <button
+            onClick={handleGrant}
+            disabled={busy === 'grant' || !data || !planId || !durationDays}
+            style={buttonStyle}
+          >
+            {busy === 'grant' ? 'Starting…' : 'Give plan'}
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#666', minWidth: 100 }}>End plan</span>
+          <button
+            onClick={() => setConfirmEndOpen(true)}
+            disabled={busy === 'end' || !running}
+            style={{ ...buttonStyle, background: '#B71C1C' }}
+          >
+            {busy === 'end' ? 'Ending…' : 'End now'}
+          </button>
+        </div>
+
+        {message && (
+          <div style={{ fontSize: 12, fontWeight: 600, color: message.type === 'ok' ? '#2E7D32' : '#C62828' }}>
+            {message.text}
+          </div>
+        )}
+      </div>
+      <ConfirmDialog
+        isOpen={confirmEndOpen}
+        title="End the Onebox plan?"
+        message={`End ${workspace?.name ?? 'this workspace'}'s Onebox plan for ${user.email} now? The AI stops replying to new customers until a plan is bought or given.`}
+        confirmText="End now"
+        cancelText="Cancel"
+        confirmColor="#B71C1C"
+        onConfirm={performEnd}
+        onCancel={() => setConfirmEndOpen(false)}
       />
     </div>
   );
