@@ -93,6 +93,34 @@ export interface InboxAgentSettings {
   away_message?: InboxFixedReply;
   /** sent once on the first message from someone who came from an ad */
   ad_lead_welcome?: InboxFixedReply;
+  /** names the business uses for its own product or AI assistant (never treated as staff) */
+  assistant_names?: string[];
+  /** links Jane may share, by kind */
+  links?: Partial<Record<InboxLinkKind, string>>;
+  /** what a sales conversation should lead to */
+  goal?: string;
+}
+
+export type InboxLinkKind = 'signup' | 'shop' | 'booking' | 'pricing' | 'menu' | 'whatsapp' | 'website' | 'other';
+
+/** A question Jane couldn't answer from the business's answers, website or Playbook. */
+export interface InboxKnowledgeGap {
+  question: string;
+  count: number;
+  last_asked: string | null;
+  /** what the team replied, when someone did: a ready-made answer */
+  team_reply: string;
+}
+
+/** What Jane has read from the business's own website. */
+export interface InboxSiteKnowledge {
+  website: string;
+  url: string;
+  status: 'never' | 'reading' | 'ready' | 'failed';
+  read_at: string | null;
+  pages: number;
+  passages: number;
+  error: string;
 }
 
 export interface InboxKnowledgeEntry {
@@ -238,6 +266,17 @@ const listKnowledge = async (): Promise<InboxKnowledgeEntry[]> => {
   const r = await UriHttpClient.getClient().get('/inbox/knowledge');
   return r.data?.entries ?? [];
 };
+
+const listKnowledgeGaps = async (): Promise<InboxKnowledgeGap[]> => {
+  const r = await UriHttpClient.getClient().get('/inbox/knowledge/gaps');
+  return r.data?.gaps ?? [];
+};
+
+const getSiteKnowledge = async (): Promise<InboxSiteKnowledge> =>
+  (await UriHttpClient.getClient().get('/inbox/site-knowledge')).data;
+
+const refreshSiteKnowledge = async (): Promise<InboxSiteKnowledge> =>
+  (await UriHttpClient.getClient().post('/inbox/site-knowledge/refresh')).data;
 
 const createKnowledge = async (entry: Omit<InboxKnowledgeEntry, 'id'>): Promise<string> => {
   const r = await UriHttpClient.getClient().post('/inbox/knowledge', entry);
@@ -500,6 +539,9 @@ export const InboxService = {
   getAgentSettings,
   saveAgentSettings,
   listKnowledge,
+  listKnowledgeGaps,
+  getSiteKnowledge,
+  refreshSiteKnowledge,
   createKnowledge,
   updateKnowledge,
   deleteKnowledge,
