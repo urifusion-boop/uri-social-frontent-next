@@ -47,7 +47,7 @@ import {
 } from '@/src/components/app/workspace/GooglePlacementPreview';
 import ObjectivePicker from '@/src/components/app/workspace/ObjectivePicker';
 import { ToastService } from '@/src/utils/toast.util';
-import { keepInBrowser } from '@/src/utils/keepInBrowser.util';
+import { metaConnectUrl } from '@/src/utils/metaConnect.util';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import EmptyState from '@/src/components/app/atoms/EmptyState';
 import { userStorage } from '@/src/utils/userStorage.util';
@@ -3762,11 +3762,12 @@ export function ConnectMetaAdsLink({ children }: { children: React.ReactNode }) 
         } catch {
           /* private mode: they just land on Connected Accounts as before */
         }
-        // Android: keep Facebook's sign-in in the browser instead of the Facebook app.
-        const target = keepInBrowser(href);
-        if (target === href) return;
+        // A ticket first (so the connect finishes in any browser), and Facebook's sign-in
+        // kept in the browser instead of the Facebook app.
         e.preventDefault();
-        window.location.href = target;
+        metaConnectUrl('facebook_ads', 'jane_ads').then((url) => {
+          window.location.href = url;
+        });
       }}
       style={{
         display: 'inline-block',

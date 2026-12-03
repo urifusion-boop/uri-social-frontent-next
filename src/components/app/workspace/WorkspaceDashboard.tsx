@@ -132,7 +132,7 @@ import { BrandTooltip } from '@/src/components/app/workspace/BrandTooltip';
 import { EventBus, EVENTS } from '@/src/services/EventBus';
 import { AuthService } from '@/src/api/AuthService';
 import { loadConnections, useConnectedAccounts } from '@/src/hooks/useConnectedAccounts';
-import { keepInBrowser } from '@/src/utils/keepInBrowser.util';
+import { metaConnectUrl } from '@/src/utils/metaConnect.util';
 
 /* ── Icons ─────────────────────────────────────────────────────────────── */
 const I = ({ n, s = 18, c = 'currentColor' }: { n: string; s?: number; c?: string }) => {
@@ -3021,6 +3021,24 @@ const ConnectionsPage = ({
     loadStatuses();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A connect can be finished in another browser (Facebook's own, after its sign-in handed
+  // off to the Facebook app — see /connect/finish). Coming back to Connected Accounts after
+  // a while away, show what's connected now.
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+      } else if (hiddenAt && Date.now() - hiddenAt > 5000) {
+        hiddenAt = 0;
+        EventBus.emit(EVENTS.CONNECTIONS_CHANGED);
+        loadStatuses();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // This page's own sub-nav ("Social Accounts"/"Ad Accounts") and Campaign
   // Manager's "Ad Accounts" entry both land here with ?anchor=social|ads —
   // without this, they'd all just open this whole organic+ads connections
@@ -3358,8 +3376,7 @@ const ConnectionsPage = ({
       // than the generic fallback.
       localStorage.setItem('uri_connect_platform', id);
       // Redirect to the Meta/Facebook Login flow for Instagram Business Account connection
-      const apiBase = process.env.NEXT_PUBLIC_URI_API_BASE_URL?.replace(/\/$/, '') ?? '';
-      redirectOrWarn(keepInBrowser(`${apiBase}/social-media/connect/instagram-direct/initiate?source=settings`), id);
+      redirectOrWarn(await metaConnectUrl('instagram', 'settings'), id);
       return;
     }
     if (flow === 'facebook_direct_oauth') {
@@ -3368,8 +3385,7 @@ const ConnectionsPage = ({
       // straight to Facebook. Meta returns here (?connected=facebook_direct) and the effect above
       // finishes the connection.
       localStorage.setItem('uri_connect_platform', id);
-      const apiBase = process.env.NEXT_PUBLIC_URI_API_BASE_URL?.replace(/\/$/, '') ?? '';
-      window.location.href = keepInBrowser(`${apiBase}/social-media/connect/facebook-direct/initiate?source=settings`);
+      window.location.href = await metaConnectUrl('facebook', 'settings');
       return;
     }
     if (flow === 'tiktok_direct_oauth') {
@@ -3384,8 +3400,7 @@ const ConnectionsPage = ({
       setConnecting(id);
       // Ads-scoped grant (Per-Brand Page Connection plan) — separate from the
       // organic Facebook connection above; requesting ads_management etc.
-      const apiBase = process.env.NEXT_PUBLIC_URI_API_BASE_URL?.replace(/\/$/, '') ?? '';
-      window.location.href = keepInBrowser(`${apiBase}/social-media/connect/facebook-ads/initiate?source=settings`);
+      window.location.href = await metaConnectUrl('facebook_ads', 'settings');
       return;
     }
     if (flow === 'google_ads_direct') {
