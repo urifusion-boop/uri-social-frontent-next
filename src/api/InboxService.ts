@@ -32,6 +32,8 @@ export interface InboxConversationDTO {
   priority?: string;
   needs_human?: boolean;
   handoff_reason?: string;
+  /** Why Onebox stopped the AI for this conversation (no_subscription, quota, message_cap), or ''. */
+  ai_blocked?: string;
   ai_suggestion?: InboxSuggestionDTO | null;
   emotion?: string;
   situation?: string;
@@ -61,6 +63,7 @@ export type InboxAgentView = Pick<
   | 'priority'
   | 'needs_human'
   | 'handoff_reason'
+  | 'ai_blocked'
   | 'ai_suggestion'
   | 'emotion'
   | 'situation'
