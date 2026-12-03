@@ -154,6 +154,28 @@ export interface SetSubscriptionResponse {
   credits_balance: number;
 }
 
+export interface AdminOneboxPlan {
+  plan_id: string;
+  name: string;
+  price_ngn: number;
+  conversations: number;
+  active: boolean;
+}
+
+export interface AdminOneboxWorkspace {
+  workspace_id: string;
+  name: string;
+  plan: {
+    plan_id: string;
+    plan_name: string;
+    status: string;
+    allowance: number;
+    used: number;
+    period_end: string | null;
+    granted_by: string;
+  } | null;
+}
+
 export interface TrialAdjustResponse {
   is_trial: boolean;
   trial_active: boolean;
@@ -383,6 +405,40 @@ export class AdminService {
    */
   static async clearUserSubscription(userId: string, reason?: string): Promise<SetSubscriptionResponse> {
     const response = await UriHttpClient.getClient().post(`/api/admin/users/${userId}/subscription/clear`, {
+      reason,
+    });
+    return response.data;
+  }
+
+  /** Each of the user's workspaces with its Onebox (AI inbox) plan, and the plans an admin can give. */
+  static async getUserOnebox(
+    userId: string
+  ): Promise<{ workspaces: AdminOneboxWorkspace[]; plans: AdminOneboxPlan[] }> {
+    const response = await UriHttpClient.getClient().get(`/api/admin/users/${userId}/onebox`);
+    return response.data;
+  }
+
+  /** Start a Onebox plan for one of the user's workspaces with no payment. Logged with the admin's email. */
+  static async grantUserOnebox(
+    userId: string,
+    workspaceId: string,
+    planId: string,
+    durationDays: number,
+    reason?: string
+  ): Promise<{ workspace_id: string; plan_name: string; status: string; period_end: string }> {
+    const response = await UriHttpClient.getClient().post(`/api/admin/users/${userId}/onebox/grant`, {
+      workspace_id: workspaceId,
+      plan_id: planId,
+      duration_days: durationDays,
+      reason,
+    });
+    return response.data;
+  }
+
+  /** End the workspace's running Onebox period now — the undo for grantUserOnebox. */
+  static async endUserOnebox(userId: string, workspaceId: string, reason?: string): Promise<{ status: string }> {
+    const response = await UriHttpClient.getClient().post(`/api/admin/users/${userId}/onebox/end`, {
+      workspace_id: workspaceId,
       reason,
     });
     return response.data;
