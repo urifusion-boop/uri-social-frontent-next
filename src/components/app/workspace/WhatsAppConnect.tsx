@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { useEffect, useRef, useState } from 'react';
 import { InboxService } from '@/src/api/InboxService';
@@ -42,7 +43,7 @@ function loadSdk(appId: string, version: string): Promise<FbSdk> {
 
 function errorText(e: unknown, fallback: string): string {
   const d = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-  return typeof d === 'string' ? d : e instanceof Error ? e.message : fallback;
+  return typeof d === 'string' ? d : e instanceof Error ? plainError(e.message) : fallback;
 }
 
 export function WhatsAppConnect({

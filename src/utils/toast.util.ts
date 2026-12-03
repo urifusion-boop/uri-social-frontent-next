@@ -1,3 +1,4 @@
+import { plainError } from '@/src/utils/plainError';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import { UriResponse } from '@/src/models/responses/UriResponse';
 import { toast } from 'react-hot-toast';
@@ -12,7 +13,9 @@ export class ToastService {
         toast.success(message, opts);
         break;
       case ToastTypeEnum.Error:
-        toast.error(message, opts);
+        // Many callers pass err.message straight in; a browser or server error is shown as a
+        // sentence instead (src/utils/plainError.ts). Readable messages are unchanged.
+        toast.error(plainError(message), opts);
         break;
       default:
         toast(message, opts);

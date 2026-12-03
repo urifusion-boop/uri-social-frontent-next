@@ -27,6 +27,14 @@ const FORMAT_VISUALS: Record<string, { icon: string; from: string; to: string }>
   'SEED-096': { icon: '🏷️', from: '#CD1B78', to: '#8E1545' },
   'SEED-097': { icon: '🔤', from: '#485563', to: '#29323C' },
   'SEED-098': { icon: '🛠️', from: '#F2994A', to: '#F2C94C' },
+  'SEED-099': { icon: '🎤', from: '#F7B500', to: '#F76B1C' }, // Event Promo
+  'SEED-100': { icon: '🎟️', from: '#12C98B', to: '#0B6E4F' }, // Offer Spotlight
+  'SEED-101': { icon: '💬', from: '#E53935', to: '#8E1515' }, // Problems vs Solution
+  'SEED-102': { icon: '🖼️', from: '#1B7A3A', to: '#F6C343' }, // Portrait + Headline
+  'SEED-103': { icon: '💻', from: '#2F80ED', to: '#F2711C' }, // Floating Cards
+  'SEED-104': { icon: '🎓', from: '#1F8A3B', to: '#0E4D22' }, // Enrol / Sign-up
+  'SEED-105': { icon: '🪧', from: '#1E4FD8', to: '#E3262D' }, // Billboard Statement
+  'SEED-106': { icon: '🤖', from: '#3A3A3A', to: '#171717' }, // AI Answer
 };
 const DEFAULT_VISUAL = { icon: '🎯', from: '#9CA3AF', to: '#6B7280' };
 
@@ -401,7 +409,16 @@ export const AdFormatSuggestionCard = ({
  *  renders an honest note when the user's own pick couldn't be honored for
  *  this specific ad (its content step failed) rather than silently showing
  *  a format they didn't choose with no explanation. */
-export const UsedStyleTag = ({ format, fallbackFrom }: { format: AdFormat; fallbackFrom?: AdFormat }) => {
+export const UsedStyleTag = ({
+  format,
+  fallbackFrom,
+  onChange,
+}: {
+  format: AdFormat;
+  fallbackFrom?: AdFormat;
+  /** Where one is offered (the campaign wizard), a "Change style" link back to its Style step. */
+  onChange?: () => void;
+}) => {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ marginTop: 10 }}>
@@ -424,6 +441,26 @@ export const UsedStyleTag = ({ format, fallbackFrom }: { format: AdFormat; fallb
         <span style={{ fontSize: 12, fontWeight: 700, color: '#1a1614' }}>{format.name}</span>
         <span style={{ fontSize: 11, color: PINK, fontWeight: 700 }}>{open ? 'See less' : 'See more'}</span>
       </div>
+      {onChange && (
+        <button
+          type="button"
+          onClick={onChange}
+          style={{
+            marginLeft: 10,
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            color: PINK,
+            fontSize: 12,
+            fontWeight: 700,
+            textDecoration: 'underline',
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+          }}
+        >
+          Change style
+        </button>
+      )}
       {fallbackFrom && (
         <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#9a6a00', lineHeight: 1.4 }}>
           Couldn&apos;t build {fallbackFrom.name} for this one, so we used {format.name} instead.

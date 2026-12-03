@@ -20,6 +20,7 @@ import {
 import { FaFacebook, FaInstagram, FaLinkedin, FaTiktok, FaTwitter } from 'react-icons/fa';
 import { MdChevronLeft, MdChevronRight, MdMoreVert, MdSearch } from 'react-icons/md';
 import { ContentDraft, SocialMediaAgentService } from '@/src/api/SocialMediaAgentService';
+import type { PublishedPostCreative } from '@/src/api/CampaignService';
 import { ToastService } from '@/src/utils/toast.util';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import { failedPublish, PUBLISH_FAILURE_TOAST_MS, queuedNotice } from '@/src/utils/publishJobMessage.util';
@@ -43,7 +44,7 @@ const PINK = '#CD1B78';
 // that old status (this is a display-only reclassification, no backend data
 // changes) shows up exactly where "approve it from Drafts" already expects
 // it, same as the old product worked.
-type LibraryTab = 'all' | 'draft' | 'scheduled' | 'published' | 'archived';
+export type LibraryTab = 'all' | 'draft' | 'scheduled' | 'published' | 'archived';
 
 const TABS: { key: LibraryTab; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -92,7 +93,7 @@ function badgeFor(d: ContentDraft, cat: LibraryTab) {
 // Buckets a real draft into one of this page's 6 real categories. Several
 // drafts in production carry `approval_status` but no `status` (confirmed
 // live) — mirrors DraftCard's own `status ?? approval_status` fallback.
-function categorize(d: ContentDraft): LibraryTab {
+export function categorize(d: ContentDraft): LibraryTab {
   const s = d.status ?? (d.approval_status === 'pending' ? 'pending_approval' : d.approval_status);
   switch (s) {
     case 'published':
@@ -142,7 +143,23 @@ function titleAndExcerpt(content: string): { title: string; excerpt: string } {
   return { title, excerpt: excerpt + (excerpt.length >= 80 ? '…' : '') };
 }
 
-export default function ContentLibraryPage() {
+// A published TikTok post whose own media a TikTok ad can run: its video, or 2+ photos
+// as a carousel (the same minimum the ad flow enforces). null for anything else.
+function tiktokAdCreative(d: ContentDraft): PublishedPostCreative | null {
+  const draftId = d.id ?? d.draft_id;
+  if (!draftId || d.platform !== 'tiktok' || categorize(d) !== 'published') return null;
+  const base = { draft_id: draftId, caption: d.content ?? '' };
+  if (d.video_url) return { ...base, video_url: d.video_url };
+  const photos = (d.slides ?? []).map((s) => s.image_url).filter((u): u is string => !!u);
+  return photos.length >= 2 ? { ...base, photo_urls: photos } : null;
+}
+
+export default function ContentLibraryPage({
+  onRunAsTikTokAd,
+}: {
+  /** Hands a published TikTok post to the campaign wizard. Omit to hide the action. */
+  onRunAsTikTokAd?: (post: PublishedPostCreative) => void;
+}) {
   const isMobile = useIsMobile();
   const [items, setItems] = useState<ContentDraft[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1015,6 +1032,22 @@ export default function ContentLibraryPage() {
                 }}
               >
                 Move Logo
+              </MenuItem>
+            ) : null;
+          })()}
+        {menuFor &&
+          onRunAsTikTokAd &&
+          (() => {
+            const d = items.find((x) => (x.id ?? x.draft_id) === menuFor.id);
+            const creative = d ? tiktokAdCreative(d) : null;
+            return creative ? (
+              <MenuItem
+                onClick={() => {
+                  setMenuFor(null);
+                  onRunAsTikTokAd(creative);
+                }}
+              >
+                Run as TikTok ad
               </MenuItem>
             ) : null;
           })()}

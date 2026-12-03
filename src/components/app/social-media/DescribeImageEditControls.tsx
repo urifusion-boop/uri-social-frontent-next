@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { useState } from 'react';
 import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
@@ -83,7 +84,7 @@ export default function DescribeImageEditControls({
         ToastService.showToast(response.responseMessage || 'Edit failed', ToastTypeEnum.Error);
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Edit failed';
+      const message = error instanceof Error ? plainError(error.message) : 'Edit failed';
       EventBus.emit(EVENTS.IMAGE_EDIT_FAILED, { draftId, error: message });
       ToastService.showToast(message, ToastTypeEnum.Error);
     } finally {
@@ -103,7 +104,7 @@ export default function DescribeImageEditControls({
         ToastService.showToast(response.responseMessage || 'Undo failed', ToastTypeEnum.Error);
       }
     } catch (error: unknown) {
-      ToastService.showToast(error instanceof Error ? error.message : 'Undo failed', ToastTypeEnum.Error);
+      ToastService.showToast(error instanceof Error ? plainError(error.message) : 'Undo failed', ToastTypeEnum.Error);
     } finally {
       setUndoLoading(false);
     }

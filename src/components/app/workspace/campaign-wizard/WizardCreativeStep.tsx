@@ -8,10 +8,21 @@
  * even in the chat flow — see WizardReviewStep.tsx, which reuses it via ResultCard.
  */
 'use client';
-import { useEffect, useState } from 'react';
-import { AssetAttestation, CampaignService, CreativeProvenanceInput, DraftSummary } from '@/src/api/CampaignService';
+import { useEffect, useRef, useState } from 'react';
+import { useFeatures } from '@/src/hooks/useFeatures';
+import MakeFromPicture from '@/src/components/app/competitors/MakeFromPicture';
+import {
+  AdVideoCheck,
+  AssetAttestation,
+  CampaignService,
+  CreativeProvenanceInput,
+  DraftSummary,
+  ExistingPost,
+  PlannedAd,
+} from '@/src/api/CampaignService';
 import { useCreativePaths, VideoWhoPrompt } from '../CreativePathControls';
 import WizardAssetAttestation from './WizardAssetAttestation';
+import { GoogleVideoPlacement, VideoCheckPanel, VideoLibraryPanel, YouTubeLinkPanel } from './GoogleVideo';
 
 const PINK = '#C2185B';
 // Meta tests at most this many ads in one campaign (backend concepts.MAX_ADS).
@@ -25,6 +36,12 @@ export type WizardCreativeChoice =
       // Backend (_concepts_allowed, router.py) clamps to 1 for any other platform
       // regardless of what's sent, so there's no client-side validation to duplicate.
       concepts?: number;
+      /** The Style step's pick (an ad format id); '' = "Let Jane choose for me". */
+      vsg01_format_id?: string;
+      /** Several ads: what each says and its style ('' = Jane's pick), from the Style step. */
+      ads?: PlannedAd[];
+      /** Several ads: how their styles were chosen on the Style step. */
+      style_mode?: 'jane' | 'same' | 'mine';
     }
   | ({
       creative_source: 'upload';
@@ -39,26 +56,64 @@ export type WizardCreativeChoice =
       // after upload, same as the chat flow; undefined for "Skip" or for a video
       // (attestation is a photo-only question there too).
       asset_attestation?: AssetAttestation;
+      /** The Style step's pick (an ad format id); '' = "Let Jane choose for me". */
+      vsg01_format_id?: string;
+      /** Google video ads: where the video came from. 'youtube' is a pasted link (reference_image_url
+       *  is then its thumbnail); 'library' is one saved in Uri's Video studio. */
+      video_source?: 'upload' | 'youtube' | 'library';
+      youtube_video_id?: string;
+      video_title?: string;
+      /** What Google will make of the video; undefined while Jane is still checking it. */
+      video_check?: AdVideoCheck;
+      /** The placement that check was made for (each has its own length rules). */
+      video_checked_for?: string;
+      /** The picture shown beside the video on Display and Everywhere. */
+      video_still_url?: string;
     } & Partial<CreativeProvenanceInput>) // "who's in this video" — video uploads only
-  | { creative_source: 'draft'; draft_id: string; previewUrl: string };
+  | { creative_source: 'draft'; draft_id: string; previewUrl: string }
+  | {
+      creative_source: 'existing_post';
+      post_platform: 'instagram' | 'facebook';
+      post_id: string;
+      caption: string;
+      is_video: boolean;
+      previewUrl: string;
+    };
+
+/** TikTok runs a video, or 2+ photos as a carousel — there is no single-image TikTok ad.
+ *  Anything else picked for a TikTok-only run reached Review and stopped at "TikTok needs
+ *  a video", with nothing in the wizard to answer it with (live-found on staging). */
+export function creativeFitsTikTok(c: WizardCreativeChoice | null): boolean {
+  if (!c || c.creative_source !== 'upload') return false;
+  return c.is_video || (c.carouselExtraUrls?.length ?? 0) >= 1;
+}
+
+const TIKTOK_IMAGE_ONLY = 'TikTok runs a video or 2+ photos, so this one can’t run there — upload your own instead.';
 
 function OptionCard({
   title,
+  tag,
   subtitle,
   isOn,
   onClick,
   children,
+  disabledReason,
 }: {
   title: string;
+  /** A small word beside the title ("New"). */
+  tag?: string;
   subtitle: string;
   isOn: boolean;
   onClick: () => void;
   children?: React.ReactNode;
+  /** Shown instead of a click when this option can't work for this campaign. */
+  disabledReason?: string;
 }) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={disabledReason ? undefined : onClick}
+      disabled={Boolean(disabledReason)}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -69,12 +124,19 @@ function OptionCard({
         background: isOn ? 'rgba(194,24,91,.05)' : '#fff',
         borderRadius: 12,
         padding: '14px 16px',
-        cursor: 'pointer',
+        cursor: disabledReason ? 'default' : 'pointer',
+        opacity: disabledReason ? 0.6 : 1,
         width: '100%',
       }}
     >
-      <span style={{ fontSize: 13.5, fontWeight: 800, color: isOn ? PINK : '#1a0a12' }}>{title}</span>
+      <span style={{ fontSize: 13.5, fontWeight: 800, color: isOn ? PINK : '#1a0a12' }}>
+        {title}
+        {tag && <span style={{ fontSize: 10.5, fontWeight: 700, color: PINK, marginLeft: 6 }}>{tag}</span>}
+      </span>
       <span style={{ fontSize: 12, color: '#7a7270', lineHeight: 1.45 }}>{subtitle}</span>
+      {disabledReason && (
+        <span style={{ fontSize: 11.5, color: '#a15c00', fontWeight: 600, lineHeight: 1.45 }}>{disabledReason}</span>
+      )}
       {children}
     </button>
   );
@@ -85,6 +147,8 @@ export default function WizardCreativeStep({
   onChange,
   isTikTok = false,
   isMeta = false,
+  metaBudget = null,
+  googleVideo = null,
 }: {
   value: WizardCreativeChoice | null;
   onChange: (next: WizardCreativeChoice) => void;
@@ -96,8 +160,17 @@ export default function WizardCreativeStep({
    *  one of the platforms this plan will actually run on, single or multi mode.
    *  Mirrors the backend's own Meta-only restriction (_concepts_allowed). */
   isMeta?: boolean;
+  /** The Meta share of the budget, so "Make several ads" can say what the budget table
+   *  (PRD WS5) recommends for it. */
+  metaBudget?: { amountNgn: number; days: number } | null;
+  /** A Google placement that runs video (Display, YouTube & Discover, Everywhere): videos are
+   *  checked here, and a YouTube link or a video saved in Uri can be used too (GoogleVideo.tsx). */
+  googleVideo?: GoogleVideoPlacement | null;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [postsOpen, setPostsOpen] = useState(false);
+  const [postPlatform, setPostPlatform] = useState<'instagram' | 'facebook'>('instagram');
+  const [posts, setPosts] = useState<Record<string, ExistingPost[] | string>>({});
   const [testOpen, setTestOpen] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [carouselUploading, setCarouselUploading] = useState(false);
@@ -111,9 +184,55 @@ export default function WizardCreativeStep({
   // Same idea for a real video — "who's in it?" (CampaignsPage.tsx's pendingVideoWho).
   const [pendingVideoWho, setPendingVideoWho] = useState<string | null>(null);
   const creativePaths = useCreativePaths('');
+  const { flags } = useFeatures();
+  // "Start from an ad I like" (PRD WS4): a screenshot → Jane's own version → this campaign's ad.
+  const [likedAd, setLikedAd] = useState<File | null>(null);
+  const likedInput = useRef<HTMLInputElement | null>(null);
+
+  // What the PRD's budget table recommends for this budget: how many ads, in how many ad sets.
+  const [recommended, setRecommended] = useState<{ ads: number; ad_sets: number; why: string } | null>(null);
+  const budgetKey = metaBudget ? `${metaBudget.amountNgn}:${metaBudget.days}` : '';
+  useEffect(() => {
+    if (!isMeta || !metaBudget || metaBudget.amountNgn <= 0) {
+      setRecommended(null);
+      return;
+    }
+    let alive = true;
+    CampaignService.getBudgetStructure(metaBudget.amountNgn, metaBudget.days)
+      .then((r) => alive && setRecommended(r.ads >= 2 ? r : null))
+      .catch(() => alive && setRecommended(null));
+    return () => {
+      alive = false;
+    };
+    // budgetKey stands in for metaBudget's fields.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMeta, budgetKey]);
 
   const mode = value?.creative_source ?? null;
+  // Google video: an upload, a pasted YouTube link and a saved Uri video are all 'upload' choices.
+  const uploadKind = value?.creative_source === 'upload' ? (value.video_source ?? 'upload') : null;
+  const [videoPick, setVideoPick] = useState<'youtube' | 'library' | null>(null);
+  useEffect(() => {
+    if (videoPick && uploadKind !== videoPick) setVideoPick(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  const googleUploadedVideo =
+    Boolean(googleVideo) && value?.creative_source === 'upload' && uploadKind === 'upload' && value.is_video;
   const isTestMode = value?.creative_source === 'generate' && typeof value.concepts === 'number' && value.concepts >= 2;
+
+  const loadPosts = (platform: 'instagram' | 'facebook') => {
+    setPostsOpen(true);
+    setPostPlatform(platform);
+    if (posts[platform] !== undefined) return;
+    CampaignService.listExistingPosts(platform)
+      .then((list) => setPosts((prev) => ({ ...prev, [platform]: list })))
+      .catch((e: { response?: { data?: { detail?: string } } }) =>
+        setPosts((prev) => ({
+          ...prev,
+          [platform]: e?.response?.data?.detail || "Couldn't load your posts. Try again.",
+        }))
+      );
+  };
 
   const loadDrafts = () => {
     setShowDrafts(true);
@@ -321,6 +440,7 @@ export default function WizardCreativeStep({
           subtitle="On-brand AI creative built from your objective and audience — no asset needed."
           isOn={mode === 'generate' && !isTestMode}
           onClick={() => onChange({ creative_source: 'generate' })}
+          disabledReason={isTikTok ? TIKTOK_IMAGE_ONLY : undefined}
         />
         {isMeta && (
           // A sibling block, not nested inside OptionCard's own <button> — same
@@ -357,6 +477,15 @@ export default function WizardCreativeStep({
               <span style={{ fontSize: 12, color: '#7a7270', lineHeight: 1.45 }}>
                 Different styles, Meta finds the best — 1 credit each.
               </span>
+              {recommended && (
+                <span
+                  data-testid="wizard-recommended-ads"
+                  style={{ fontSize: 12, color: '#1E8E4E', fontWeight: 700, lineHeight: 1.45 }}
+                >
+                  For your budget: {recommended.ads} ads
+                  {recommended.ad_sets > 1 ? ` across ${recommended.ad_sets} ad sets` : ' in one ad set'}.
+                </span>
+              )}
             </button>
             {(testOpen || isTestMode) && (
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
@@ -369,7 +498,16 @@ export default function WizardCreativeStep({
                       type="button"
                       aria-label={`Make ${n} ads`}
                       aria-pressed={picked}
-                      onClick={() => onChange({ creative_source: 'generate', concepts: n })}
+                      onClick={() =>
+                        onChange({
+                          creative_source: 'generate',
+                          concepts: n,
+                          // Keep the Style step's choices for the ads that remain.
+                          ...(value?.creative_source === 'generate' && value.ads
+                            ? { ads: value.ads, style_mode: value.style_mode }
+                            : {}),
+                        })
+                      }
                       style={{
                         minWidth: 36,
                         padding: '6px 10px',
@@ -383,6 +521,11 @@ export default function WizardCreativeStep({
                       }}
                     >
                       {n}
+                      {recommended?.ads === n && (
+                        <span style={{ display: 'block', fontSize: 9.5, fontWeight: 700, color: '#1E8E4E' }}>
+                          Best fit
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -392,8 +535,8 @@ export default function WizardCreativeStep({
         )}
         <OptionCard
           title="Upload my own"
-          subtitle="Use a photo or video you already have."
-          isOn={mode === 'upload'}
+          subtitle={googleVideo ? 'Use a video or photo you already have.' : 'Use a photo or video you already have.'}
+          isOn={mode === 'upload' && uploadKind === 'upload'}
           onClick={() => document.getElementById('wizard-creative-upload-input')?.click()}
         >
           <input
@@ -408,12 +551,17 @@ export default function WizardCreativeStep({
               handleFiles(files);
             }}
           />
+          {googleVideo && !(mode === 'upload' && uploadKind === 'upload') && (
+            <span style={{ fontSize: 11.5, color: '#9a9290' }}>
+              Videos run on YouTube. Jane checks them before you continue.
+            </span>
+          )}
           {allowsSeveral && mode !== 'upload' && (
             <span style={{ fontSize: 11.5, color: '#9a9290' }}>You can pick several photos at once.</span>
           )}
           {uploading && <span style={{ fontSize: 12, color: '#7a7270' }}>Uploading…</span>}
           {uploadError && <span style={{ fontSize: 12, color: '#b91c1c' }}>{uploadError}</span>}
-          {mode === 'upload' && value?.creative_source === 'upload' && !uploading && (
+          {mode === 'upload' && uploadKind === 'upload' && value?.creative_source === 'upload' && !uploading && (
             <span style={{ fontSize: 12, color: PINK, fontWeight: 700 }}>
               {value.is_video
                 ? 'Video uploaded ✓'
@@ -429,110 +577,132 @@ export default function WizardCreativeStep({
         {/* The chosen media itself — every photo (or the video), so the person sees exactly
             what will run. A sibling of the card above, which is a <button> and can't hold
             the remove/add buttons. TikTok keeps its own carousel strip below. */}
-        {mode === 'upload' && value?.creative_source === 'upload' && !isTikTok && (
-          <div style={{ marginTop: -2 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {(value.is_video
-                ? [value.reference_image_url]
-                : [value.reference_image_url, ...(value.carouselExtraUrls ?? [])]
-              ).map((url, i) => (
-                <div
-                  key={url + i}
-                  style={{
-                    position: 'relative',
-                    width: 76,
-                    height: 76,
-                    borderRadius: 10,
-                    overflow: 'hidden',
-                    border: '1px solid #ece8e6',
-                    background: '#f6f5f3',
-                  }}
-                >
-                  {value.is_video ? (
-                    <video src={url} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={url}
-                      alt={`Photo ${i + 1}`}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  )}
-                  {!value.is_video && (value.carouselExtraUrls?.length ?? 0) > 0 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        left: 4,
-                        bottom: 4,
-                        background: 'rgba(26,10,18,.72)',
-                        color: '#fff',
-                        fontSize: 10,
-                        fontWeight: 700,
-                        borderRadius: 6,
-                        padding: '1px 5px',
-                      }}
-                    >
-                      Ad {i + 1}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${value.is_video ? 'video' : `photo ${i + 1}`}`}
-                    onClick={() => removePhoto(i)}
+        {googleVideo && googleUploadedVideo && value?.creative_source === 'upload' && (
+          <VideoCheckPanel
+            value={value}
+            placement={googleVideo}
+            onChange={onChange}
+            onReplace={
+              value.video_source === 'library'
+                ? undefined
+                : () => document.getElementById('wizard-creative-upload-input')?.click()
+            }
+            onRemove={() => onChange({ creative_source: 'generate' })}
+          />
+        )}
+        {mode === 'upload' &&
+          uploadKind === 'upload' &&
+          value?.creative_source === 'upload' &&
+          !isTikTok &&
+          !googleUploadedVideo && (
+            <div style={{ marginTop: -2 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {(value.is_video
+                  ? [value.reference_image_url]
+                  : [value.reference_image_url, ...(value.carouselExtraUrls ?? [])]
+                ).map((url, i) => (
+                  <div
+                    key={url + i}
                     style={{
-                      position: 'absolute',
-                      top: 4,
-                      right: 4,
-                      width: 20,
-                      height: 20,
-                      borderRadius: '50%',
-                      border: 'none',
-                      background: 'rgba(255,255,255,.92)',
-                      color: PINK,
-                      fontSize: 13,
-                      lineHeight: '20px',
-                      padding: 0,
-                      cursor: 'pointer',
+                      position: 'relative',
+                      width: 76,
+                      height: 76,
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      border: '1px solid #ece8e6',
+                      background: '#f6f5f3',
                     }}
                   >
-                    ×
+                    {value.is_video ? (
+                      <video
+                        src={url}
+                        muted
+                        playsInline
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={url}
+                        alt={`Photo ${i + 1}`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    )}
+                    {!value.is_video && (value.carouselExtraUrls?.length ?? 0) > 0 && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          left: 4,
+                          bottom: 4,
+                          background: 'rgba(26,10,18,.72)',
+                          color: '#fff',
+                          fontSize: 10,
+                          fontWeight: 700,
+                          borderRadius: 6,
+                          padding: '1px 5px',
+                        }}
+                      >
+                        Ad {i + 1}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${value.is_video ? 'video' : `photo ${i + 1}`}`}
+                      onClick={() => removePhoto(i)}
+                      style={{
+                        position: 'absolute',
+                        top: 4,
+                        right: 4,
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        border: 'none',
+                        background: 'rgba(255,255,255,.92)',
+                        color: PINK,
+                        fontSize: 13,
+                        lineHeight: '20px',
+                        padding: 0,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {allowsSeveral && !value.is_video && 1 + (value.carouselExtraUrls?.length ?? 0) < maxPhotos && (
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('wizard-creative-upload-input')?.click()}
+                    disabled={uploading}
+                    style={{
+                      width: 76,
+                      height: 76,
+                      borderRadius: 10,
+                      border: '1.5px dashed #e0b8c9',
+                      background: '#fff',
+                      color: PINK,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: uploading ? 'default' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 2,
+                    }}
+                  >
+                    <span style={{ fontSize: 20, lineHeight: 1 }}>+</span>
+                    {uploading ? 'Uploading…' : 'Add photos'}
                   </button>
-                </div>
-              ))}
-              {allowsSeveral && !value.is_video && 1 + (value.carouselExtraUrls?.length ?? 0) < maxPhotos && (
-                <button
-                  type="button"
-                  onClick={() => document.getElementById('wizard-creative-upload-input')?.click()}
-                  disabled={uploading}
-                  style={{
-                    width: 76,
-                    height: 76,
-                    borderRadius: 10,
-                    border: '1.5px dashed #e0b8c9',
-                    background: '#fff',
-                    color: PINK,
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    cursor: uploading ? 'default' : 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 2,
-                  }}
-                >
-                  <span style={{ fontSize: 20, lineHeight: 1 }}>+</span>
-                  {uploading ? 'Uploading…' : 'Add photos'}
-                </button>
+                )}
+              </div>
+              {isMeta && !value.is_video && (value.carouselExtraUrls?.length ?? 0) > 0 && (
+                <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#7a7270' }}>
+                  Each photo runs as its own ad in this campaign — Meta shows people the one that works best.
+                </p>
               )}
             </div>
-            {isMeta && !value.is_video && (value.carouselExtraUrls?.length ?? 0) > 0 && (
-              <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#7a7270' }}>
-                Each photo runs as its own ad in this campaign — Meta shows people the one that works best.
-              </p>
-            )}
-          </div>
-        )}
+          )}
         {pendingVideoWho && (
           <div
             style={{
@@ -555,6 +725,15 @@ export default function WizardCreativeStep({
             sibling, not nested inside the OptionCard button above, which is itself
             a <button> — a <button> can't legally contain other buttons (and this
             one needs its own "+ Add" and "×" buttons). */}
+        {isTikTok &&
+          mode === 'upload' &&
+          value?.creative_source === 'upload' &&
+          !value.is_video &&
+          !(value.carouselExtraUrls?.length ?? 0) && (
+            <p style={{ margin: '-2px 0 0', fontSize: 12, color: '#a15c00', fontWeight: 600 }}>
+              Add at least one more photo — TikTok runs photos as a carousel of 2 or more (or upload a video).
+            </p>
+          )}
         {isTikTok && mode === 'upload' && value?.creative_source === 'upload' && !value.is_video && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: -4 }}>
             <input
@@ -621,11 +800,162 @@ export default function WizardCreativeStep({
             ))}
           </div>
         )}
+        {googleVideo && (
+          <>
+            <OptionCard
+              title="Use a YouTube video"
+              tag="New"
+              subtitle="Paste the link to a video that's already on YouTube."
+              isOn={uploadKind === 'youtube'}
+              onClick={() => setVideoPick('youtube')}
+            />
+            {(uploadKind === 'youtube' || videoPick === 'youtube') && (
+              <YouTubeLinkPanel
+                value={value?.creative_source === 'upload' && uploadKind === 'youtube' ? value : null}
+                placement={googleVideo}
+                onChange={onChange}
+              />
+            )}
+            <OptionCard
+              title="Use a video you made in Uri"
+              tag="New"
+              subtitle="Pick one of your saved videos from the Video studio."
+              isOn={uploadKind === 'library'}
+              onClick={() => setVideoPick('library')}
+            />
+            {(uploadKind === 'library' || videoPick === 'library') && (
+              <>
+                <VideoLibraryPanel
+                  value={value?.creative_source === 'upload' && uploadKind === 'library' ? value : null}
+                  onChange={onChange}
+                />
+                {uploadKind === 'library' && value?.creative_source === 'upload' && (
+                  <VideoCheckPanel
+                    value={value}
+                    placement={googleVideo}
+                    onChange={onChange}
+                    onRemove={() => onChange({ creative_source: 'generate' })}
+                  />
+                )}
+              </>
+            )}
+          </>
+        )}
+        {flags.competitors && (
+          <OptionCard
+            title="Start from an ad I like"
+            subtitle="Add a screenshot of an ad you liked. Jane makes your own version of the idea, in your brand."
+            isOn={false}
+            onClick={() => likedInput.current?.click()}
+            disabledReason={isTikTok ? TIKTOK_IMAGE_ONLY : undefined}
+          >
+            <input
+              ref={likedInput}
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="Screenshot of an ad you liked"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) setLikedAd(f);
+              }}
+            />
+          </OptionCard>
+        )}
+        {likedAd && (
+          <MakeFromPicture
+            file={likedAd}
+            from="builder"
+            onClose={() => setLikedAd(null)}
+            onUseInCampaign={(draft) => {
+              setLikedAd(null);
+              onChange({ creative_source: 'draft', draft_id: draft.draft_id, previewUrl: draft.image_url });
+            }}
+          />
+        )}
+        {isMeta && (
+          <OptionCard
+            title="Use a post you've already published"
+            subtitle="Run an Instagram or Facebook post you made yourself. It keeps its likes and comments."
+            isOn={mode === 'existing_post'}
+            onClick={() => loadPosts(postPlatform)}
+          >
+            {postsOpen && (
+              <div style={{ marginTop: 8, width: '100%' }} onClick={(e) => e.stopPropagation()}>
+                <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                  {(['instagram', 'facebook'] as const).map((pf) => (
+                    <button
+                      key={pf}
+                      type="button"
+                      onClick={() => loadPosts(pf)}
+                      style={{
+                        padding: '5px 12px',
+                        borderRadius: 999,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: postPlatform === pf ? `1.5px solid ${PINK}` : '1px solid #ece8e6',
+                        background: postPlatform === pf ? 'rgba(194,24,91,.05)' : '#fff',
+                        color: postPlatform === pf ? PINK : '#1a0a12',
+                      }}
+                    >
+                      {pf === 'instagram' ? 'Instagram' : 'Facebook'}
+                    </button>
+                  ))}
+                </div>
+                {posts[postPlatform] === undefined && (
+                  <span style={{ fontSize: 12, color: '#7a7270' }}>Loading your posts…</span>
+                )}
+                {typeof posts[postPlatform] === 'string' && (
+                  <span style={{ fontSize: 12, color: '#b3261e' }}>{posts[postPlatform] as string}</span>
+                )}
+                {Array.isArray(posts[postPlatform]) && (posts[postPlatform] as ExistingPost[]).length === 0 && (
+                  <span style={{ fontSize: 12, color: '#7a7270' }}>No posts found on this account.</span>
+                )}
+                {Array.isArray(posts[postPlatform]) && (posts[postPlatform] as ExistingPost[]).length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                    {(posts[postPlatform] as ExistingPost[]).map((p) => {
+                      const isSelected = value?.creative_source === 'existing_post' && value.post_id === p.post_id;
+                      return (
+                        <button
+                          key={p.post_id}
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              creative_source: 'existing_post',
+                              post_platform: p.platform,
+                              post_id: p.post_id,
+                              caption: p.text,
+                              is_video: p.is_video,
+                              previewUrl: p.image_url,
+                            })
+                          }
+                          style={{
+                            padding: 0,
+                            border: isSelected ? `2px solid ${PINK}` : '1px solid #ece8e6',
+                            borderRadius: 8,
+                            overflow: 'hidden',
+                            cursor: 'pointer',
+                            aspectRatio: '1',
+                            background: `center/cover no-repeat url(${p.image_url})`,
+                          }}
+                          aria-label={p.text ? `Use post: ${p.text.slice(0, 60)}` : 'Use this post'}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </OptionCard>
+        )}
         <OptionCard
           title="Use a past draft"
           subtitle="Reuse an image from something you've already created."
           isOn={mode === 'draft'}
           onClick={loadDrafts}
+          disabledReason={isTikTok ? TIKTOK_IMAGE_ONLY : undefined}
         >
           {showDrafts && (
             <div style={{ marginTop: 8, width: '100%' }}>

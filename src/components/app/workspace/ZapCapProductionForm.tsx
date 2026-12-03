@@ -1,4 +1,5 @@
 'use client';
+import { plainError } from '@/src/utils/plainError';
 
 import { useEffect, useRef, useState } from 'react';
 import { SocialMediaAgentService } from '@/src/api/SocialMediaAgentService';
@@ -216,7 +217,7 @@ export default function ZapCapProductionForm({ onSaveToDrafts, sourceUrl }: Prop
           ToastTypeEnum.Error
         );
       } else {
-        const msg = err instanceof Error ? err.message : 'Upload failed';
+        const msg = err instanceof Error ? plainError(err.message) : 'Upload failed';
         ToastService.showToast(msg, ToastTypeEnum.Error);
       }
       setPhase('pick');
