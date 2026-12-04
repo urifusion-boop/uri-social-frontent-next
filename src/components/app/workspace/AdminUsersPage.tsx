@@ -527,6 +527,11 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
                     </Bd>
                   </div>
                   <div style={{ fontSize: 13, color: '#555', lineHeight: 1.5 }}>{alert.detail}</div>
+                  {alert.last_email_error && (
+                    <div style={{ fontSize: 12, color: '#B91C1C', marginTop: 6, fontWeight: 600 }}>
+                      Email to admins failed: {alert.last_email_error}
+                    </div>
+                  )}
                 </div>
                 <button
                   onClick={() => dismissAlert(alert.kind)}
