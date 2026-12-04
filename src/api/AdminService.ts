@@ -131,6 +131,8 @@ export interface PlatformAlert {
   last_seen: string;
   occurrences: number;
   last_emailed_at?: string | null;
+  /** Why the last alert email reached nobody (null once one gets through). */
+  last_email_error?: string | null;
   dismissed_at?: string | null;
 }
 
