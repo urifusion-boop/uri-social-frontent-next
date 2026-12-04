@@ -8,6 +8,7 @@
 
 import { useEffect, useState, useCallback, useRef, Fragment } from 'react';
 import GoogleUriAccountsPanel from './GoogleUriAccountsPanel';
+import AiModelsPanel from './AiModelsPanel';
 import { useAuth } from '@/src/providers/AuthProvider';
 import {
   AdminService,
@@ -194,7 +195,7 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
   const { isAdminUser, isAdminStatusPending } = useAuth();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<'stats' | 'all-users' | 'recent' | 'access-codes' | 'google-ads'>('stats');
+  const [activeTab, setActiveTab] = useState<'stats' | 'all-users' | 'recent' | 'access-codes' | 'google-ads' | 'ai-models'>('stats');
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [platformAlerts, setPlatformAlerts] = useState<PlatformAlert[]>([]);
   const [dismissingAlert, setDismissingAlert] = useState<string | null>(null);
@@ -452,13 +453,14 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
           flexShrink: 0,
         }}
       >
-        {(['stats', 'all-users', 'recent', 'access-codes', 'google-ads'] as const).map((tab) => {
+        {(['stats', 'all-users', 'recent', 'access-codes', 'google-ads', 'ai-models'] as const).map((tab) => {
           const labels = {
             stats: 'Overview',
             'all-users': 'All Users',
             recent: 'Recent Signups',
             'access-codes': 'Access Codes',
             'google-ads': 'Google Ads accounts',
+            'ai-models': 'AI models',
           };
           const active = activeTab === tab;
           return (
@@ -525,6 +527,11 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
                     </Bd>
                   </div>
                   <div style={{ fontSize: 13, color: '#555', lineHeight: 1.5 }}>{alert.detail}</div>
+                  {alert.last_email_error && (
+                    <div style={{ fontSize: 12, color: '#B91C1C', marginTop: 6, fontWeight: 600 }}>
+                      Email to admins failed: {alert.last_email_error}
+                    </div>
+                  )}
                 </div>
                 <button
                   onClick={() => dismissAlert(alert.kind)}
@@ -827,6 +834,13 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
         {activeTab === 'google-ads' && (
           <div style={{ maxWidth: 1200, margin: '0 auto' }}>
             <GoogleUriAccountsPanel />
+          </div>
+        )}
+
+        {/* Monthly check of every AI model we call against OpenAI/Google retirement notices */}
+        {activeTab === 'ai-models' && (
+          <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+            <AiModelsPanel />
           </div>
         )}
       </div>

@@ -131,7 +131,34 @@ export interface PlatformAlert {
   last_seen: string;
   occurrences: number;
   last_emailed_at?: string | null;
+  /** Why the last alert email reached nobody (null once one gets through). */
+  last_email_error?: string | null;
   dismissed_at?: string | null;
+}
+
+export type ModelStatus = 'shut_down' | 'retiring_soon' | 'not_found' | 'deprecated' | 'ok';
+
+export interface ModelRetirementItem {
+  model: string;
+  provider: 'openai' | 'google';
+  status: ModelStatus;
+  shutdown: string | null;
+  days_left: number | null;
+  replacement: string;
+  available: boolean | null;
+  /** service name -> where in that service the model is used */
+  used_in: Record<string, string[]>;
+}
+
+export interface ModelRetirementReport {
+  run_at: string;
+  checked_on: string;
+  warn_days: number;
+  counts: Record<ModelStatus, number>;
+  needs_action: number;
+  items: ModelRetirementItem[];
+  source_errors: string[];
+  sources: string[];
 }
 
 export interface EmailExport {
@@ -308,6 +335,20 @@ export class AdminService {
 
   static async dismissPlatformAlert(kind: string): Promise<{ alert: PlatformAlert }> {
     const response = await UriHttpClient.getClient().post(`/api/admin/alerts/${encodeURIComponent(kind)}/dismiss`);
+    return response.data;
+  }
+
+  /** Latest monthly AI model retirement check (null before the first run). */
+  static async getModelRetirements(): Promise<{ report: ModelRetirementReport | null }> {
+    const response = await UriHttpClient.getClient().get('/api/admin/model-retirements');
+    return response.data;
+  }
+
+  /** Run the AI model retirement check now; email=true also emails the report to the admins. */
+  static async runModelRetirementCheck(email = false): Promise<{ report: ModelRetirementReport }> {
+    const response = await UriHttpClient.getClient().post('/api/admin/model-retirements/run', null, {
+      params: email ? { email: true } : undefined,
+    });
     return response.data;
   }
 
