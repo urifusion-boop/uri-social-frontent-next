@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BookOpenCheck, Bot, Brain, Clock, Megaphone, MessageCircle, Pencil, Siren, Trash2 } from 'lucide-react';
 import {
   InboxService,
@@ -89,12 +89,24 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [faqs, setFaqs] = useState<InboxKnowledgeEntry[]>([]);
   const [convs, setConvs] = useState<InboxConversationDTO[]>([]);
   const [selected, setSelected] = useState<AutomationId>('away');
-  // On phones the detail panel sits below the cards and rules, so a tap must bring it into view.
-  const detailRef = useRef<HTMLDivElement>(null);
+  // Phones: a tapped card opens its settings in a bottom sheet. Desktop keeps the side panel.
+  const [sheetOpen, setSheetOpen] = useState(false);
   const openCard = (id: AutomationId) => {
     setSelected(id);
-    if (isMobile) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (isMobile) setSheetOpen(true);
   };
+  const showSheet = isMobile && sheetOpen;
+  useEffect(() => {
+    if (!showSheet) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSheetOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showSheet]);
   const [draft, setDraft] = useState<InboxAgentSettings | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -773,7 +785,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             style={{ cursor: 'pointer', display: 'flex' }}
           >
             <Box
-              selected={selected === c.id}
+              selected={selected === c.id && (!isMobile || sheetOpen)}
               style={{ padding: '13px 14px', flex: 1, display: 'flex', flexDirection: 'column' }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -838,9 +850,60 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
     return (
       <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Pane style={{ display: 'block', padding: 14 }}>{grid}</Pane>
-        <div ref={detailRef} style={{ scrollMarginTop: 120 }}>
-          <Pane style={{ display: 'block', padding: 14 }}>{detail}</Pane>
-        </div>
+        {showSheet && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={sel.title}
+            onClick={() => setSheetOpen(false)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1000,
+              background: 'rgba(27,21,32,.45)',
+              display: 'flex',
+              alignItems: 'flex-end',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxHeight: '88vh',
+                overflowY: 'auto',
+                overscrollBehavior: 'contain',
+                background: '#fff',
+                borderRadius: '16px 16px 0 0',
+                padding: '10px 16px calc(20px + env(safe-area-inset-bottom))',
+                boxShadow: '0 -12px 40px rgba(40,10,30,.18)',
+              }}
+            >
+              <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', height: 26, marginBottom: 6 }}>
+                <span style={{ width: 36, height: 4, borderRadius: 2, background: '#E6DDE3', marginTop: 2 }} />
+                <button
+                  type="button"
+                  onClick={() => setSheetOpen(false)}
+                  aria-label="Close"
+                  style={{
+                    position: 'absolute',
+                    right: -4,
+                    top: -4,
+                    border: 'none',
+                    background: 'none',
+                    fontSize: 24,
+                    lineHeight: 1,
+                    cursor: 'pointer',
+                    color: MSG_MUTED,
+                    padding: 4,
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              {detail}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
