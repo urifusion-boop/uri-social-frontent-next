@@ -154,7 +154,7 @@ const AutoGenerateTab = ({ settings, onGenerated, onSettingsChange, onRefreshDra
               {enabled ? 'On' : 'Off'}
             </Typography>
             <Tooltip
-              title="When on, URI Agent will automatically generate draft posts on your chosen schedule — no manual prompting needed"
+              title="When on, Uri Social will automatically generate draft posts on your chosen schedule — no manual prompting needed"
               arrow
               placement="left"
               enterTouchDelay={0}
@@ -377,7 +377,7 @@ const AutoGenerateTab = ({ settings, onGenerated, onSettingsChange, onRefreshDra
           </Box>
 
           <Tooltip
-            title="Run auto-generation immediately — URI Agent will create a fresh set of drafts right now, without waiting for the next scheduled run"
+            title="Run auto-generation immediately — Uri Social will create a fresh set of drafts right now, without waiting for the next scheduled run"
             arrow
             placement="left"
             enterTouchDelay={0}

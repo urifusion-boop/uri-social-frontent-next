@@ -1452,7 +1452,7 @@ const ContentGeneratorForm = ({ onGenerated, requireEmailVerification }: Content
         title={
           !isValid
             ? 'Add at least 10 characters and select at least one platform to generate'
-            : 'URI Agent will create platform-optimised posts based on your seed content and brand profile. Drafts appear in the Drafts tab for your review.'
+            : 'Uri Social will create platform-optimised posts based on your seed content and brand profile. Drafts appear in the Drafts tab for your review.'
         }
         arrow
         enterTouchDelay={0}
