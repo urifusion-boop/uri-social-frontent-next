@@ -23,6 +23,7 @@ import {
 import { useCreativePaths, VideoWhoPrompt } from '../CreativePathControls';
 import WizardAssetAttestation from './WizardAssetAttestation';
 import { GoogleVideoPlacement, VideoCheckPanel, VideoLibraryPanel, YouTubeLinkPanel } from './GoogleVideo';
+import { addPhoto, TikTokDraftPicker, TikTokPublishedPicker } from './TikTokPickers';
 
 const PINK = '#C2185B';
 // Meta tests at most this many ads in one campaign (backend concepts.MAX_ADS).
@@ -69,6 +70,9 @@ export type WizardCreativeChoice =
       video_checked_for?: string;
       /** The picture shown beside the video on Display and Everywhere. */
       video_still_url?: string;
+      /** TikTok: the media came from one of these options rather than "Upload my own", so that
+       *  option shows as picked. Sent to Jane as an ordinary upload either way. */
+      picked_from?: 'draft' | 'published' | 'liked';
     } & Partial<CreativeProvenanceInput>) // "who's in this video" — video uploads only
   | { creative_source: 'draft'; draft_id: string; previewUrl: string }
   | {
@@ -82,13 +86,18 @@ export type WizardCreativeChoice =
 
 /** TikTok runs a video, or 2+ photos as a carousel — there is no single-image TikTok ad.
  *  Anything else picked for a TikTok-only run reached Review and stopped at "TikTok needs
- *  a video", with nothing in the wizard to answer it with (live-found on staging). */
+ *  a video", with nothing in the wizard to answer it with (live-found on staging). So each
+ *  option on this step supplies one of those two, and Next waits until it has. */
 export function creativeFitsTikTok(c: WizardCreativeChoice | null): boolean {
-  if (!c || c.creative_source !== 'upload') return false;
+  if (!c) return false;
+  // Jane makes 2+ photos on the Ads step; they run as one carousel.
+  if (c.creative_source === 'generate') return (c.concepts ?? 1) >= 2;
+  if (c.creative_source !== 'upload') return false;
   return c.is_video || (c.carouselExtraUrls?.length ?? 0) >= 1;
 }
 
-const TIKTOK_IMAGE_ONLY = 'TikTok runs a video or 2+ photos, so this one can’t run there — upload your own instead.';
+// How many photos Jane makes for a TikTok carousel unless the owner picks another number.
+const TIKTOK_DEFAULT_ADS = 3;
 
 function OptionCard({
   title,
@@ -219,6 +228,15 @@ export default function WizardCreativeStep({
   const googleUploadedVideo =
     Boolean(googleVideo) && value?.creative_source === 'upload' && uploadKind === 'upload' && value.is_video;
   const isTestMode = value?.creative_source === 'generate' && typeof value.concepts === 'number' && value.concepts >= 2;
+  // TikTok: which option the chosen media came from, the number of photos Jane is asked for,
+  // and which picker is open.
+  const pickedFrom = isTikTok && value?.creative_source === 'upload' ? value.picked_from : undefined;
+  const tiktokAds = isTikTok && value?.creative_source === 'generate' ? (value.concepts ?? 0) : 0;
+  // A pick from drafts or published posts is shown, and changed, in its own picker below.
+  const pickedFromPicker = pickedFrom === 'draft' || pickedFrom === 'published';
+  const [tiktokPick, setTikTokPick] = useState<'draft' | 'published' | null>(
+    pickedFrom === 'draft' || pickedFrom === 'published' ? pickedFrom : null
+  );
 
   const loadPosts = (platform: 'instagram' | 'facebook') => {
     setPostsOpen(true);
@@ -437,11 +455,46 @@ export default function WizardCreativeStep({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 480 }}>
         <OptionCard
           title="Let Jane generate it"
-          subtitle="On-brand AI creative built from your objective and audience — no asset needed."
-          isOn={mode === 'generate' && !isTestMode}
-          onClick={() => onChange({ creative_source: 'generate' })}
-          disabledReason={isTikTok ? TIKTOK_IMAGE_ONLY : undefined}
+          subtitle={
+            isTikTok
+              ? 'Jane makes a carousel of on-brand photos from your objective and audience — 1 credit each.'
+              : 'On-brand AI creative built from your objective and audience — no asset needed.'
+          }
+          isOn={isTikTok ? tiktokAds >= 2 : mode === 'generate' && !isTestMode}
+          onClick={() => {
+            if (!isTikTok) return onChange({ creative_source: 'generate' });
+            setTikTokPick(null);
+            if (tiktokAds < 2) onChange({ creative_source: 'generate', concepts: TIKTOK_DEFAULT_ADS });
+          }}
         />
+        {tiktokAds >= 2 && value?.creative_source === 'generate' && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: -2 }}>
+            <span style={{ fontSize: 12.5, color: '#555', fontWeight: 700 }}>How many photos?</span>
+            {[2, 3, 4, 5, 6].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-label={`Make ${n} photos`}
+                aria-pressed={tiktokAds === n}
+                onClick={() => onChange({ ...value, concepts: n, ads: value.ads?.slice(0, n) })}
+                style={{
+                  minWidth: 36,
+                  padding: '6px 10px',
+                  borderRadius: 10,
+                  border: tiktokAds === n ? `1.5px solid ${PINK}` : '1px solid #ece8e6',
+                  background: tiktokAds === n ? 'rgba(194,24,91,.08)' : '#fff',
+                  color: PINK,
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                }}
+              >
+                {n}
+              </button>
+            ))}
+            <span style={{ fontSize: 12, color: '#7a7270' }}>{tiktokAds} credits</span>
+          </div>
+        )}
         {isMeta && (
           // A sibling block, not nested inside OptionCard's own <button> — same
           // reason the carousel picker below is a sibling: a <button> can't
@@ -536,8 +589,11 @@ export default function WizardCreativeStep({
         <OptionCard
           title="Upload my own"
           subtitle={googleVideo ? 'Use a video or photo you already have.' : 'Use a photo or video you already have.'}
-          isOn={mode === 'upload' && uploadKind === 'upload'}
-          onClick={() => document.getElementById('wizard-creative-upload-input')?.click()}
+          isOn={mode === 'upload' && uploadKind === 'upload' && !pickedFrom}
+          onClick={() => {
+            setTikTokPick(null);
+            document.getElementById('wizard-creative-upload-input')?.click();
+          }}
         >
           <input
             id="wizard-creative-upload-input"
@@ -561,15 +617,19 @@ export default function WizardCreativeStep({
           )}
           {uploading && <span style={{ fontSize: 12, color: '#7a7270' }}>Uploading…</span>}
           {uploadError && <span style={{ fontSize: 12, color: '#b91c1c' }}>{uploadError}</span>}
-          {mode === 'upload' && uploadKind === 'upload' && value?.creative_source === 'upload' && !uploading && (
-            <span style={{ fontSize: 12, color: PINK, fontWeight: 700 }}>
-              {value.is_video
-                ? 'Video uploaded ✓'
-                : (value.carouselExtraUrls?.length ?? 0) > 0
-                  ? `${1 + (value.carouselExtraUrls?.length ?? 0)} photos uploaded ✓`
-                  : 'Image uploaded ✓'}
-            </span>
-          )}
+          {mode === 'upload' &&
+            uploadKind === 'upload' &&
+            !pickedFrom &&
+            value?.creative_source === 'upload' &&
+            !uploading && (
+              <span style={{ fontSize: 12, color: PINK, fontWeight: 700 }}>
+                {value.is_video
+                  ? 'Video uploaded ✓'
+                  : (value.carouselExtraUrls?.length ?? 0) > 0
+                    ? `${1 + (value.carouselExtraUrls?.length ?? 0)} photos uploaded ✓`
+                    : 'Image uploaded ✓'}
+              </span>
+            )}
         </OptionCard>
         {pendingAttestation && (
           <WizardAssetAttestation previewUrls={pendingAttestation} onAnswer={resolveAttestation} />
@@ -726,80 +786,86 @@ export default function WizardCreativeStep({
             a <button> — a <button> can't legally contain other buttons (and this
             one needs its own "+ Add" and "×" buttons). */}
         {isTikTok &&
+          !pickedFromPicker &&
           mode === 'upload' &&
           value?.creative_source === 'upload' &&
           !value.is_video &&
           !(value.carouselExtraUrls?.length ?? 0) && (
             <p style={{ margin: '-2px 0 0', fontSize: 12, color: '#a15c00', fontWeight: 600 }}>
-              Add at least one more photo — TikTok runs photos as a carousel of 2 or more (or upload a video).
+              Add at least one more photo (upload it, or tick one under Use a past draft) — TikTok runs photos as a
+              carousel of 2 or more.
             </p>
           )}
-        {isTikTok && mode === 'upload' && value?.creative_source === 'upload' && !value.is_video && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: -4 }}>
-            <input
-              id="wizard-carousel-upload-input"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              multiple
-              style={{ display: 'none' }}
-              onChange={(e) => void addCarouselSlides(e)}
-            />
-            <button
-              type="button"
-              onClick={() => document.getElementById('wizard-carousel-upload-input')?.click()}
-              disabled={carouselUploading}
-              title="TikTok Carousel Ads need 2+ photos — select as many as you want at once"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                background: '#f6f5f3',
-                border: '1px solid #e0dcd9',
-                borderRadius: 20,
-                padding: '6px 12px',
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: '#555',
-                cursor: carouselUploading ? 'default' : 'pointer',
-              }}
-            >
-              + {carouselUploading ? 'Uploading…' : 'Add carousel photos'}
-            </button>
-            {(value.carouselExtraUrls ?? []).map((url, i) => (
-              <div
-                key={url + i}
+        {isTikTok &&
+          !pickedFromPicker &&
+          mode === 'upload' &&
+          value?.creative_source === 'upload' &&
+          !value.is_video && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: -4 }}>
+              <input
+                id="wizard-carousel-upload-input"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => void addCarouselSlides(e)}
+              />
+              <button
+                type="button"
+                onClick={() => document.getElementById('wizard-carousel-upload-input')?.click()}
+                disabled={carouselUploading}
+                title="TikTok Carousel Ads need 2+ photos — select as many as you want at once"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
-                  background: '#fce4ec',
-                  border: '1px solid #f5c2d8',
+                  background: '#f6f5f3',
+                  border: '1px solid #e0dcd9',
                   borderRadius: 20,
-                  padding: '4px 6px 4px 4px',
+                  padding: '6px 12px',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: '#555',
+                  cursor: carouselUploading ? 'default' : 'pointer',
                 }}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={url} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} />
-                <span style={{ fontSize: 12, color: PINK, fontWeight: 600 }}>Slide {i + 2}</span>
-                <button
-                  type="button"
-                  onClick={() => removeCarouselSlide(i)}
+                + {carouselUploading ? 'Uploading…' : 'Add carousel photos'}
+              </button>
+              {(value.carouselExtraUrls ?? []).map((url, i) => (
+                <div
+                  key={url + i}
                   style={{
-                    background: 'none',
-                    border: 'none',
-                    color: PINK,
-                    cursor: 'pointer',
-                    fontSize: 13,
-                    padding: '0 4px',
-                    lineHeight: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    background: '#fce4ec',
+                    border: '1px solid #f5c2d8',
+                    borderRadius: 20,
+                    padding: '4px 6px 4px 4px',
                   }}
                 >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} />
+                  <span style={{ fontSize: 12, color: PINK, fontWeight: 600 }}>Slide {i + 2}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeCarouselSlide(i)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: PINK,
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      padding: '0 4px',
+                      lineHeight: 1,
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         {googleVideo && (
           <>
             <OptionCard
@@ -844,10 +910,13 @@ export default function WizardCreativeStep({
         {flags.competitors && (
           <OptionCard
             title="Start from an ad I like"
-            subtitle="Add a screenshot of an ad you liked. Jane makes your own version of the idea, in your brand."
-            isOn={false}
+            subtitle={
+              isTikTok
+                ? 'Add a screenshot of an ad you liked. Jane makes your own version, then you add one more photo.'
+                : 'Add a screenshot of an ad you liked. Jane makes your own version of the idea, in your brand.'
+            }
+            isOn={pickedFrom === 'liked'}
             onClick={() => likedInput.current?.click()}
-            disabledReason={isTikTok ? TIKTOK_IMAGE_ONLY : undefined}
           >
             <input
               ref={likedInput}
@@ -870,6 +939,11 @@ export default function WizardCreativeStep({
             onClose={() => setLikedAd(null)}
             onUseInCampaign={(draft) => {
               setLikedAd(null);
+              if (isTikTok) {
+                // Joins any photos already chosen as the next carousel slide.
+                onChange(addPhoto(value, draft.image_url, 'liked'));
+                return;
+              }
               onChange({ creative_source: 'draft', draft_id: draft.draft_id, previewUrl: draft.image_url });
             }}
           />
@@ -950,49 +1024,68 @@ export default function WizardCreativeStep({
             )}
           </OptionCard>
         )}
-        <OptionCard
-          title="Use a past draft"
-          subtitle="Reuse an image from something you've already created."
-          isOn={mode === 'draft'}
-          onClick={loadDrafts}
-          disabledReason={isTikTok ? TIKTOK_IMAGE_ONLY : undefined}
-        >
-          {showDrafts && (
-            <div style={{ marginTop: 8, width: '100%' }}>
-              {draftsLoading && <span style={{ fontSize: 12, color: '#7a7270' }}>Loading drafts…</span>}
-              {!draftsLoading && drafts?.length === 0 && (
-                <span style={{ fontSize: 12, color: '#7a7270' }}>No drafts yet — try another option.</span>
-              )}
-              {!draftsLoading && drafts && drafts.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-                  {drafts.map((d) => {
-                    const isSelected = value?.creative_source === 'draft' && value.draft_id === d.draft_id;
-                    return (
-                      <button
-                        key={d.draft_id}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onChange({ creative_source: 'draft', draft_id: d.draft_id, previewUrl: d.image_url });
-                        }}
-                        style={{
-                          padding: 0,
-                          border: isSelected ? `2px solid ${PINK}` : '1px solid #ece8e6',
-                          borderRadius: 8,
-                          overflow: 'hidden',
-                          cursor: 'pointer',
-                          aspectRatio: '1',
-                          background: `center/cover no-repeat url(${d.image_url})`,
-                        }}
-                        aria-label={`Use draft from ${d.created_at}`}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </OptionCard>
+        {isTikTok && (
+          <>
+            <OptionCard
+              title="Use a post you've already published"
+              subtitle="Run the video or photos of a TikTok post you published from Uri, as a new ad."
+              isOn={pickedFrom === 'published'}
+              onClick={() => setTikTokPick('published')}
+            />
+            {tiktokPick === 'published' && <TikTokPublishedPicker value={value} onChange={onChange} />}
+            <OptionCard
+              title="Use a past draft"
+              subtitle="Pick 2 or more photos, or one video, from things you've already created."
+              isOn={pickedFrom === 'draft'}
+              onClick={() => setTikTokPick('draft')}
+            />
+            {tiktokPick === 'draft' && <TikTokDraftPicker value={value} onChange={onChange} />}
+          </>
+        )}
+        {!isTikTok && (
+          <OptionCard
+            title="Use a past draft"
+            subtitle="Reuse an image from something you've already created."
+            isOn={mode === 'draft'}
+            onClick={loadDrafts}
+          >
+            {showDrafts && (
+              <div style={{ marginTop: 8, width: '100%' }}>
+                {draftsLoading && <span style={{ fontSize: 12, color: '#7a7270' }}>Loading drafts…</span>}
+                {!draftsLoading && drafts?.length === 0 && (
+                  <span style={{ fontSize: 12, color: '#7a7270' }}>No drafts yet — try another option.</span>
+                )}
+                {!draftsLoading && drafts && drafts.length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                    {drafts.map((d) => {
+                      const isSelected = value?.creative_source === 'draft' && value.draft_id === d.draft_id;
+                      return (
+                        <button
+                          key={d.draft_id}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onChange({ creative_source: 'draft', draft_id: d.draft_id, previewUrl: d.image_url });
+                          }}
+                          style={{
+                            padding: 0,
+                            border: isSelected ? `2px solid ${PINK}` : '1px solid #ece8e6',
+                            borderRadius: 8,
+                            overflow: 'hidden',
+                            cursor: 'pointer',
+                            aspectRatio: '1',
+                            background: `center/cover no-repeat url(${d.image_url})`,
+                          }}
+                          aria-label={`Use draft from ${d.created_at}`}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </OptionCard>
+        )}
       </div>
     </div>
   );

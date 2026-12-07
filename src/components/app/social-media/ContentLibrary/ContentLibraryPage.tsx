@@ -145,7 +145,7 @@ function titleAndExcerpt(content: string): { title: string; excerpt: string } {
 
 // A published TikTok post whose own media a TikTok ad can run: its video, or 2+ photos
 // as a carousel (the same minimum the ad flow enforces). null for anything else.
-function tiktokAdCreative(d: ContentDraft): PublishedPostCreative | null {
+export function tiktokAdCreative(d: ContentDraft): PublishedPostCreative | null {
   const draftId = d.id ?? d.draft_id;
   if (!draftId || d.platform !== 'tiktok' || categorize(d) !== 'published') return null;
   const base = { draft_id: draftId, caption: d.content ?? '' };

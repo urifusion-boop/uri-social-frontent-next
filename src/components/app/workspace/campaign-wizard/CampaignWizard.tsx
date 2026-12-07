@@ -41,8 +41,12 @@ type StepKey =
 
 /** The Ads step (see the ads before the plan) is for ads Jane makes for Instagram & Facebook. Your
  *  own photo or video is already seen; TikTok needs video; a Google Search ad has no picture. */
+const isTikTokOnly = (platform: WizardPlatformValue) => platform.mode === 'single' && platform.single === 'tiktok';
+
 function adsStepApplies(platform: WizardPlatformValue, creative: WizardCreativeChoice | null): boolean {
   if (creative?.creative_source !== 'generate') return false;
+  // TikTok alone: only when Jane is making the 2+ photos of a carousel.
+  if (isTikTokOnly(platform)) return (creative.concepts ?? 1) >= 2;
   return platform.mode === 'single' ? platform.single === 'meta' : platform.multi.includes('meta');
 }
 
@@ -650,6 +654,8 @@ export default function CampaignWizard({
           {step === 'ads' && creative?.creative_source === 'generate' && (
             <WizardAdsStep
               inputs={{
+                // Only sent for TikTok, so ads saved before this keep matching their answers.
+                ...(isTikTokOnly(platform) ? { platform: 'tiktok' as const } : {}),
                 count: Math.max(1, creative.concepts ?? 1),
                 description: audience.description,
                 city: audience.city,
