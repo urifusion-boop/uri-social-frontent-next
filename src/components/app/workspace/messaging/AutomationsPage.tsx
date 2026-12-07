@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookOpenCheck, Bot, Brain, Clock, Megaphone, MessageCircle, Pencil, Siren, Trash2 } from 'lucide-react';
 import {
   InboxService,
@@ -89,6 +89,12 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [faqs, setFaqs] = useState<InboxKnowledgeEntry[]>([]);
   const [convs, setConvs] = useState<InboxConversationDTO[]>([]);
   const [selected, setSelected] = useState<AutomationId>('away');
+  // On phones the detail panel sits below the cards and rules, so a tap must bring it into view.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const openCard = (id: AutomationId) => {
+    setSelected(id);
+    if (isMobile) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const [draft, setDraft] = useState<InboxAgentSettings | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -762,8 +768,8 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             key={c.id}
             role="button"
             tabIndex={0}
-            onClick={() => setSelected(c.id)}
-            onKeyDown={(e) => e.key === 'Enter' && setSelected(c.id)}
+            onClick={() => openCard(c.id)}
+            onKeyDown={(e) => e.key === 'Enter' && openCard(c.id)}
             style={{ cursor: 'pointer', display: 'flex' }}
           >
             <Box
@@ -832,7 +838,9 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
     return (
       <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Pane style={{ display: 'block', padding: 14 }}>{grid}</Pane>
-        <Pane style={{ display: 'block', padding: 14 }}>{detail}</Pane>
+        <div ref={detailRef} style={{ scrollMarginTop: 120 }}>
+          <Pane style={{ display: 'block', padding: 14 }}>{detail}</Pane>
+        </div>
       </div>
     );
   }
