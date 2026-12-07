@@ -32,6 +32,8 @@ export interface WizardAdPreviewRef {
 }
 
 export interface WizardAdsInputs {
+  /** 'tiktok' when the ads are the photos of a TikTok carousel; otherwise they're Meta ads. */
+  platform?: 'tiktok';
   count: number;
   description: string;
   city: string;
@@ -55,6 +57,7 @@ export function adPreviewKey(i: WizardAdsInputs): string {
     i.vsg01_format_id,
     // Older saved keys had no styles: only add them when there are several ads, so those still match.
     ...(i.ads?.length ? [i.ads, i.style_mode ?? 'jane'] : []),
+    ...(i.platform ? [i.platform] : []),
   ]);
 }
 
@@ -109,7 +112,7 @@ export default function WizardAdsStep({
       const shown = planned?.length ? resolvedStyles(planned, styles) : [];
       const p = await CampaignService.startAdPreview({
         ...rest,
-        platform: 'meta',
+        platform: inputs.platform ?? 'meta',
         ...(planned?.length
           ? { count: planned.length, ads: planned.map((a, i) => ({ angle: a.angle, vsg01_format_id: shown[i] || '' })) }
           : {}),
@@ -175,7 +178,9 @@ export default function WizardAdsStep({
   }, [value?.id, running]);
 
   const results = preview?.results ?? [];
-  const ready = Boolean(preview && preview.status !== 'running' && results.length > 0);
+  // A TikTok carousel needs at least 2 photos.
+  const minAds = inputs.platform === 'tiktok' ? 2 : 1;
+  const ready = Boolean(preview && preview.status !== 'running' && results.length >= minAds);
   useEffect(() => onReadyChange(ready), [ready, onReadyChange]);
 
   const stale = Boolean(value && value.key !== key && results.length > 0);
@@ -578,7 +583,7 @@ export default function WizardAdsStep({
                         >
                           {ad.redoing ? 'Making…' : 'Make again'}
                         </button>
-                        {results.length > 1 && (
+                        {results.length > minAds && (
                           <button
                             type="button"
                             style={btn('danger', working || running)}
@@ -645,11 +650,12 @@ export default function WizardAdsStep({
           }}
         >
           <span style={{ flex: '1 1 240px' }}>
-            {results.length
+            {results.length >= minAds
               ? `${preview.error || "Jane couldn't finish every ad."} You can carry on with the ${results.length === 1 ? 'one' : results.length} she made.`
               : preview.error || "Jane couldn't make your ads just now."}
+            {results.length < minAds && minAds > 1 && ' TikTok needs at least 2 photos.'}
           </span>
-          {results.length === 0 && (
+          {results.length < minAds && (
             <button type="button" style={btn('primary', starting)} disabled={starting} onClick={() => void start()}>
               {starting ? 'Starting…' : 'Try again'}
             </button>

@@ -71,18 +71,25 @@ function extractErrorMessage(e: unknown, fallback: string): string {
   return fallback;
 }
 
-/** The ads already made and approved on the Ads step run on Instagram & Facebook as they are:
- *  nothing is made or charged again. Other platforms' ads are still made with the plan. */
-function usesPreview(creative: WizardCreativeChoice, onPlatform: string, adPreviewId?: string): boolean {
-  return Boolean(adPreviewId) && creative.creative_source === 'generate' && onPlatform === 'meta';
+/** The ads already made and approved on the Ads step run as they are: nothing is made or charged
+ *  again. They are Instagram & Facebook ads, or, on a TikTok-only run, the photos of its carousel
+ *  (`previewFor`). Other platforms' ads are still made with the plan. */
+function usesPreview(
+  creative: WizardCreativeChoice,
+  onPlatform: string,
+  adPreviewId: string | undefined,
+  previewFor: 'meta' | 'tiktok'
+): boolean {
+  return Boolean(adPreviewId) && creative.creative_source === 'generate' && onPlatform === previewFor;
 }
 
 function creativePayload(
   creative: WizardCreativeChoice,
   onPlatform = '',
-  adPreviewId?: string
+  adPreviewId?: string,
+  previewFor: 'meta' | 'tiktok' = 'meta'
 ): Partial<PlanFromMessagePayload> {
-  if (usesPreview(creative, onPlatform, adPreviewId)) {
+  if (usesPreview(creative, onPlatform, adPreviewId, previewFor)) {
     return { creative_source: 'preview', preview_id: adPreviewId };
   }
   if (creative.creative_source === 'upload') {
@@ -187,7 +194,9 @@ function RecapStrip({
   const creativeText =
     creative.creative_source === 'generate'
       ? creative.concepts && creative.concepts >= 2
-        ? `${creative.concepts} ad concepts (Meta tests)`
+        ? platform.mode === 'single' && platform.single === 'tiktok'
+          ? `${creative.concepts}-photo carousel by Jane`
+          : `${creative.concepts} ad concepts (Meta tests)`
         : 'Jane-generated creative'
       : creative.creative_source === 'draft'
         ? 'Creative from a past draft'
@@ -483,7 +492,13 @@ export default function WizardReviewStep({
     const isFirst = !run.slot.result;
     patchSlot(key, { loading: isFirst, working: !isFirst, error: '' });
     const onPlatform = run.platform ?? platform.single;
+    const previewFor = platform.mode === 'single' && platform.single === 'tiktok' ? 'tiktok' : 'meta';
     try {
+      // A TikTok carousel is planned from the pictures themselves, not just the preview's id.
+      const slides =
+        previewFor === 'tiktok' && adPreviewId && usesPreview(creative, onPlatform, adPreviewId, previewFor)
+          ? (await CampaignService.getAdPreview(adPreviewId)).results.map((ad) => ad.image_url)
+          : [];
       const res = await CampaignService.planFromMessage({
         objective: objective.value,
         message,
@@ -493,7 +508,8 @@ export default function WizardReviewStep({
         // This ad's share of the total — one platform of several, or one audience plan of several.
         ...(run.share != null ? { budget_ngn_override: run.share, days_override: budget.days } : {}),
         ...(isMulti ? { campaign_group_id: campaignGroupId.current } : {}),
-        ...creativePayload(creative, onPlatform, adPreviewId),
+        ...creativePayload(creative, onPlatform, adPreviewId, previewFor),
+        ...(slides.length >= 2 ? { carousel_image_urls: slides } : {}),
         ...(run.choice
           ? { selected_plan_variant: run.choice.variant, variant_group_id: run.choice.variantGroupId }
           : {}),
@@ -503,7 +519,7 @@ export default function WizardReviewStep({
       patchSlot(key, { result: res, loading: false, working: false, error: '' });
       // A finished plan carries an ad Jane made (a credit) — let the header badge re-read.
       // Not for ads made on the Ads step: those were paid for there.
-      if (res.stage === 'planned' && !usesPreview(creative, onPlatform, adPreviewId))
+      if (res.stage === 'planned' && !usesPreview(creative, onPlatform, adPreviewId, previewFor))
         EventBus.emit(EVENTS.CREDIT_CONSUMED, { amount: 1, operation: 'ad_plan' });
     } catch (e) {
       const msg = extractErrorMessage(e, "We're experiencing some difficulties — please try again in a little while.");

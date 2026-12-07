@@ -61,7 +61,9 @@ export function styleApplies(creative: WizardCreativeChoice | null): boolean {
   if (!creative) return false;
   if (creative.creative_source === 'generate') return true;
   // A video (uploaded, or already on YouTube) runs as it is: nothing to style.
-  if (creative.creative_source === 'upload') return !creative.is_video && !creative.youtube_video_id;
+  // Nor for a TikTok pick from past drafts or published posts: those are finished already.
+  if (creative.creative_source === 'upload')
+    return !creative.is_video && !creative.youtube_video_id && !creative.picked_from;
   return false;
 }
 
