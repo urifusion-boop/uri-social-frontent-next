@@ -878,7 +878,9 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
                 boxShadow: '0 -12px 40px rgba(40,10,30,.18)',
               }}
             >
-              <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', height: 26, marginBottom: 6 }}>
+              <div
+                style={{ position: 'relative', display: 'flex', justifyContent: 'center', height: 26, marginBottom: 6 }}
+              >
                 <span style={{ width: 36, height: 4, borderRadius: 2, background: '#E6DDE3', marginTop: 2 }} />
                 <button
                   type="button"
