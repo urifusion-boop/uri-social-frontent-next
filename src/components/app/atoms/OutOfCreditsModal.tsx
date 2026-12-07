@@ -79,7 +79,7 @@ const OutOfCreditsModal = ({ open, onClose, onRedeemed }: OutOfCreditsModalProps
         </Typography>
         <Typography fontSize="14px" color="#6B7280" lineHeight={1.7}>
           You've used all your monthly campaigns. Upgrade your plan, or enter a partner code, to continue generating
-          content with URI Agent.
+          content with Uri Social.
         </Typography>
 
         {!showRedeem ? (

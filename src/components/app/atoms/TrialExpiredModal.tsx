@@ -37,10 +37,10 @@ const TrialExpiredModal = ({ open, onClose, reason = 'no_plan', trialEndDate }: 
       ? 'Your free trial has ended'
       : "You don't have an active plan";
   const body = creditsOut
-    ? 'Top up or choose a plan to keep creating posts, ads and replies with URI Agent.'
+    ? 'Top up or choose a plan to keep creating posts, ads and replies with Uri Social.'
     : endedLabel
-      ? `Your free trial ended on ${endedLabel}. Choose a plan to keep creating with URI Agent.`
-      : 'Choose a plan to keep creating posts, ads and replies with URI Agent.';
+      ? `Your free trial ended on ${endedLabel}. Choose a plan to keep creating with Uri Social.`
+      : 'Choose a plan to keep creating posts, ads and replies with Uri Social.';
 
   const handleUpgrade = () => {
     onClose();
