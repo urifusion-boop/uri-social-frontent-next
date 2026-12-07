@@ -7510,7 +7510,7 @@ const PlaybookPage = ({
           title="Brand Playbook"
           section="Settings"
           icon="book"
-          desc="Everything URI Agent knows about your brand"
+          desc="Everything Uri Social knows about your brand"
           onJane={onJane}
           isMobile={isMobile}
           onOpenSectionNav={onOpenSectionNav}
@@ -10985,7 +10985,7 @@ const NAV = [
     id: 'workspace',
     icon: 'home',
     label: 'Workspace',
-    tooltip: "Your AI command centre — chat with URI Agent and see today's briefing",
+    tooltip: "Your AI command centre — chat with Uri Social and see today's briefing",
   },
   {
     id: 'messages',
@@ -12923,7 +12923,7 @@ export default function WorkspaceDashboard() {
                   </span>
                 </div>
               )}
-              {/* Product-restructure redesign: the old rotating "URI Agent is
+              {/* Product-restructure redesign: the old rotating "Uri Social is
                   active" status line lived here — replaced with a real quick
                   search (Cmd/Ctrl+K), matching the approved design. */}
               {!isMobile && (
@@ -13369,7 +13369,7 @@ export default function WorkspaceDashboard() {
                           <JaneAvatar size={isMobile ? 26 : 30} />
                           <div style={{ maxWidth: isMobile ? '90%' : 560, flex: 1 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                              <span style={{ fontSize: 12, fontWeight: 700, color: '#C2185B' }}>URI Agent</span>
+                              <span style={{ fontSize: 12, fontWeight: 700, color: '#C2185B' }}>Uri Social</span>
                               <span
                                 style={{
                                   fontSize: 10,
@@ -13445,7 +13445,7 @@ export default function WorkspaceDashboard() {
                       <JaneAvatar size={isMobile ? 26 : 30} />
                       <div style={{ maxWidth: isMobile ? '90%' : 560, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#C2185B' }}>URI Agent</span>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#C2185B' }}>Uri Social</span>
                           <span
                             style={{
                               fontSize: 10,
@@ -13657,7 +13657,7 @@ export default function WorkspaceDashboard() {
                   </div>
                   <div style={{ textAlign: 'center', marginTop: 5 }}>
                     <span style={{ fontSize: 10, color: '#ccc' }}>
-                      URI Agent can make mistakes. Always review before publishing.
+                      Uri Social can make mistakes. Always review before publishing.
                     </span>
                   </div>
                 </div>
@@ -13696,7 +13696,7 @@ export default function WorkspaceDashboard() {
               >
                 <p style={{ fontSize: 16, fontWeight: 700, color: '#111', margin: '0 0 8px' }}>Clear conversation?</p>
                 <p style={{ fontSize: 13, color: '#6B7280', margin: '0 0 20px', lineHeight: 1.6 }}>
-                  This will clear your current conversation with URI Agent. You&apos;ll start fresh. URI Agent will
+                  This will clear your current conversation with Uri Social. You&apos;ll start fresh. Uri Social will
                   still remember your brand profile and voice, but the chat history will be removed.
                 </p>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>

@@ -634,7 +634,7 @@ function toThreadMessage(m: InboxMessageDTO): ThreadMessage {
   return {
     id: m.id,
     from: m.direction === 'outbound' ? 'agent' : 'customer',
-    by: m.direction === 'outbound' ? (m.by_agent ? 'URI agent (auto-reply)' : 'You') : undefined,
+    by: m.direction === 'outbound' ? (m.by_agent ? 'Uri Social (auto-reply)' : 'You') : undefined,
     text: m.text,
     time: relativeTime(m.received_at ?? m.provider_timestamp),
     delivery: m.direction === 'outbound' ? asDelivery(m.delivery) : undefined,
@@ -644,7 +644,7 @@ function toThreadMessage(m: InboxMessageDTO): ThreadMessage {
 function toThreadComment(m: InboxMessageDTO): ThreadComment {
   return {
     from: m.direction === 'outbound' ? 'agent' : 'customer',
-    by: m.direction === 'outbound' ? (m.by_agent ? 'URI agent (auto-reply)' : 'You') : undefined,
+    by: m.direction === 'outbound' ? (m.by_agent ? 'Uri Social (auto-reply)' : 'You') : undefined,
     text: m.text,
     time: relativeTime(m.received_at ?? m.provider_timestamp),
   };
