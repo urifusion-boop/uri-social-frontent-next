@@ -342,6 +342,12 @@ const finishReplace = async (platform: 'instagram' | 'facebook'): Promise<{ repl
   return r.data;
 };
 
+/** Stop this workspace's Onebox receiving a platform's messages. */
+const unlinkChannel = async (platform: 'instagram' | 'facebook' | 'whatsapp'): Promise<{ removed: number }> => {
+  const r = await UriHttpClient.getClient().delete('/inbox/channels', { params: { platform } });
+  return r.data;
+};
+
 const linkChannels = async (): Promise<{ linked: number }> => {
   const r = await UriHttpClient.getClient().post('/inbox/channels/link', {});
   return r.data;
@@ -550,6 +556,7 @@ export const InboxService = {
   whatsappConfig,
   connectWhatsApp,
   whatsappNumbers,
+  unlinkChannel,
   whatsappTemplates,
   sendWhatsAppTemplate,
   listConversations,
