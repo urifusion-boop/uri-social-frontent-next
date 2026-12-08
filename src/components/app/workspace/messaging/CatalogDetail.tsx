@@ -5,6 +5,7 @@ import { CatalogService, type AvailabilityResult, type CatalogItem, type Catalog
 import { Btn, Field, Label, Muted, Pill, Toggle, apiError } from './ui';
 import {
   AVAILABILITY_LABEL,
+  ConfirmDialog,
   Action,
   Grid,
   Modal,
@@ -443,36 +444,28 @@ export function CatalogDetail({
     onChanged();
   };
 
-  const remove = async () => {
-    if (!item || !window.confirm(`Delete ${item.name} for good? This cannot be undone.`)) return;
-    try {
-      await CatalogService.deleteItem(item.id);
-      onChanged();
-      onClose();
-    } catch (e) {
-      setError(apiError(e, 'Could not delete this item.'));
-    }
-  };
+  // Which confirmation is open, in the app's own pop-up.
+  const [asking, setAsking] = useState<'delete' | 'archive' | 'restore' | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const archive = async () => {
-    if (!item || !window.confirm(`Archive ${item.name}? It stops being sold. Past orders are kept.`)) return;
+  const act = async () => {
+    if (!item || !asking) return;
+    setBusy(true);
     try {
-      await CatalogService.archiveItem(item.id);
-      onChanged();
-      onClose();
+      if (asking === 'delete') await CatalogService.deleteItem(item.id);
+      else if (asking === 'archive') await CatalogService.archiveItem(item.id);
+      else await CatalogService.restoreItem(item.id);
+      setAsking(null);
+      if (asking === 'restore') reload();
+      else {
+        onChanged();
+        onClose();
+      }
     } catch (e) {
-      setError(apiError(e, 'Could not archive this item.'));
-    }
-  };
-
-  const restore = async () => {
-    if (!item || !window.confirm(`Restore ${item.name}? It goes back on sale and your assistant can offer it again.`))
-      return;
-    try {
-      await CatalogService.restoreItem(item.id);
-      reload();
-    } catch (e) {
-      setError(apiError(e, 'Could not restore this item.'));
+      setAsking(null);
+      setError(apiError(e, `Could not ${asking} this item.`));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -495,18 +488,40 @@ export function CatalogDetail({
               Edit
             </Btn>
             {item.status === 'archived' ? (
-              <Btn kind="primary" onClick={restore}>
+              <Btn kind="primary" onClick={() => setAsking('restore')}>
                 Restore
               </Btn>
             ) : (
-              <Btn kind="danger" onClick={archive}>
+              <Btn kind="danger" onClick={() => setAsking('archive')}>
                 Archive
               </Btn>
             )}
-            <Btn kind="danger" onClick={remove}>
+            <Btn kind="danger" onClick={() => setAsking('delete')}>
               Delete
             </Btn>
           </div>
+          {asking && (
+            <ConfirmDialog
+              title={
+                asking === 'delete'
+                  ? `Delete ${item.name}?`
+                  : asking === 'archive'
+                    ? `Archive ${item.name}?`
+                    : `Restore ${item.name}?`
+              }
+              confirmLabel={asking === 'delete' ? 'Delete for good' : asking === 'archive' ? 'Archive' : 'Restore'}
+              danger={asking !== 'restore'}
+              busy={busy}
+              onConfirm={act}
+              onCancel={() => setAsking(null)}
+            >
+              {asking === 'delete'
+                ? "This removes it for good and can't be undone."
+                : asking === 'archive'
+                  ? 'It stops being sold and your assistant stops offering it. Past orders are kept, and you can restore it any time.'
+                  : 'It goes back on sale with its price and stock, and your assistant can offer it again.'}
+            </ConfirmDialog>
+          )}
           {item.description && <Muted style={{ marginTop: 8 }}>{item.description}</Muted>}
           {error && <Notice text={error} bad />}
           {t === 'quantity' && <StockPanel item={item} reload={reload} />}
