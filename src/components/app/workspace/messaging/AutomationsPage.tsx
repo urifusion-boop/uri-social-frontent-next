@@ -116,6 +116,9 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   // left people pressing the pencil with nothing visibly happening.
   const [faqEdit, setFaqEdit] = useState<{ id: string; question: string; answer: string } | null>(null);
   const [faqEditSaving, setFaqEditSaving] = useState(false);
+  // The FAQ waiting for "Delete this answer?" to be confirmed.
+  const [faqDelete, setFaqDelete] = useState<InboxKnowledgeEntry | null>(null);
+  const [faqDeleting, setFaqDeleting] = useState(false);
   const [emails, setEmails] = useState('');
   const [gaps, setGaps] = useState<InboxKnowledgeGap[]>([]);
   const [site, setSite] = useState<InboxSiteKnowledge | null>(null);
@@ -527,10 +530,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
                   <button
                     type="button"
                     aria-label="Delete"
-                    onClick={async () => {
-                      await InboxService.deleteKnowledge(f.id);
-                      setFaqs(faqs.filter((x) => x.id !== f.id));
-                    }}
+                    onClick={() => setFaqDelete(f)}
                     style={{ border: 'none', background: 'none', cursor: 'pointer', color: MSG_MUTED }}
                   >
                     <Trash2 size={14} />
@@ -601,6 +601,37 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
                 ))}
               </div>
             </>
+          )}
+          {faqDelete && (
+            <Modal title="Delete this answer?" onClose={() => !faqDeleting && setFaqDelete(null)} width={460}>
+              <div style={{ fontWeight: 700, fontSize: 12.5 }}>{faqDelete.question}</div>
+              <Muted>{faqDelete.answer}</Muted>
+              <Muted style={{ marginTop: 10 }}>Jane will stop using it. This can't be undone.</Muted>
+              <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+                <Btn kind="outline" onClick={() => setFaqDelete(null)} disabled={faqDeleting}>
+                  Cancel
+                </Btn>
+                <Btn
+                  disabled={faqDeleting}
+                  onClick={async () => {
+                    setFaqDeleting(true);
+                    try {
+                      await InboxService.deleteKnowledge(faqDelete.id);
+                      setFaqs((prev) => prev.filter((x) => x.id !== faqDelete.id));
+                      setFaqDelete(null);
+                      setStatus('Deleted');
+                    } catch (e) {
+                      setFaqDelete(null);
+                      setError(apiError(e, "Couldn't delete the answer."));
+                    } finally {
+                      setFaqDeleting(false);
+                    }
+                  }}
+                >
+                  {faqDeleting ? 'Deleting…' : 'Delete'}
+                </Btn>
+              </div>
+            </Modal>
           )}
           {faqEdit && (
             <Modal title="Edit answer" onClose={() => !faqEditSaving && setFaqEdit(null)} width={520}>
