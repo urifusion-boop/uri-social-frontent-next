@@ -465,6 +465,17 @@ export function CatalogDetail({
     }
   };
 
+  const restore = async () => {
+    if (!item || !window.confirm(`Restore ${item.name}? It goes back on sale and your assistant can offer it again.`))
+      return;
+    try {
+      await CatalogService.restoreItem(item.id);
+      reload();
+    } catch (e) {
+      setError(apiError(e, 'Could not restore this item.'));
+    }
+  };
+
   const t = item?.availability_type;
   return (
     <Modal title={item?.name ?? 'Loading…'} onClose={onClose} width={820}>
@@ -483,7 +494,11 @@ export function CatalogDetail({
             <Btn kind="outline" onClick={() => onEdit(item)}>
               Edit
             </Btn>
-            {item.status !== 'archived' && (
+            {item.status === 'archived' ? (
+              <Btn kind="primary" onClick={restore}>
+                Restore
+              </Btn>
+            ) : (
               <Btn kind="danger" onClick={archive}>
                 Archive
               </Btn>
