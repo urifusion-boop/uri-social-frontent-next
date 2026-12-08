@@ -11,6 +11,7 @@ import {
 } from '@/src/api/InboxService';
 import { MSG_MUTED, MSG_PINK } from './MessagingHeader';
 import { PlatformBadge, avatarColor, initialsOf } from './platform';
+import { ConfirmDialog } from './catalogUi';
 import { Box, Btn, Col, Field, Label, Muted, NavRow, Pane, Pill, Title, apiError } from './ui';
 
 // A button is a link to the business's own page; DMs carry text, so it goes out as a
@@ -161,15 +162,11 @@ export default function QuickRepliesPage({ isMobile }: { isMobile: boolean }) {
       setRenaming(null);
     }
   };
+  // Asked in the app's own pop-up, not the browser's confirm box.
+  const [deletingCat, setDeletingCat] = useState<string | null>(null);
   const deleteCategory = async (c: string) => {
     if (!prefs) return;
-    const n = prefs.quick_replies.filter((r) => r.category === c).length;
-    if (
-      !window.confirm(
-        n ? `Delete "${c}"? Its ${n} repl${n === 1 ? 'y stays' : 'ies stay'}, without a category.` : `Delete "${c}"?`
-      )
-    )
-      return;
+    setDeletingCat(null);
     if (await persist({ categories: prefs.categories.filter((x) => x !== c) })) {
       if (category === c) setCategory('');
       if (editing?.category === c) setEditing({ ...editing, category: '' });
@@ -473,8 +470,22 @@ export default function QuickRepliesPage({ isMobile }: { isMobile: boolean }) {
     );
   }
 
+  const deletingCount = deletingCat ? prefs.quick_replies.filter((r) => r.category === deletingCat).length : 0;
   return (
     <div style={{ padding: '0 28px 28px' }}>
+      {deletingCat && (
+        <ConfirmDialog
+          title={`Delete "${deletingCat}"?`}
+          confirmLabel="Delete category"
+          danger
+          onConfirm={() => deleteCategory(deletingCat)}
+          onCancel={() => setDeletingCat(null)}
+        >
+          {deletingCount
+            ? `Its ${deletingCount} repl${deletingCount === 1 ? 'y stays' : 'ies stay'}, without a category.`
+            : 'It has no replies in it.'}
+        </ConfirmDialog>
+      )}
       <Pane style={{ minHeight: 560 }}>
         <Col style={{ width: 188, flexShrink: 0, paddingTop: 16 }}>
           <div style={{ padding: '0 20px 8px' }}>
@@ -494,7 +505,7 @@ export default function QuickRepliesPage({ isMobile }: { isMobile: boolean }) {
                   type="button"
                   aria-label="Delete category"
                   title="Delete category"
-                  onClick={() => deleteCategory(c)}
+                  onClick={() => setDeletingCat(c)}
                   style={catIcon}
                 >
                   <Trash2 size={13} />
