@@ -158,8 +158,18 @@ const listConversations = async (params?: {
 };
 
 const listMessages = async (conversationId: string): Promise<InboxMessageDTO[]> => {
-  const r = await UriHttpClient.getClient().get(`/inbox/conversations/${conversationId}/messages`);
-  return r.data?.messages ?? [];
+  const client = UriHttpClient.getClient();
+  const r = await client.get(`/inbox/conversations/${conversationId}/messages`);
+  const messages: InboxMessageDTO[] = r.data?.messages ?? [];
+  // A customer's file comes back as a signed link on the API itself; <img> and <video> need it in full.
+  const base = (client.defaults.baseURL || '').replace(/\/$/, '');
+  return messages.map((m) => ({
+    ...m,
+    attachments: (m.attachments || []).map((a) => ({
+      ...a,
+      url: a.url && a.url.startsWith('/') ? base + a.url : a.url,
+    })),
+  }));
 };
 
 // idempotencyKey is generated per composer submission, not per retry, so a
