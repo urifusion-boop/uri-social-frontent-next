@@ -1,3 +1,4 @@
+import type { InboxAttachment } from '../components/app/workspace/InboxAttachments';
 import { UriHttpClient } from '@/src/configs/http.config';
 
 // The inbox endpoints return plain JSON (not the UriResponse envelope). Auth and
@@ -134,7 +135,7 @@ export interface InboxMessageDTO {
   id: string;
   direction: 'inbound' | 'outbound';
   text: string;
-  attachments: unknown[];
+  attachments: InboxAttachment[];
   delivery: string;
   by_agent?: boolean;
   provider_timestamp: string | null;

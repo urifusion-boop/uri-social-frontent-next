@@ -1,6 +1,7 @@
 'use client';
 
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import InboxAttachments, { withoutPlaceholder, type InboxAttachment } from './InboxAttachments';
 import { useSearchParams } from 'next/navigation';
 import {
   InboxService,
@@ -242,6 +243,7 @@ interface ThreadMessage {
   by?: string;
   id?: string;
   delivery?: DeliveryStatus;
+  attachments?: InboxAttachment[];
 }
 
 interface InternalNote {
@@ -635,9 +637,10 @@ function toThreadMessage(m: InboxMessageDTO): ThreadMessage {
     id: m.id,
     from: m.direction === 'outbound' ? 'agent' : 'customer',
     by: m.direction === 'outbound' ? (m.by_agent ? 'Uri Social (auto-reply)' : 'You') : undefined,
-    text: m.text,
+    text: withoutPlaceholder(m.text, m.attachments),
     time: relativeTime(m.received_at ?? m.provider_timestamp),
     delivery: m.direction === 'outbound' ? asDelivery(m.delivery) : undefined,
+    attachments: m.attachments,
   };
 }
 
@@ -1815,6 +1818,7 @@ export default function InboxDashboard({
                   lineHeight: 1.5,
                 }}
               >
+                <InboxAttachments items={m.attachments} />
                 {m.text}
                 <div style={{ fontSize: 10, color: '#999', marginTop: 4 }}>{m.time}</div>
               </div>
