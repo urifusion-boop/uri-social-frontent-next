@@ -353,8 +353,23 @@ const whatsappConfig = async (): Promise<{
 
 const connectWhatsApp = async (
   body: Record<string, unknown>
-): Promise<{ connected: { name: string; display_phone_number: string } }> =>
+): Promise<{ connected: { name: string; display_phone_number: string; external_account_id: string } }> =>
   (await UriHttpClient.getClient().post('/inbox/whatsapp/connect', body)).data;
+
+export type WhatsAppStatusLine = { level: 'ok' | 'warn' | 'bad'; text: string };
+export type WhatsAppNumber = {
+  external_account_id: string;
+  name: string;
+  display_phone_number: string;
+  coexistence: boolean;
+  connected_at: string | null;
+  last_customer_message_at: string | null;
+  needs_reconnect: boolean;
+  status: WhatsAppStatusLine[];
+};
+
+const whatsappNumbers = async (): Promise<WhatsAppNumber[]> =>
+  (await UriHttpClient.getClient().get('/inbox/whatsapp/numbers')).data?.numbers ?? [];
 
 const whatsappTemplates = async (conversationId: string): Promise<WhatsAppTemplate[]> =>
   (await UriHttpClient.getClient().get(`/inbox/conversations/${conversationId}/whatsapp-templates`)).data?.templates ??
@@ -523,6 +538,7 @@ export const InboxService = {
   oneboxSubscribe,
   whatsappConfig,
   connectWhatsApp,
+  whatsappNumbers,
   whatsappTemplates,
   sendWhatsAppTemplate,
   listConversations,

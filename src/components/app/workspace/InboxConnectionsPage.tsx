@@ -133,9 +133,9 @@ const CHANNEL_SHELLS: {
   },
 ];
 
-// WhatsApp messaging isn't working yet: its card stays (so people know it's on the way) but
-// reads "Coming soon" — no status, no connect. Flip to false when it's ready.
-const WHATSAPP_COMING_SOON = true;
+// Meta approved WhatsApp messaging (Dec 2026): businesses connect their own number with
+// Meta's sign-up window. Set back to true to show the card as "Coming soon" again.
+const WHATSAPP_COMING_SOON = false;
 const comingSoon = (id: string) => id === 'whatsapp' && WHATSAPP_COMING_SOON;
 
 function timeAgo(iso: string | null): string {
