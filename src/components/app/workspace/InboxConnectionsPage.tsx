@@ -162,6 +162,7 @@ export function channelsFromApi(
     needs_reconnect?: boolean;
     subscription_ok?: boolean | null;
     subscription_issue?: { code: string; message: string } | null;
+    health_issue?: string | null;
   }[]
 ): ChannelConnection[] {
   // WhatsApp channel hidden on prod (as before this release) — dev keeps it.
@@ -188,11 +189,13 @@ export function channelsFromApi(
       ?.message;
     const warning = blockedReason
       ? blockedReason
-      : stale.length
-        ? shell.id === 'instagram'
-          ? `${who} has disconnected, so its messages aren't reaching this inbox. Log in to instagram.com as ${who}, then click Reconnect.`
-          : `${who} has disconnected, so its messages aren't reaching this inbox. Click Reconnect and choose the ${who} Page.`
-        : '';
+      : stale.length && shell.id === 'whatsapp'
+        ? `${stale.find((r) => r.health_issue)?.health_issue || `Uri Social can't reach ${who} at Meta any more.`} Customer messages to ${who} aren't reaching this inbox. Click Reconnect and finish Meta's steps again.`
+        : stale.length
+          ? shell.id === 'instagram'
+            ? `${who} has disconnected, so its messages aren't reaching this inbox. Log in to instagram.com as ${who}, then click Reconnect.`
+            : `${who} has disconnected, so its messages aren't reaching this inbox. Click Reconnect and choose the ${who} Page.`
+          : '';
     return {
       ...shell,
       connected,
@@ -822,7 +825,7 @@ export default function InboxConnectionsPage({
                       </span>
                       <button
                         type="button"
-                        onClick={() => connectDirect(c.id)}
+                        onClick={() => (c.id === 'whatsapp' ? setWhatsAppOpen(true) : connectDirect(c.id))}
                         style={{
                           background: '#B26A00',
                           color: '#fff',
