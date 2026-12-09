@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import ReferencePhotoNotes from '../ReferencePhotoNotes';
 import {
   Box,
   Button,
@@ -292,6 +293,8 @@ export default function StepBrief({ wizard }: { wizard: ContentWizardState }) {
           )}
         </Box>
       )}
+
+      <ReferencePhotoNotes images={wizard.referenceImages} />
 
       {wizard.postType !== 'carousel' && wizard.referenceImages.length > 1 && (
         <Box
