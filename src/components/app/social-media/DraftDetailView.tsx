@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Box, Button, Dialog, IconButton, TextField, Typography } from '@mui/material';
-import { MdChevronLeft, MdChevronRight, MdClose, MdEdit, MdOpenWith } from 'react-icons/md';
+import { MdChevronLeft, MdChevronRight, MdClose, MdEdit, MdFileDownload, MdOpenWith } from 'react-icons/md';
 import DraftLogoMover, { logoMoveTarget } from './DraftLogoMover';
 import { ContentDraft, SocialMediaAgentService } from '@/src/api/SocialMediaAgentService';
 import { ToastService } from '@/src/utils/toast.util';
@@ -18,6 +18,7 @@ import { PLATFORM_META, firstSlideImage, mediaMeta, isImagePending } from './Gen
 import CanvasEditor from './canvas-editor/CanvasEditor';
 import InstagramMusicPicker from '../workspace/InstagramMusicPicker';
 import { UriHttpClient } from '@/src/configs/http.config';
+import { downloadUrlFor } from '@/src/utils/cloudinaryDownload.util';
 
 const PINK = '#CD1B78';
 
@@ -97,6 +98,7 @@ export default function DraftDetailView({
   const [scheduleAt, setScheduleAt] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [canvasEditorOpen, setCanvasEditorOpen] = useState(false);
   // Move Logo here too, so the logo can be repositioned before publishing without
   // going through Edit first.
@@ -203,6 +205,26 @@ export default function DraftDetailView({
       return;
     }
     doApprove('immediate');
+  };
+
+  // The native player's own download button is not reachable on a phone (and long-press does nothing on a <video>),
+  // so a saved video needs a real button. The backend hands back a presigned URL that carries
+  // Content-Disposition: attachment, so navigating to it downloads the file rather than playing it, and keeps the
+  // page open on desktop. An <a download> click after the await is dropped by iOS Safari (the tap's gesture is gone).
+  const handleDownload = async () => {
+    if (!draft.video_url || downloading) return;
+    setDownloading(true);
+    try {
+      const signed = await downloadUrlFor(draft.video_url, `Video-${draft.id?.slice(0, 8) || Date.now()}`);
+      if (signed === draft.video_url) {
+        // getDownloadUrl falls back to the plain URL when the backend call fails; that would play, not save.
+        ToastService.showToast("Couldn't prepare the download. Please try again.", ToastTypeEnum.Error);
+        return;
+      }
+      window.location.assign(signed);
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -530,25 +552,47 @@ export default function DraftDetailView({
               flexShrink: 0,
             }}
           >
+            <Box display="flex" gap={1} flexWrap="wrap">
             <Button
-              size="small"
-              disabled={busy}
-              onClick={handleDelete}
-              onBlur={() => setConfirmDelete(false)}
-              sx={{
-                textTransform: 'none',
-                fontWeight: 700,
-                fontSize: '12.5px',
-                color: confirmDelete ? '#fff' : '#DC2626',
-                background: confirmDelete ? '#DC2626' : 'transparent',
-                border: '1px solid',
-                borderColor: '#FCA5A5',
-                borderRadius: '8px',
-                '&:hover': { background: confirmDelete ? '#B91C1C' : 'rgba(220,38,38,.06)' },
-              }}
-            >
-              {confirmDelete ? 'Confirm delete?' : 'Delete'}
-            </Button>
+                size="small"
+                disabled={busy}
+                onClick={handleDelete}
+                onBlur={() => setConfirmDelete(false)}
+                sx={{
+                  textTransform: 'none',
+                  fontWeight: 700,
+                  fontSize: '12.5px',
+                  color: confirmDelete ? '#fff' : '#DC2626',
+                  background: confirmDelete ? '#DC2626' : 'transparent',
+                  border: '1px solid',
+                  borderColor: '#FCA5A5',
+                  borderRadius: '8px',
+                  '&:hover': { background: confirmDelete ? '#B91C1C' : 'rgba(220,38,38,.06)' },
+                }}
+              >
+                {confirmDelete ? 'Confirm delete?' : 'Delete'}
+              </Button>
+              {draft.video_url && (
+                <Button
+                  size="small"
+                  data-testid="draft-download"
+                  disabled={busy || downloading}
+                  onClick={handleDownload}
+                  startIcon={<MdFileDownload size={16} />}
+                  sx={{
+                    textTransform: 'none',
+                    fontWeight: 700,
+                    fontSize: '12.5px',
+                    color: '#374151',
+                    border: '1px solid #D1D5DB',
+                    borderRadius: '8px',
+                    '&:hover': { background: '#F3F4F6' },
+                  }}
+                >
+                  {downloading ? 'Preparing…' : 'Download'}
+                </Button>
+              )}
+            </Box>
 
             <Box display="flex" gap={1} flexWrap="wrap" justifyContent="flex-end">
               {/* Canvas Editor — only for a draft with a layered document, same gate DraftCard uses.
