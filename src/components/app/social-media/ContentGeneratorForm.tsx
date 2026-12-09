@@ -34,6 +34,7 @@ import OutOfCreditsModal from '../atoms/OutOfCreditsModal';
 import TellJane from '../workspace/TellJane';
 import LowCreditWarning from '../atoms/LowCreditWarning';
 import ConfirmDialog from '../workspace/ConfirmDialog';
+import ReferencePhotoNotes from './ReferencePhotoNotes';
 
 const PLATFORMS = [
   { key: 'facebook', label: 'Facebook', icon: <FaFacebook size={16} color="#1877F2" /> },
@@ -916,6 +917,7 @@ const ContentGeneratorForm = ({ onGenerated, requireEmailVerification }: Content
           </Box>
         </Box>
       )}
+      <ReferencePhotoNotes images={referenceImages} />
       {referenceImages.length > 0 && <Box mb={3} />}
 
       <input
