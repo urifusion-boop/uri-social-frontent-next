@@ -100,6 +100,8 @@ export interface InboxAgentSettings {
   links?: Partial<Record<InboxLinkKind, string>>;
   /** what a sales conversation should lead to */
   goal?: string;
+  /** off keeps the goal's wording but Jane stops steering towards it */
+  goal_enabled?: boolean;
 }
 
 export type InboxLinkKind = 'signup' | 'shop' | 'booking' | 'pricing' | 'menu' | 'whatsapp' | 'website' | 'other';
@@ -244,6 +246,62 @@ const updateRule = async (id: string, rule: Partial<AutomationRuleInput>): Promi
 
 const deleteRule = async (id: string): Promise<void> => {
   await UriHttpClient.getClient().delete(`/inbox/rules/${id}`);
+};
+
+/** A conversation rule: an instruction Jane follows while she writes her own reply
+ *  ("When someone asks about pricing, explain our plans and invite them to book a demo"). */
+export interface ConversationRule {
+  id: string;
+  text: string;
+  enabled: boolean;
+  followed_count: number;
+  last_followed_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ConversationRuleLimits {
+  max: number;
+  max_length: number;
+}
+
+/** Jane's reply to a sample message with the current rules. Nothing is sent. */
+export interface ConversationRulePreview {
+  reply: string;
+  would_send: boolean;
+  held_because: string;
+  holding_reply: string;
+  followed: { id: string; text: string }[];
+  sources: { label: string; approved: boolean }[];
+  intent: string;
+  confidence: number;
+}
+
+const listConversationRules = async (): Promise<{ rules: ConversationRule[]; limits: ConversationRuleLimits }> => {
+  const r = await UriHttpClient.getClient().get('/inbox/instructions');
+  return { rules: r.data.instructions, limits: r.data.limits };
+};
+
+const createConversationRule = async (text: string): Promise<ConversationRule> => {
+  const r = await UriHttpClient.getClient().post('/inbox/instructions', { text });
+  return r.data.instruction;
+};
+
+const updateConversationRule = async (
+  id: string,
+  change: Partial<Pick<ConversationRule, 'text' | 'enabled'>>
+): Promise<ConversationRule> => {
+  const r = await UriHttpClient.getClient().put(`/inbox/instructions/${id}`, change);
+  return r.data.instruction;
+};
+
+const deleteConversationRule = async (id: string): Promise<void> => {
+  await UriHttpClient.getClient().delete(`/inbox/instructions/${id}`);
+};
+
+const previewConversationRules = async (message: string): Promise<ConversationRulePreview> => {
+  const r = await UriHttpClient.getClient().post('/inbox/instructions/preview', { message });
+  return r.data;
 };
 
 const regenerateSuggestion = async (conversationId: string): Promise<InboxAgentView> => {
@@ -570,6 +628,11 @@ export const InboxService = {
   createRule,
   updateRule,
   deleteRule,
+  listConversationRules,
+  createConversationRule,
+  updateConversationRule,
+  deleteConversationRule,
+  previewConversationRules,
   getAgentSettings,
   saveAgentSettings,
   listKnowledge,
