@@ -1,9 +1,22 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BookOpenCheck, Bot, Brain, Clock, Megaphone, MessageCircle, Pencil, Siren, Trash2 } from 'lucide-react';
+import {
+  BookOpenCheck,
+  Bot,
+  Brain,
+  Clock,
+  ListChecks,
+  Megaphone,
+  MessageCircle,
+  Pencil,
+  Siren,
+  Trash2,
+} from 'lucide-react';
 import {
   InboxService,
+  type ConversationRule,
+  type ConversationRuleLimits,
   type InboxAgentSettings,
   type InboxConversationDTO,
   type InboxKnowledgeEntry,
@@ -12,11 +25,12 @@ import {
   type InboxSiteKnowledge,
 } from '@/src/api/InboxService';
 import { AutomationRules } from './AutomationRules';
+import { ConversationRules } from './ConversationRules';
 import { MSG_MUTED } from './MessagingHeader';
 import { Box, Btn, Col, Field, Label, Muted, Pane, Pill, Title, Toggle, apiError } from './ui';
 import { Modal } from './catalogUi';
 
-type AutomationId = 'dm' | 'comments' | 'away' | 'faq' | 'alerts' | 'ad_welcome' | 'knowledge';
+type AutomationId = 'dm' | 'comments' | 'away' | 'faq' | 'rules' | 'alerts' | 'ad_welcome' | 'knowledge';
 
 // The links Jane may share, in the order owners usually have them.
 const LINK_FIELDS: { kind: InboxLinkKind; label: string; placeholder: string }[] = [
@@ -123,6 +137,8 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [gaps, setGaps] = useState<InboxKnowledgeGap[]>([]);
   const [site, setSite] = useState<InboxSiteKnowledge | null>(null);
   const [names, setNames] = useState('');
+  const [rules, setRules] = useState<ConversationRule[]>([]);
+  const [ruleLimits, setRuleLimits] = useState<ConversationRuleLimits>({ max: 30, max_length: 300 });
 
   useEffect(() => {
     Promise.all([InboxService.getAgentSettings(), InboxService.listKnowledge()])
@@ -139,6 +155,12 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       .catch(() => undefined);
     InboxService.getSiteKnowledge()
       .then(setSite)
+      .catch(() => undefined);
+    InboxService.listConversationRules()
+      .then((r) => {
+        setRules(r.rules);
+        setRuleLimits(r.limits);
+      })
       .catch(() => undefined);
     InboxService.listConversations({ limit: 200 })
       .then(setConvs)
@@ -229,6 +251,16 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       on: faqs.some((f) => f.approved),
       state: `${faqs.length} answer${faqs.length === 1 ? '' : 's'}`,
       meta: `${faqs.filter((f) => f.approved).length} approved`,
+    },
+    {
+      id: 'rules',
+      icon: <ListChecks size={17} />,
+      tone: 'pink',
+      title: 'Conversation rules',
+      desc: 'Tell Jane how to handle situations, in your own words: pricing, objections, ad leads.',
+      on: rules.some((r) => r.enabled),
+      state: rules.length ? `${rules.filter((r) => r.enabled).length} on` : 'None yet',
+      meta: (settings.goal_enabled ?? true) && settings.goal ? 'Goal on' : 'No goal',
     },
     {
       id: 'knowledge',
@@ -663,6 +695,19 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             </Modal>
           )}
         </>
+      )}
+      {selected === 'rules' && (
+        <ConversationRules
+          settings={settings}
+          draft={draft}
+          setDraft={setDraft}
+          save={save}
+          rules={rules}
+          setRules={setRules}
+          limits={ruleLimits}
+          setStatus={setStatus}
+          setError={setError}
+        />
       )}
       {selected === 'knowledge' && (
         <>

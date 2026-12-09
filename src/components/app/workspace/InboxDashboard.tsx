@@ -273,6 +273,8 @@ interface AiSuggestion {
   text: string;
   confidence: number;
   sources: string[];
+  /** the business's conversation rules this draft followed */
+  rules?: string[];
   unverified?: string[];
 }
 
@@ -578,7 +580,10 @@ function agentFields(
             id: s.id,
             text: s.text,
             confidence: s.confidence,
-            sources: s.sources.map((src) => src.label),
+            sources: s.sources.filter((src) => !src.id.startsWith('rule:')).map((src) => src.label),
+            rules: s.sources
+              .filter((src) => src.id.startsWith('rule:'))
+              .map((src) => src.label.replace(/^Conversation rule · /, '')),
             unverified: s.unverified,
           }
         : undefined,
@@ -1987,10 +1992,18 @@ export default function InboxDashboard({
           <div style={{ fontSize: 13, color: '#1a1a1a', lineHeight: 1.5, marginBottom: 8 }}>
             {selectedConv.aiSuggestion.text}
           </div>
+          {(selectedConv.aiSuggestion.rules ?? []).length > 0 && (
+            <div style={{ fontSize: 11.5, color: '#AD1457', fontWeight: 600, marginBottom: 4 }}>
+              Followed your rule: {/* labels carry the first 60 characters of the rule */}
+              {(selectedConv.aiSuggestion.rules ?? []).map((r) => (r.length >= 60 ? `${r}…` : r)).join(' · ')}
+            </div>
+          )}
           <div style={{ fontSize: 11, color: '#999', marginBottom: 10 }}>
             {selectedConv.aiSuggestion.sources.length
               ? `Grounded in: ${selectedConv.aiSuggestion.sources.join(' · ')}`
-              : 'No approved source answers this yet — check it before sending, or add an FAQ in Inbox Settings.'}
+              : (selectedConv.aiSuggestion.rules ?? []).length
+                ? 'Grounded in your rule.'
+                : 'No approved source answers this yet — check it before sending, or add an FAQ in Inbox Settings.'}
           </div>
           {(selectedConv.aiSuggestion.unverified ?? []).length > 0 && (
             <div style={{ fontSize: 11.5, color: '#B26A00', fontWeight: 600, marginBottom: 10 }}>
