@@ -4829,32 +4829,22 @@ const CalPerfSection = ({ data }: { data: CalendarPerformanceData }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-        {[
-          { label: 'Posts Published', value: data.post_count },
-          { label: 'With Analytics', value: data.analytics_count },
-          { label: 'Best Time', value: fmt12h(data.best_posting_hour) },
-        ].map(({ label, value }) => (
-          <div
-            key={label}
-            style={{ padding: '14px 16px', background: '#fff', borderRadius: 12, border: '1px solid #edecea' }}
-          >
-            <div
-              style={{
-                fontSize: 11,
-                color: '#999',
-                fontWeight: 600,
-                textTransform: 'uppercase' as const,
-                letterSpacing: 0.5,
-                marginBottom: 6,
-              }}
-            >
-              {label}
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#111', lineHeight: 1 }}>{value}</div>
-          </div>
-        ))}
+      <div style={{ padding: '14px 16px', background: '#fff', borderRadius: 12, border: '1px solid #edecea' }}>
+        <div
+          style={{
+            fontSize: 11,
+            color: '#999',
+            fontWeight: 600,
+            textTransform: 'uppercase' as const,
+            letterSpacing: 0.5,
+            marginBottom: 6,
+          }}
+        >
+          Best Time (Lagos)
+        </div>
+        <div style={{ fontSize: 22, fontWeight: 800, color: '#111', lineHeight: 1 }}>
+          {data.best_posting_hour === null ? '—' : fmt12h(data.best_posting_hour)}
+        </div>
       </div>
 
       {/* Top formats */}
@@ -4992,6 +4982,7 @@ const platformMetricRows = (stats: {
   shares: number;
   saves?: number;
   avg_engagement_rate: number;
+  rated_posts?: number;
 }): [string, string][] => {
   const rows: [string, string][] = [];
   if (stats.views && stats.views !== stats.impressions) rows.push(['Views', fmt(stats.views)]);
@@ -5003,7 +4994,7 @@ const platformMetricRows = (stats: {
     ['Shares', fmt(stats.shares)]
   );
   if (stats.saves) rows.push(['Saves', fmt(stats.saves)]);
-  rows.push(['Eng.', `${stats.avg_engagement_rate}%`]);
+  rows.push(['Eng.', stats.rated_posts === 0 ? '—' : `${stats.avg_engagement_rate}%`]);
   return rows;
 };
 
@@ -5025,28 +5016,23 @@ const PerformancePage = ({
   const [accountData, setAccountData] = useState<AccountMetricsData | null>(null);
   const [accountLoading, setAccountLoading] = useState(false);
   const [accountError, setAccountError] = useState(false);
-  const [calPerf, setCalPerf] = useState<CalendarPerformanceData | null>(null);
 
   useEffect(() => {
-    SocialMediaAgentService.getCalendarPerformance()
-      .then((res) => {
-        if (res.status && res.responseData) setCalPerf(res.responseData);
-      })
-      .catch(() => {
-        /* non-critical */
-      });
-  }, []);
-
-  useEffect(() => {
+    // A slower response for a range the user has since left must not replace the current one.
+    let current = true;
     setLoading(true);
     setError(false);
     SocialMediaAgentService.getPerformance(days)
       .then((res) => {
+        if (!current) return;
         if (res.status && res.responseData) setData(res.responseData);
         else setError(true);
       })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
+      .catch(() => current && setError(true))
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
+    };
   }, [days]);
 
   useEffect(() => {
@@ -5060,6 +5046,9 @@ const PerformancePage = ({
       .catch(() => setAccountError(true))
       .finally(() => setAccountLoading(false));
   }, [days]);
+
+  // A total of nothing read is unknown, not zero.
+  const stat = (n: number) => (data?.summary.total_posts === 0 ? '—' : fmt(n));
 
   const statCard = (label: string, value: string | number, sub?: string, color = '#111', tip?: string) => (
     <div style={{ padding: '14px 16px', background: '#fff', borderRadius: 12, border: '1px solid #edecea' }}>
@@ -5213,30 +5202,23 @@ const PerformancePage = ({
           )}
 
           {!loading && !error && data && !data.has_data && (
-            <>
-              {calPerf?.has_data ? (
-                <CalPerfSection data={calPerf} />
-              ) : (
-                <div
-                  style={{
-                    background: '#fff',
-                    borderRadius: 12,
-                    border: '1px solid #edecea',
-                    padding: 28,
-                    textAlign: 'center',
-                  }}
-                >
-                  <I n="chart" s={36} c="rgba(194,24,91,.25)" />
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginTop: 12, marginBottom: 6 }}>
-                    No published posts yet
-                  </div>
-                  <div style={{ fontSize: 13, color: '#999', lineHeight: 1.6 }}>
-                    Publish your first post from the <strong>Workspace</strong> tab. Your performance insights will
-                    appear here once posts go live.
-                  </div>
-                </div>
-              )}
-            </>
+            <div
+              style={{
+                background: '#fff',
+                borderRadius: 12,
+                border: '1px solid #edecea',
+                padding: 28,
+                textAlign: 'center',
+              }}
+            >
+              <I n="chart" s={36} c="rgba(194,24,91,.25)" />
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginTop: 12, marginBottom: 6 }}>
+                No published posts in the last {days} days
+              </div>
+              <div style={{ fontSize: 13, color: '#999', lineHeight: 1.6 }}>
+                Posts you publish from the <strong>Workspace</strong> tab to a connected account appear here.
+              </div>
+            </div>
           )}
 
           {!loading && !error && data?.has_data && (
@@ -5263,38 +5245,50 @@ const PerformancePage = ({
                 </div>
               ))}
 
+              <div style={{ marginBottom: 10 }}>
+                {statCard(
+                  'Published through URI',
+                  data.total_published,
+                  `Stats below come from the ${data.summary.total_posts} we could read`,
+                  '#111',
+                  'Posts published through URI in the selected range. Posts made directly on a social network are not included.'
+                )}
+              </div>
+
               {/* Summary stats */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 10 }}>
                 {statCard(
                   'Impressions',
-                  fmt(data.summary.total_impressions),
-                  `${data.summary.total_posts} posts`,
+                  stat(data.summary.total_impressions),
+                  undefined,
                   '#111',
                   "Total number of times your posts were displayed in someone's feed — including repeat views by the same person"
                 )}
                 {statCard(
                   'Reach',
-                  fmt(data.summary.total_reach),
+                  stat(data.summary.total_reach),
                   undefined,
                   '#111',
                   'Number of unique people who saw at least one of your posts — unlike Impressions, each person is counted only once'
                 )}
                 {statCard(
                   'Engagement',
-                  fmt(data.summary.total_likes + data.summary.total_comments + data.summary.total_shares),
+                  stat(data.summary.total_likes + data.summary.total_comments + data.summary.total_shares),
                   undefined,
                   '#111',
                   'Total interactions on your posts — likes, comments, and shares combined'
                 )}
                 {statCard(
                   'Avg. Eng. Rate',
-                  `${data.summary.avg_engagement_rate}%`,
+                  data.summary.rated_posts === 0 ? '—' : `${data.summary.avg_engagement_rate}%`,
                   undefined,
-                  data.summary.avg_engagement_rate >= 3
-                    ? '#16a34a'
-                    : data.summary.avg_engagement_rate >= 1
-                      ? '#d97706'
-                      : '#C2185B',
+                  data.summary.rated_posts === 0
+                    ? '#111'
+                    : data.summary.avg_engagement_rate >= 3
+                      ? '#16a34a'
+                      : data.summary.avg_engagement_rate >= 1
+                        ? '#d97706'
+                        : '#C2185B',
                   "Engagements ÷ Impressions, expressed as a percentage. Above 3% is strong; 1–3% is average; below 1% suggests the content isn't resonating."
                 )}
               </div>
@@ -5303,7 +5297,7 @@ const PerformancePage = ({
                 <div style={{ flex: '1 1 80px' }}>
                   {statCard(
                     'Likes',
-                    fmt(data.summary.total_likes),
+                    stat(data.summary.total_likes),
                     undefined,
                     '#111',
                     'Total likes across all published posts in the selected time range'
@@ -5312,7 +5306,7 @@ const PerformancePage = ({
                 <div style={{ flex: '1 1 80px' }}>
                   {statCard(
                     'Comments',
-                    fmt(data.summary.total_comments),
+                    stat(data.summary.total_comments),
                     undefined,
                     '#111',
                     'Total comments received — a strong signal of audience interest and conversation'
@@ -5321,7 +5315,7 @@ const PerformancePage = ({
                 <div style={{ flex: '1 1 80px' }}>
                   {statCard(
                     'Shares',
-                    fmt(data.summary.total_shares),
+                    stat(data.summary.total_shares),
                     undefined,
                     '#111',
                     'Total shares — the highest-value action, as it extends your reach to new audiences organically'
@@ -5399,17 +5393,23 @@ const PerformancePage = ({
                                   {pl}
                                 </span>
                                 <span style={{ fontSize: 12, color: '#999' }}>
-                                  {stats.posts} post{stats.posts !== 1 ? 's' : ''}
+                                  {stats.published === undefined
+                                    ? `${stats.posts} post${stats.posts !== 1 ? 's' : ''}`
+                                    : `${stats.published} published · ${stats.posts} with stats`}
                                 </span>
                               </div>
-                              <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap' }}>
-                                {platformMetricRows(stats).map(([l, v]) => (
-                                  <div key={l}>
-                                    <span style={{ fontSize: 11, color: '#bbb' }}>{l} </span>
-                                    <span style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>{v}</span>
-                                  </div>
-                                ))}
-                              </div>
+                              {stats.posts > 0 ? (
+                                <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap' }}>
+                                  {platformMetricRows(stats).map(([l, v]) => (
+                                    <div key={l}>
+                                      <span style={{ fontSize: 11, color: '#bbb' }}>{l} </span>
+                                      <span style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>{v}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: 12, color: '#bbb' }}>No stats yet</div>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -5495,9 +5495,7 @@ const PerformancePage = ({
                                   · {acc.platform}
                                 </span>
                               </span>
-                              <span style={{ fontSize: 12, color: '#999', flexShrink: 0 }}>
-                                {acc.posts} post{acc.posts !== 1 ? 's' : ''}
-                              </span>
+                              <span style={{ fontSize: 12, color: '#999', flexShrink: 0 }}>{acc.posts} with stats</span>
                             </div>
                             {acc.posts > 0 ? (
                               <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap' }}>
@@ -5509,7 +5507,7 @@ const PerformancePage = ({
                                 ))}
                               </div>
                             ) : (
-                              <div style={{ fontSize: 12, color: '#bbb' }}>No posts in this range</div>
+                              <div style={{ fontSize: 12, color: '#bbb' }}>No posts with stats in this range</div>
                             )}
                           </div>
                         </div>
@@ -5520,7 +5518,7 @@ const PerformancePage = ({
               })()}
 
               {/* Calendar engagement intelligence */}
-              {calPerf?.has_data && <CalPerfSection data={calPerf} />}
+              {data.insights?.has_data && <CalPerfSection data={data.insights} />}
 
               {/* Top posts — LinkedIn excluded */}
               {data.top_posts.filter((p: PerformancePost) => p.platform !== 'linkedin').length > 0 && (
@@ -10396,7 +10394,9 @@ const SettingsPage = ({
       }, 2000);
     } catch (err: unknown) {
       const e = err as { data?: { detail?: string; responseMessage?: string }; message?: string };
-      setPasswordError(e?.data?.detail || e?.data?.responseMessage || readable(e?.message) || 'Failed to change password.');
+      setPasswordError(
+        e?.data?.detail || e?.data?.responseMessage || readable(e?.message) || 'Failed to change password.'
+      );
     } finally {
       setPasswordLoading(false);
     }

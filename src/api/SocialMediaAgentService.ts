@@ -1036,13 +1036,6 @@ export class SocialMediaAgentService {
     return response.data;
   }
 
-  static async getCalendarPerformance(): Promise<UriResponse<CalendarPerformanceData>> {
-    const response: Awaited<AxiosResponse<UriResponse<CalendarPerformanceData>>> = await UriHttpClient.getClient().get(
-      '/social-media/content-calendar/performance'
-    );
-    return response.data;
-  }
-
   static async getCalendarTrends(): Promise<UriResponse<TrendsData>> {
     const response: Awaited<AxiosResponse<UriResponse<TrendsData>>> = await UriHttpClient.getClient().get(
       '/social-media/content-calendar/trends'
@@ -2048,7 +2041,9 @@ export interface PerformancePost {
 }
 
 export interface PerformancePlatformSummary {
-  posts: number;
+  posts: number; // posts whose stats could be read; the totals below cover only these
+  published?: number; // every post published through URI
+  rated_posts?: number; // posts behind avg_engagement_rate
   impressions: number;
   reach: number;
   likes: number;
@@ -2090,12 +2085,14 @@ export interface PerformanceData {
     total_views: number;
     total_saves?: number;
     avg_engagement_rate: number;
+    rated_posts?: number;
     insights_available?: boolean;
     insights_note?: string | null;
   };
   by_platform: Record<string, PerformancePlatformSummary>;
   by_account?: PerformanceAccountSummary[];
   top_posts: PerformancePost[];
+  insights?: CalendarPerformanceData; // same date range and brand as the rest of the response
   notices?: PerformanceNotice[];
 }
 
@@ -2110,7 +2107,7 @@ export interface VideoIdea {
 export interface CalendarPerformanceData {
   avg_engagement_by_format: Record<string, number>;
   avg_engagement_by_topic: Record<string, number>;
-  best_posting_hour: number;
+  best_posting_hour: number | null; // Lagos time; null when no post has stats
   top_formats: string[];
   top_topics: string[];
   post_count: number;
