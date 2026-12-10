@@ -15,6 +15,7 @@ import {
 } from '@/src/utils/publishJobMessage.util';
 import { parseApiDate } from '@/src/utils/apiDate.util';
 import { PLATFORM_META, firstSlideImage, mediaMeta, isImagePending } from './GeneratedContentCard';
+import GenerateImageButton, { canGenerateImage, useImageArrival } from './GenerateImageButton';
 import CanvasEditor from './canvas-editor/CanvasEditor';
 import InstagramMusicPicker from '../workspace/InstagramMusicPicker';
 import { UriHttpClient } from '@/src/configs/http.config';
@@ -80,7 +81,10 @@ export default function DraftDetailView({
   const safeSlideIndex = Math.min(slideIndex, Math.max(totalSlides - 1, 0));
   const currentSlide = isCarousel ? slides[safeSlideIndex] : undefined;
   const previewImage = isCarousel ? currentSlide?.image_url : (draft.image_url ?? firstSlideImage(draft));
-  const pending = isCarousel ? !currentSlide?.image_url && !currentSlide?.image_failed : isImagePending(draft);
+  const pending =
+    !canGenerateImage(draft) &&
+    (isCarousel ? !currentSlide?.image_url && !currentSlide?.image_failed : isImagePending(draft));
+  useImageArrival(draft, setDraft, onRefresh);
   const failed = isCarousel
     ? !!currentSlide?.image_failed && !currentSlide?.image_url
     : !previewImage && draft.image_failed;
@@ -320,6 +324,15 @@ export default function DraftDetailView({
                   🎨 Generating image…
                 </Typography>
               </Box>
+            ) : canGenerateImage(draft) ? (
+              <GenerateImageButton
+                draft={draft}
+                dark
+                onStarted={() => {
+                  setDraft((prev) => ({ ...prev, has_image: true, image_failed: false }));
+                  onRefresh();
+                }}
+              />
             ) : (
               <Typography fontSize="13px" color={failed ? '#F87171' : '#9CA3AF'}>
                 {failed ? '⚠️ Image generation failed' : 'No image'}

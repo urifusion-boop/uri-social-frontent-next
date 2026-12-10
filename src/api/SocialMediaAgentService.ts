@@ -838,6 +838,20 @@ export class SocialMediaAgentService {
     return response.data;
   }
 
+  /** Makes the image for a post that was created without one. Free. */
+  static async generateFirstImage(draftId: string): Promise<UriResponse<{ draft_id: string; status: string }>> {
+    const response = await UriHttpClient.getClient().post(
+      `${socialMediaAgentRoutes.deleteDraft}/${draftId}/generate-image`,
+      {}
+    );
+    return response.data;
+  }
+
+  static async getDraft(draftId: string): Promise<UriResponse<ContentDraft>> {
+    const response = await UriHttpClient.getClient().get(`${socialMediaAgentRoutes.deleteDraft}/${draftId}`);
+    return response.data;
+  }
+
   static async regenerateImage(
     draftId: string,
     feedback: string,
