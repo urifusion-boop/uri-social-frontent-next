@@ -233,6 +233,8 @@ type ChannelKey = 'instagram' | 'facebook' | 'whatsapp' | 'tiktok';
 type QueueKey = 'unassigned' | 'sales' | 'support' | 'complaints' | 'ad' | 'resolved';
 type StatusKey = 'unassigned' | 'pending' | 'urgent' | 'resolved';
 type ConversationType = 'dm' | 'comment';
+/** What the Status menu in a chat offers. */
+type DeskChoice = 'open' | 'sales' | 'pending' | 'resolved';
 
 type DeliveryStatus = 'pending' | 'sent' | 'delivered' | 'read';
 
@@ -330,6 +332,10 @@ interface Conversation {
   agent?: AgentInfo;
   /** Onebox stopped the AI here: the code and the sentence to show. Nothing was labelled or drafted. */
   aiBlocked?: { code: string; reason: string };
+  /** why Jane stays out of this chat: its label, or who the brand lets her reply to */
+  janeOff?: { code: string; label: string; text: string };
+  /** the column a person moved this chat to; without one, Uri picks it */
+  savedQueue?: QueueKey;
   lastDirection?: string;
   lastActivityAt?: string | null;
 }
@@ -346,7 +352,7 @@ const STATUS_META: Record<StatusKey, { label: string; fg: string; bg: string }> 
   unassigned: { label: 'Open', fg: '#1565C0', bg: 'rgba(33,150,243,.1)' },
   pending: { label: 'Pending', fg: '#B26A00', bg: 'rgba(237,108,2,.1)' },
   urgent: { label: 'Urgent', fg: '#C62828', bg: 'rgba(198,40,40,.1)' },
-  resolved: { label: 'Resolved', fg: '#2E7D32', bg: 'rgba(46,125,50,.1)' },
+  resolved: { label: 'Completed', fg: '#2E7D32', bg: 'rgba(46,125,50,.1)' },
 };
 
 type QueueFilter = 'all' | QueueKey | 'unanswered';
@@ -361,7 +367,7 @@ const QUEUE_DEFS: { id: QueueFilter; label: string }[] = [
   { id: 'complaints', label: 'Complaints' },
   { id: 'ad', label: 'Ad responses' },
   { id: 'unanswered', label: 'Unanswered' },
-  { id: 'resolved', label: 'Resolved' },
+  { id: 'resolved', label: 'Completed' },
 ];
 
 const BOARD_COLUMNS: { id: QueueKey; label: string }[] = [
@@ -370,7 +376,7 @@ const BOARD_COLUMNS: { id: QueueKey; label: string }[] = [
   { id: 'support', label: 'Support' },
   { id: 'complaints', label: 'Complaints' },
   { id: 'ad', label: 'Ad responses' },
-  { id: 'resolved', label: 'Resolved' },
+  { id: 'resolved', label: 'Completed' },
 ];
 
 export interface SavedReply {
@@ -381,7 +387,15 @@ export interface SavedReply {
   shortcut?: string;
 }
 
-const DEFAULT_TAG_PRESETS = ['VIP', 'Repeat customer', 'Refund', 'Spam review', 'Urgent'];
+const DEFAULT_TAG_PRESETS = [
+  'Existing Customers / Clients',
+  'Personal',
+  'VIP',
+  'Repeat customer',
+  'Refund',
+  'Spam review',
+  'Urgent',
+];
 
 // ─── Grouping ───────────────────────────────────────────────────────────────
 
@@ -610,6 +624,8 @@ function toConversation(dto: InboxConversationDTO): Conversation {
     leadStage: dto.lead_stage || '',
     leadValue: dto.lead_value ?? null,
     tags: dto.tags ?? [],
+    janeOff: dto.jane_off ?? undefined,
+    savedQueue: (dto.queue as QueueKey) || undefined,
     messages: dto.kind === 'dm' ? [] : undefined,
     comments: dto.kind === 'comment' ? [] : undefined,
     notes: [],
@@ -641,7 +657,14 @@ function toThreadMessage(m: InboxMessageDTO): ThreadMessage {
   return {
     id: m.id,
     from: m.direction === 'outbound' ? 'agent' : 'customer',
-    by: m.direction === 'outbound' ? (m.by_agent ? 'Uri Social (auto-reply)' : 'You') : undefined,
+    by:
+      m.direction === 'outbound'
+        ? m.by_agent
+          ? 'Uri Social (auto-reply)'
+          : m.from_phone
+            ? 'You, from WhatsApp'
+            : 'You'
+        : undefined,
     text: withoutPlaceholder(m.text, m.attachments),
     time: relativeTime(m.received_at ?? m.provider_timestamp),
     delivery: m.direction === 'outbound' ? asDelivery(m.delivery) : undefined,
@@ -698,6 +721,17 @@ const deskButton: CSSProperties = {
   whiteSpace: 'nowrap',
 };
 const deskSelect: CSSProperties = { ...deskButton, appearance: 'auto', paddingRight: 6, flex: 1, minWidth: 0 };
+const stripButton: CSSProperties = {
+  marginLeft: 8,
+  padding: '3px 10px',
+  borderRadius: 999,
+  border: '1px solid #C2185B',
+  background: '#fff',
+  color: '#C2185B',
+  fontWeight: 700,
+  fontSize: 12,
+  cursor: 'pointer',
+};
 const deskMenuLabel: CSSProperties = {
   fontSize: 10.5,
   fontWeight: 700,
@@ -714,7 +748,7 @@ const QUEUE_PILL: Record<QueueKey, { label: string; fg: string; bg: string }> = 
   support: { label: 'Support', fg: '#15803D', bg: '#E7F7EE' },
   complaints: { label: 'Complaint', fg: '#C62828', bg: '#FDECEA' },
   ad: { label: 'Ad lead', fg: '#D0145C', bg: '#FDEEF4' },
-  resolved: { label: 'Done', fg: '#5C5460', bg: '#F3F2EF' },
+  resolved: { label: 'Completed', fg: '#5C5460', bg: '#F3F2EF' },
 };
 
 type OwnerFilter = 'all' | 'unassigned' | 'mine' | 'team';
@@ -726,6 +760,8 @@ export function resolveView(view: string): { section: MessagingSection; settings
       return { section: 'settings', settings: 'channels' };
     case 'usage':
       return { section: 'settings', settings: 'usage' };
+    case 'tags':
+      return { section: 'settings', settings: 'tags' };
     case 'settings':
       return { section: 'settings' };
     case 'inbox-settings':
@@ -742,6 +778,32 @@ export function resolveView(view: string): { section: MessagingSection; settings
     default:
       return { section: 'inbox' };
   }
+}
+
+/** A chat's own labels, beside its status in the list. "Ad lead" is left out: the status already says it. */
+function RowLabels({ tags }: { tags?: string[] }) {
+  const shown = (tags ?? []).filter((t) => t !== 'Ad lead');
+  if (!shown.length) return null;
+  const look = tagLook(shown[0]);
+  return (
+    <span
+      title={shown.join(', ')}
+      style={{
+        display: 'inline-block',
+        fontSize: 11,
+        fontWeight: 600,
+        padding: '2px 9px',
+        borderRadius: 5,
+        marginTop: 6,
+        marginLeft: 6,
+        background: look.bg,
+        color: look.fg,
+      }}
+    >
+      {shown[0].length > 20 ? `${shown[0].slice(0, 18).trimEnd()}…` : shown[0]}
+      {shown.length > 1 && ` +${shown.length - 1}`}
+    </span>
+  );
 }
 
 export default function InboxDashboard({
@@ -969,6 +1031,9 @@ export default function InboxDashboard({
         setLoadedThreads(drop);
         setAgentOverrides(drop);
         setUsedAiSuggestion(drop);
+        // A customer writing again reopens a completed chat: show where it is now, not where it was.
+        setStatusOverrides(drop);
+        setCardQueues(drop);
       }
       setBaseConversations(next);
       setLoadError('');
@@ -1087,7 +1152,8 @@ export default function InboxDashboard({
     ]
   );
 
-  const currentQueueOf = (c: Conversation): QueueKey => cardQueues[c.id] ?? c.queue;
+  const currentQueueOf = (c: Conversation): QueueKey =>
+    cardQueues[c.id] ?? (c.status === 'resolved' ? 'resolved' : (c.savedQueue ?? c.queue));
 
   // A conversation is unanswered when the most recent activity is from the
   // customer and nobody has replied since — computed live, not a static
@@ -1458,7 +1524,21 @@ export default function InboxDashboard({
 
   function moveCard(id: string | null, queueId: QueueKey) {
     if (!id) return;
+    const before = { status: statusOverrides[id], queue: cardQueues[id] };
     setCardQueues((prev) => ({ ...prev, [id]: queueId }));
+    const wasCompleted = conversations.find((c) => c.id === id)?.status === 'resolved';
+    if (queueId === 'resolved') setStatusOverrides((prev) => ({ ...prev, [id]: 'resolved' }));
+    else if (wasCompleted) setStatusOverrides((prev) => ({ ...prev, [id]: 'unassigned' }));
+    saveDesk(
+      id,
+      queueId === 'resolved'
+        ? { status: 'resolved' }
+        : { queue: queueId, ...(wasCompleted ? { status: 'open' as const } : {}) },
+      () => {
+        setStatusOverrides((prev) => ({ ...prev, [id]: before.status as StatusKey }));
+        setCardQueues((prev) => ({ ...prev, [id]: before.queue as QueueKey }));
+      }
+    );
     setDraggingId(null);
     setDragOverCol(null);
   }
@@ -1655,7 +1735,12 @@ export default function InboxDashboard({
     const id = selectedId;
     const before = selectedConv.tags ?? [];
     setTagOverrides((prev) => ({ ...prev, [id]: next }));
-    saveDesk(id, { tags: next }, () => setTagOverrides((prev) => ({ ...prev, [id]: before })));
+    InboxService.updateDesk(id, { tags: next })
+      .then(() => refreshConversations()) // the label may turn Jane off here: show it now
+      .catch(() => {
+        setTagOverrides((prev) => ({ ...prev, [id]: before }));
+        ToastService.showToast("Couldn't save that change. Try again.", ToastTypeEnum.Error);
+      });
   }
 
   function addTag(tag: string) {
@@ -1789,7 +1874,7 @@ export default function InboxDashboard({
       const failed = r.filter((x) => x.status === 'rejected').length;
       if (failed)
         ToastService.showToast(
-          `${failed} conversation${failed === 1 ? '' : 's'} couldn't be marked done.`,
+          `${failed} conversation${failed === 1 ? '' : 's'} couldn't be marked completed.`,
           ToastTypeEnum.Error
         );
     });
@@ -2628,7 +2713,7 @@ export default function InboxDashboard({
                 }}
               >
                 <I n="check" s={14} c={selectedConv.status === 'resolved' ? '#999' : '#2E7D32'} />
-                {selectedConv.status === 'resolved' ? 'Reopen conversation' : 'Mark resolved'}
+                {selectedConv.status === 'resolved' ? 'Reopen conversation' : 'Mark as completed'}
               </button>
               <button
                 type="button"
@@ -2894,7 +2979,30 @@ export default function InboxDashboard({
           )}
         </div>
       )}
-      {!selectedConv.aiBlocked && agentInfo?.needsHuman && agentInfo.handoffReason && (
+      {!selectedConv.aiBlocked && selectedConv.janeOff && (
+        <div
+          role="status"
+          style={{
+            color: '#5C5460',
+            background: '#F7F4F6',
+            border: '1px solid #ECE6EA',
+            borderRadius: 8,
+            padding: '6px 10px',
+          }}
+        >
+          <strong>Jane is off in this chat:</strong> {selectedConv.janeOff.text}. Your own replies work as normal.
+          {selectedConv.janeOff.label ? (
+            <button type="button" onClick={() => setSubView('tags')} style={stripButton}>
+              Label settings
+            </button>
+          ) : (
+            <button type="button" onClick={handBackToJane} style={stripButton}>
+              Let Jane reply here
+            </button>
+          )}
+        </div>
+      )}
+      {!selectedConv.aiBlocked && !selectedConv.janeOff && agentInfo?.needsHuman && agentInfo.handoffReason && (
         <div
           style={{
             color: '#7A4B00',
@@ -3149,7 +3257,7 @@ export default function InboxDashboard({
     unanswered: 'Needs reply',
     ad: 'Ad leads',
     complaints: 'Complaints',
-    resolved: 'Done',
+    resolved: 'Completed',
   };
   const smartViews = SMART_ORDER.map((id) => {
     const pill = queuePills.find((q) => q.id === id)!;
@@ -3196,14 +3304,22 @@ export default function InboxDashboard({
   const connectionsSummary = connectionsSummaryOf(channelConnections);
 
   // ── The new desk: chat header and conversation details (desktop) ──
-  function setDeskStatus(next: 'open' | 'pending' | 'resolved') {
+  function setDeskStatus(next: DeskChoice) {
     const id = selectedId;
+    if (next === 'sales') {
+      if (selectedConv.status === 'pending') setStatusOverrides((prev) => ({ ...prev, [id]: 'unassigned' }));
+      moveCard(id, 'sales');
+      if (selectedConv.status === 'pending') saveDesk(id, { status: 'open' }, () => undefined);
+      return;
+    }
     const key: StatusKey = next === 'open' ? 'unassigned' : next;
     const before = { status: statusOverrides[id], queue: cardQueues[id] };
     setStatusOverrides((prev) => ({ ...prev, [id]: key }));
-    if (next === 'resolved' || selectedConv.status === 'resolved')
+    // Choosing Open moves a Sales chat back to Open; Pending leaves the column as it is.
+    const toOpen = next === 'open' || selectedConv.status === 'resolved';
+    if (next === 'resolved' || toOpen)
       setCardQueues((prev) => ({ ...prev, [id]: next === 'resolved' ? 'resolved' : 'unassigned' }));
-    saveDesk(id, { status: next }, () => {
+    saveDesk(id, { status: next, ...(toOpen && next !== 'resolved' ? { queue: 'unassigned' } : {}) }, () => {
       setStatusOverrides((prev) => ({ ...prev, [id]: before.status as StatusKey }));
       setCardQueues((prev) => ({ ...prev, [id]: before.queue as QueueKey }));
     });
@@ -3211,12 +3327,19 @@ export default function InboxDashboard({
 
   const assignee = team.find((m) => m.user_id === selectedConv.assigneeId);
   const assigneeLabel = (m?: TeamMember) => (m ? (m.is_me ? `${m.name} (you)` : m.name) : 'Unassigned');
-  const deskStatus: 'open' | 'pending' | 'resolved' =
-    selectedConv.status === 'resolved' ? 'resolved' : selectedConv.status === 'pending' ? 'pending' : 'open';
+  const deskStatus: DeskChoice =
+    selectedConv.status === 'resolved'
+      ? 'resolved'
+      : selectedConv.status === 'pending'
+        ? 'pending'
+        : currentQueueOf(selectedConv) === 'sales'
+          ? 'sales'
+          : 'open';
   const STATUS_LOOK = {
     open: { label: 'Open', fg: '#2563EB', bg: '#EAF2FF' },
+    sales: { label: 'Sales', fg: '#7C3AED', bg: '#F1EAFE' },
     pending: { label: 'Pending', fg: '#B26A00', bg: '#FFF4E5' },
-    resolved: { label: 'Done', fg: '#15803D', bg: '#E7F7EE' },
+    resolved: { label: 'Completed', fg: '#15803D', bg: '#E7F7EE' },
   } as const;
 
   const assignMenu = assignOpen && (
@@ -3392,7 +3515,7 @@ export default function InboxDashboard({
         )}
         <button type="button" onClick={toggleResolved} style={hdrButton}>
           <Check size={15} />
-          {selectedConv.status === 'resolved' ? 'Reopen' : showDetails ? 'Mark as done' : 'Done'}
+          {selectedConv.status === 'resolved' ? 'Reopen' : showDetails ? 'Mark as completed' : 'Complete'}
         </button>
         <div style={{ position: 'relative' }}>
           <button
@@ -3513,7 +3636,7 @@ export default function InboxDashboard({
       </button>
       <button
         type="button"
-        aria-label={selectedConv.status === 'resolved' ? 'Reopen' : 'Mark as done'}
+        aria-label={selectedConv.status === 'resolved' ? 'Reopen' : 'Mark as completed'}
         onClick={toggleResolved}
         style={{ ...iconButton, background: selectedConv.status === 'resolved' ? '#E7F7EE' : '#fff' }}
       >
@@ -3549,7 +3672,7 @@ export default function InboxDashboard({
         <select
           aria-label="Status"
           value={deskStatus}
-          onChange={(e) => setDeskStatus(e.target.value as 'open' | 'pending' | 'resolved')}
+          onChange={(e) => setDeskStatus(e.target.value as DeskChoice)}
           style={{
             border: 'none',
             borderRadius: 14,
@@ -3563,8 +3686,9 @@ export default function InboxDashboard({
           }}
         >
           <option value="open">Open</option>
+          <option value="sales">Sales</option>
           <option value="pending">Pending</option>
-          <option value="resolved">Done</option>
+          <option value="resolved">Completed</option>
         </select>
       </div>
       <div style={{ ...detailsLabel, marginTop: 16 }}>Assignee</div>
@@ -4247,6 +4371,7 @@ export default function InboxDashboard({
                             >
                               {pill.label}
                             </span>
+                            <RowLabels tags={item.tags} />
                           </span>
                           {!openedIds.has(item.id) && (
                             <span
@@ -5386,7 +5511,7 @@ export default function InboxDashboard({
                     onClick={bulkMarkResolved}
                     style={{ ...deskButton, height: 28 }}
                   >
-                    Mark as done
+                    Mark as completed
                   </button>
                   <button type="button" onClick={exitSelectMode} style={{ ...deskButton, height: 28 }}>
                     Cancel
@@ -5514,6 +5639,7 @@ export default function InboxDashboard({
                             >
                               {pill.label}
                             </span>
+                            <RowLabels tags={item.tags} />
                           </span>
                           {!openedIds.has(item.id) && (
                             <span
