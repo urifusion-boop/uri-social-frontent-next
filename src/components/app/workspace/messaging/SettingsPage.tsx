@@ -7,6 +7,7 @@ import InboxConnectionsPage, { type ChannelConnection } from '../InboxConnection
 import { OneboxUsagePanel } from '../OneboxUsage';
 import { MSG_MUTED, MSG_PINK } from './MessagingHeader';
 import { Bar, Btn, Col, Field, Label, Muted, NavRow, Pane, Title, apiError } from './ui';
+import JaneAccess from './JaneAccess';
 
 export type SettingsSection = 'channels' | 'usage' | 'tags' | 'alerts';
 
@@ -105,6 +106,7 @@ function TagsEditor({ compact }: { compact?: boolean }) {
         </Btn>
       </div>
       {error && <Muted style={{ color: '#C62828', marginTop: 6 }}>{error}</Muted>}
+      {!compact && <JaneAccess tags={tags} />}
     </div>
   );
 }
