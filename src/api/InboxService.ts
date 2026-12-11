@@ -16,6 +16,10 @@ export interface InboxConversationDTO {
   excerpt: string;
   source_post_id: string;
   source_ad_id: string;
+  /** Why Jane stays out of this chat, or null. */
+  jane_off?: { code: string; label: string; text: string } | null;
+  /** The column a person moved it to, '' when Uri decides. */
+  queue?: string;
   lead_stage?: string;
   lead_value?: number | null;
   lead_interest?: string;
@@ -140,6 +144,8 @@ export interface InboxMessageDTO {
   attachments: InboxAttachment[];
   delivery: string;
   by_agent?: boolean;
+  /** typed in the WhatsApp Business app on the phone */
+  from_phone?: boolean;
   provider_timestamp: string | null;
   received_at: string | null;
 }
@@ -506,6 +512,7 @@ export interface DeskView {
   assignee_id: string;
   starred: boolean;
   tags: string[];
+  queue: string;
   lead_stage: LeadStage;
   lead_value: number | null;
   lead_interest: string;
@@ -521,7 +528,7 @@ export interface DeskNote {
 }
 
 export type DeskChange = Partial<
-  Pick<DeskView, 'status' | 'assignee_id' | 'starred' | 'tags' | 'lead_stage' | 'lead_interest'> & {
+  Pick<DeskView, 'status' | 'queue' | 'assignee_id' | 'starred' | 'tags' | 'lead_stage' | 'lead_interest'> & {
     lead_value: number | string | null;
   }
 >;
@@ -545,6 +552,19 @@ export interface DeskPrefs {
   quick_replies: QuickReply[];
   categories: string[];
   tag_presets: string[];
+  label_rules: LabelRule[];
+  jane_replies_to: JaneRepliesTo;
+}
+/** Whether Jane may reply in chats with this label. */
+export interface LabelRule {
+  label: string;
+  jane: boolean;
+}
+export type JaneRepliesTo = 'everyone' | 'new_people' | 'ads_only';
+export interface KnownPerson {
+  phone: string;
+  name: string;
+  label: string;
 }
 
 export interface AudiencePerson {
@@ -588,6 +608,12 @@ const deleteNote = async (conversationId: string, noteId: string): Promise<void>
 const getDeskPrefs = async (): Promise<DeskPrefs> => (await UriHttpClient.getClient().get('/inbox/desk/prefs')).data;
 const saveDeskPrefs = async (change: Partial<DeskPrefs>): Promise<DeskPrefs> =>
   (await UriHttpClient.getClient().put('/inbox/desk/prefs', change)).data;
+const listPeople = async (): Promise<{ people: KnownPerson[]; phone_contacts: number }> =>
+  (await UriHttpClient.getClient().get('/inbox/desk/people')).data;
+const addPeople = async (people: string, label: string): Promise<{ added: number; people: KnownPerson[] }> =>
+  (await UriHttpClient.getClient().post('/inbox/desk/people', { people, label })).data;
+const removePerson = async (phone: string): Promise<{ people: KnownPerson[] }> =>
+  (await UriHttpClient.getClient().delete(`/inbox/desk/people/${phone}`)).data;
 const quickReplyUsed = async (replyId: string): Promise<void> => {
   await UriHttpClient.getClient().post(`/inbox/desk/prefs/quick-replies/${replyId}/used`);
 };
@@ -606,6 +632,9 @@ export const InboxService = {
   deleteNote,
   getDeskPrefs,
   saveDeskPrefs,
+  listPeople,
+  addPeople,
+  removePerson,
   quickReplyUsed,
   listAudience,
   listTeam,
