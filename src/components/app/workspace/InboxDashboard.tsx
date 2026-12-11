@@ -1026,9 +1026,25 @@ export default function InboxDashboard({
     };
   }, [selectedId, loadedThreads, baseConversations]);
 
+  // The "Open this chat" button in an alert lands on ?conversation=<id>: open that chat once,
+  // as soon as it is in the list, then leave the choice to the person.
+  const linkedId = searchParams?.get('conversation') ?? '';
+  const openedLinkRef = useRef('');
+  useEffect(() => {
+    if (!linkedId || openedLinkRef.current === linkedId || !baseConversations.length) return;
+    openedLinkRef.current = linkedId;
+    if (!baseConversations.some((c) => c.id === linkedId)) return;
+    setSection('inbox');
+    setView('list');
+    setThreadTab('thread');
+    setSelectedId(linkedId);
+    setOpenedIds((prev) => (prev.has(linkedId) ? prev : new Set(prev).add(linkedId)));
+    if (isMobile) setMobileScreen('thread');
+  }, [linkedId, baseConversations, isMobile]);
+
   // Select the first conversation once there is one to select.
   useEffect(() => {
-    if (!selectedId && baseConversations.length) setSelectedId(baseConversations[0].id);
+    if (!selectedId && baseConversations.length) setSelectedId((prev) => prev || baseConversations[0].id);
   }, [baseConversations, selectedId]);
 
   // Every conversation with its live overrides folded in — everything below
