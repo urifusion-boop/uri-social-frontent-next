@@ -100,6 +100,10 @@ const VISIBILITY: { value: StockVisibility; label: string }[] = [
   { value: 'never', label: 'Never mention how many (in stock or out of stock only)' },
   { value: 'exact', label: 'Tell customers the exact number left' },
 ];
+const ORDER_VIA: { value: 'chat' | 'link'; label: string }[] = [
+  { value: 'chat', label: 'In the chat: the assistant takes the order' },
+  { value: 'link', label: 'Through a link: checkout, sign-up or booking page' },
+];
 const BILLING = [
   { value: 'one_time', label: 'One-time' },
   { value: 'weekly', label: 'Weekly' },
@@ -124,6 +128,8 @@ interface Form {
   sales_notes: string;
   cost_price: string;
   cancellation_policy: string;
+  order_via: 'chat' | 'link';
+  order_link: string;
   images: string[];
   low_stock_threshold: string;
   stock_visibility: StockVisibility;
@@ -176,6 +182,8 @@ function initial(item: CatalogItem | null | undefined): Form {
     sales_notes: item?.sales_notes ?? '',
     cost_price: str(item?.cost_price),
     cancellation_policy: item?.cancellation_policy ?? '',
+    order_via: item?.order_via === 'link' ? 'link' : 'chat',
+    order_link: item?.order_link ?? '',
     images: item?.images ?? [],
     low_stock_threshold: str(item?.low_stock_threshold),
     stock_visibility: item?.stock_visibility ?? 'low_only',
@@ -269,6 +277,8 @@ function inputOf(f: Form, isNew: boolean, showCost: boolean): CatalogItemInput {
     reservation_minutes: Number(f.reservation_minutes),
     sales_notes: f.sales_notes,
     cancellation_policy: f.cancellation_policy,
+    order_via: f.order_via,
+    order_link: f.order_link.trim(),
     images: f.images,
     low_stock_threshold: num(f.low_stock_threshold),
     stock_visibility: f.stock_visibility,
@@ -707,6 +717,27 @@ export function CatalogEditor({
         <div
           style={{ borderTop: '1px solid #F1EBEE', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}
         >
+          <Grid>
+            <Row
+              label="How customers buy it"
+              hint={
+                f.order_via === 'link'
+                  ? 'The assistant shares this link and never takes an order for it in the chat.'
+                  : 'The assistant reads back the order, gets their yes, and your team sends payment details.'
+              }
+            >
+              <Select value={f.order_via} onChange={(v) => set('order_via', v)} options={ORDER_VIA} />
+            </Row>
+            {f.order_via === 'link' && (
+              <Row label="Buying link">
+                <Field
+                  value={f.order_link}
+                  onChange={(v) => set('order_link', v)}
+                  placeholder="https://yoursite.com/checkout"
+                />
+              </Row>
+            )}
+          </Grid>
           <Row
             label="Notes for your team and AI assistant"
             hint="Internal. The assistant uses it as guidance and never quotes it."
