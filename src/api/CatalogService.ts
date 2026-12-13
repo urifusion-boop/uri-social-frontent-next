@@ -61,6 +61,9 @@ export interface CatalogItem {
   usage_limits: Record<string, string>;
   trial_eligible: boolean;
   cancellation_policy: string;
+  /** "chat": the assistant takes the order in the conversation. "link": customers buy at order_link. */
+  order_via?: 'chat' | 'link';
+  order_link?: string;
   low_stock_threshold: number | null;
   stock_visibility?: StockVisibility;
   updated_at?: string;
