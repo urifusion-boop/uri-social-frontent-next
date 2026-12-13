@@ -118,7 +118,7 @@ interface Form {
   price: string;
   currency: string;
   availability_type: AvailabilityType;
-  status: 'active' | 'inactive';
+  status: 'active' | 'inactive' | 'archived';
   requires_confirmation: boolean;
   reservation_minutes: string;
   sales_notes: string;
@@ -169,7 +169,8 @@ function initial(item: CatalogItem | null | undefined): Form {
     price: str(item?.price),
     currency: item?.currency ?? 'NGN',
     availability_type: item?.availability_type ?? 'quantity',
-    status: item?.status === 'inactive' ? 'inactive' : 'active',
+    // An archived item stays archived when edited; only Restore puts it back on sale.
+    status: item?.status === 'inactive' || item?.status === 'archived' ? item.status : 'active',
     requires_confirmation: item?.requires_confirmation ?? false,
     reservation_minutes: str(item?.reservation_minutes, '30'),
     sales_notes: item?.sales_notes ?? '',
@@ -725,14 +726,18 @@ export function CatalogEditor({
           <Row label="Photos" hint="PNG, JPG or WEBP, up to 10MB each. The first one is the main photo.">
             <ImagePicker images={f.images} onChange={(v) => set('images', v)} />
           </Row>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Toggle
-              on={f.status === 'active'}
-              onChange={(v) => set('status', v ? 'active' : 'inactive')}
-              label="For sale"
-            />
-            <Label>{f.status === 'active' ? 'For sale' : 'Hidden, not for sale'}</Label>
-          </div>
+          {f.status === 'archived' ? (
+            <Label>Archived, not for sale. Use Restore on the item to sell it again.</Label>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Toggle
+                on={f.status === 'active'}
+                onChange={(v) => set('status', v ? 'active' : 'inactive')}
+                label="For sale"
+              />
+              <Label>{f.status === 'active' ? 'For sale' : 'Hidden, not for sale'}</Label>
+            </div>
+          )}
         </div>
 
         {error && <div style={{ color: '#C62828', fontSize: 12.5 }}>{error}</div>}

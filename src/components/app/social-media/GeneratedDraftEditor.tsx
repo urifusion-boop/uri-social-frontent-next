@@ -32,7 +32,8 @@ import {
 } from '@/src/utils/publishJobMessage.util';
 import TikTokPostDialog from '../workspace/TikTokPostDialog';
 import InstagramMusicPicker from '../workspace/InstagramMusicPicker';
-import { PLATFORM_META, firstSlideImage, mediaMeta } from './GeneratedContentCard';
+import { PLATFORM_META, firstSlideImage, isImagePending, mediaMeta } from './GeneratedContentCard';
+import GenerateImageButton, { canGenerateImage, useImageArrival } from './GenerateImageButton';
 import LogoRepositionModal from './LogoRepositionModal';
 import DescribeImageEditControls from './DescribeImageEditControls';
 
@@ -93,6 +94,7 @@ export default function GeneratedDraftEditor({
   const safeSlideIndex = Math.min(slideIndex, Math.max(totalSlides - 1, 0));
   const currentSlide = isCarousel ? slides[safeSlideIndex] : undefined;
   const previewImage = isCarousel ? currentSlide?.image_url : (draft.image_url ?? firstSlideImage(draft));
+  useImageArrival(draft, setDraft, onRefresh);
   const isConnected =
     connectedPlatforms === null || connectedPlatforms.map((p) => p.toLowerCase()).includes(platformKey);
   const isTiktokPhoto = platformKey === 'tiktok' && !draft.video_url;
@@ -458,11 +460,25 @@ export default function GeneratedDraftEditor({
               sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
           )}
-          {!previewImage && !draft.video_url && (
-            <Typography fontSize="12px" color="#9CA3AF">
-              {isCarousel && currentSlide?.image_failed ? '⚠️ Image generation failed' : 'No image'}
-            </Typography>
-          )}
+          {!previewImage &&
+            !draft.video_url &&
+            (canGenerateImage(draft) ? (
+              <GenerateImageButton
+                draft={draft}
+                onStarted={() => {
+                  setDraft((prev) => ({ ...prev, has_image: true, image_failed: false }));
+                  onRefresh();
+                }}
+              />
+            ) : (
+              <Typography fontSize="12px" color="#9CA3AF">
+                {(isCarousel ? currentSlide?.image_failed : draft.image_failed)
+                  ? '⚠️ Image generation failed'
+                  : draft.has_image && isImagePending(draft)
+                    ? '🎨 Generating image…'
+                    : 'No image'}
+              </Typography>
+            ))}
           {isCarousel && totalSlides > 1 && (
             <>
               <Box

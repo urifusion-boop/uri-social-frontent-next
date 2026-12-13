@@ -34,6 +34,7 @@ import OutOfCreditsModal from '../atoms/OutOfCreditsModal';
 import TellJane from '../workspace/TellJane';
 import LowCreditWarning from '../atoms/LowCreditWarning';
 import ConfirmDialog from '../workspace/ConfirmDialog';
+import ReferencePhotoNotes from './ReferencePhotoNotes';
 
 const PLATFORMS = [
   { key: 'facebook', label: 'Facebook', icon: <FaFacebook size={16} color="#1877F2" /> },
@@ -916,6 +917,7 @@ const ContentGeneratorForm = ({ onGenerated, requireEmailVerification }: Content
           </Box>
         </Box>
       )}
+      <ReferencePhotoNotes images={referenceImages} />
       {referenceImages.length > 0 && <Box mb={3} />}
 
       <input
@@ -1452,7 +1454,7 @@ const ContentGeneratorForm = ({ onGenerated, requireEmailVerification }: Content
         title={
           !isValid
             ? 'Add at least 10 characters and select at least one platform to generate'
-            : 'URI Agent will create platform-optimised posts based on your seed content and brand profile. Drafts appear in the Drafts tab for your review.'
+            : 'Uri Social will create platform-optimised posts based on your seed content and brand profile. Drafts appear in the Drafts tab for your review.'
         }
         arrow
         enterTouchDelay={0}

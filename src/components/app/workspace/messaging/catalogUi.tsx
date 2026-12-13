@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { AvailabilityType, ItemType, ReservationStatus } from '@/src/api/CatalogService';
 import { MSG_FONT, MSG_MUTED } from './MessagingHeader';
-import { Label } from './ui';
+import { Btn, Label, Muted } from './ui';
 
 export const TYPE_LABEL: Record<ItemType, string> = {
   physical: 'Physical product',
@@ -294,4 +294,37 @@ const PERIOD_SUFFIX: Record<string, string> = {
 /** A price with its billing period for plans, such as "₦30,000/month". */
 export function priceLabel(item: { price: number | null; currency: string; billing_interval?: string }): string {
   return `${money(item.price, item.currency)}${item.price === null ? '' : (PERIOD_SUFFIX[item.billing_interval ?? ''] ?? '')}`;
+}
+
+/** Our own confirmation pop-up, in the app's look, instead of the browser's grey confirm box. */
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  danger = false,
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  children?: ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={() => !busy && onCancel()} width={440}>
+      {typeof children === 'string' ? <Muted>{children}</Muted> : children}
+      <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'flex-end' }}>
+        <Btn kind="outline" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Btn>
+        <Btn kind={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
+          {busy ? 'Working…' : confirmLabel}
+        </Btn>
+      </div>
+    </Modal>
+  );
 }

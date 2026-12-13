@@ -942,10 +942,43 @@ const ItemDetailModal = ({
                 ` (${draftCreditCost} slide${draftCreditCost === 1 ? '' : 's'}, across ${plan.platforms.length} platform${plan.platforms.length === 1 ? '' : 's'})`}
             </div>
             <label
-              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#374151', marginTop: 8 }}
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 10,
+                marginTop: 10,
+                padding: '10px 12px',
+                border: `1.5px solid ${includeImages ? PINK : BORDER}`,
+                borderRadius: 10,
+                background: includeImages ? '#FDF2F8' : '#fff',
+                cursor: 'pointer',
+              }}
             >
-              <input type="checkbox" checked={includeImages} onChange={(e) => setIncludeImages(e.target.checked)} />
-              Include AI-generated image
+              <input
+                type="checkbox"
+                checked={includeImages}
+                onChange={(e) => setIncludeImages(e.target.checked)}
+                style={{
+                  width: 17,
+                  height: 17,
+                  margin: '1px 0 0',
+                  accentColor: PINK,
+                  flexShrink: 0,
+                  cursor: 'pointer',
+                }}
+              />
+              <span>
+                <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: '#111827' }}>
+                  Include AI-generated image
+                </span>
+                <span style={{ display: 'block', fontSize: 12, lineHeight: 1.45, color: '#4B5563', marginTop: 2 }}>
+                  {includeImages
+                    ? item.format === 'carousel'
+                      ? 'Your draft will come with an image on every slide. No extra credit.'
+                      : 'Your draft will come with an image. No extra credit.'
+                    : 'Your draft will be text only. Tick this box if you want an image too. No extra credit.'}
+                </span>
+              </span>
             </label>
           </>
         )}

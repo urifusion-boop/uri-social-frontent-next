@@ -1,3 +1,4 @@
+import type { InboxAttachment } from '../components/app/workspace/InboxAttachments';
 import { UriHttpClient } from '@/src/configs/http.config';
 
 // The inbox endpoints return plain JSON (not the UriResponse envelope). Auth and
@@ -15,6 +16,10 @@ export interface InboxConversationDTO {
   excerpt: string;
   source_post_id: string;
   source_ad_id: string;
+  /** Why Jane stays out of this chat, or null. */
+  jane_off?: { code: string; label: string; text: string } | null;
+  /** The column a person moved it to, '' when Uri decides. */
+  queue?: string;
   lead_stage?: string;
   lead_value?: number | null;
   lead_interest?: string;
@@ -99,6 +104,8 @@ export interface InboxAgentSettings {
   links?: Partial<Record<InboxLinkKind, string>>;
   /** what a sales conversation should lead to */
   goal?: string;
+  /** off keeps the goal's wording but Jane stops steering towards it */
+  goal_enabled?: boolean;
 }
 
 export type InboxLinkKind = 'signup' | 'shop' | 'booking' | 'pricing' | 'menu' | 'whatsapp' | 'website' | 'other';
@@ -134,9 +141,11 @@ export interface InboxMessageDTO {
   id: string;
   direction: 'inbound' | 'outbound';
   text: string;
-  attachments: unknown[];
+  attachments: InboxAttachment[];
   delivery: string;
   by_agent?: boolean;
+  /** typed in the WhatsApp Business app on the phone */
+  from_phone?: boolean;
   provider_timestamp: string | null;
   received_at: string | null;
 }
@@ -157,8 +166,18 @@ const listConversations = async (params?: {
 };
 
 const listMessages = async (conversationId: string): Promise<InboxMessageDTO[]> => {
-  const r = await UriHttpClient.getClient().get(`/inbox/conversations/${conversationId}/messages`);
-  return r.data?.messages ?? [];
+  const client = UriHttpClient.getClient();
+  const r = await client.get(`/inbox/conversations/${conversationId}/messages`);
+  const messages: InboxMessageDTO[] = r.data?.messages ?? [];
+  // A customer's file comes back as a signed link on the API itself; <img> and <video> need it in full.
+  const base = (client.defaults.baseURL || '').replace(/\/$/, '');
+  return messages.map((m) => ({
+    ...m,
+    attachments: (m.attachments || []).map((a) => ({
+      ...a,
+      url: a.url && a.url.startsWith('/') ? base + a.url : a.url,
+    })),
+  }));
 };
 
 // idempotencyKey is generated per composer submission, not per retry, so a
@@ -233,6 +252,62 @@ const updateRule = async (id: string, rule: Partial<AutomationRuleInput>): Promi
 
 const deleteRule = async (id: string): Promise<void> => {
   await UriHttpClient.getClient().delete(`/inbox/rules/${id}`);
+};
+
+/** A conversation rule: an instruction Jane follows while she writes her own reply
+ *  ("When someone asks about pricing, explain our plans and invite them to book a demo"). */
+export interface ConversationRule {
+  id: string;
+  text: string;
+  enabled: boolean;
+  followed_count: number;
+  last_followed_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ConversationRuleLimits {
+  max: number;
+  max_length: number;
+}
+
+/** Jane's reply to a sample message with the current rules. Nothing is sent. */
+export interface ConversationRulePreview {
+  reply: string;
+  would_send: boolean;
+  held_because: string;
+  holding_reply: string;
+  followed: { id: string; text: string }[];
+  sources: { label: string; approved: boolean }[];
+  intent: string;
+  confidence: number;
+}
+
+const listConversationRules = async (): Promise<{ rules: ConversationRule[]; limits: ConversationRuleLimits }> => {
+  const r = await UriHttpClient.getClient().get('/inbox/instructions');
+  return { rules: r.data.instructions, limits: r.data.limits };
+};
+
+const createConversationRule = async (text: string): Promise<ConversationRule> => {
+  const r = await UriHttpClient.getClient().post('/inbox/instructions', { text });
+  return r.data.instruction;
+};
+
+const updateConversationRule = async (
+  id: string,
+  change: Partial<Pick<ConversationRule, 'text' | 'enabled'>>
+): Promise<ConversationRule> => {
+  const r = await UriHttpClient.getClient().put(`/inbox/instructions/${id}`, change);
+  return r.data.instruction;
+};
+
+const deleteConversationRule = async (id: string): Promise<void> => {
+  await UriHttpClient.getClient().delete(`/inbox/instructions/${id}`);
+};
+
+const previewConversationRules = async (message: string): Promise<ConversationRulePreview> => {
+  const r = await UriHttpClient.getClient().post('/inbox/instructions/preview', { message });
+  return r.data;
 };
 
 const regenerateSuggestion = async (conversationId: string): Promise<InboxAgentView> => {
@@ -331,6 +406,12 @@ const finishReplace = async (platform: 'instagram' | 'facebook'): Promise<{ repl
   return r.data;
 };
 
+/** Stop this workspace's Onebox receiving a platform's messages. */
+const unlinkChannel = async (platform: 'instagram' | 'facebook' | 'whatsapp'): Promise<{ removed: number }> => {
+  const r = await UriHttpClient.getClient().delete('/inbox/channels', { params: { platform } });
+  return r.data;
+};
+
 const linkChannels = async (): Promise<{ linked: number }> => {
   const r = await UriHttpClient.getClient().post('/inbox/channels/link', {});
   return r.data;
@@ -353,8 +434,23 @@ const whatsappConfig = async (): Promise<{
 
 const connectWhatsApp = async (
   body: Record<string, unknown>
-): Promise<{ connected: { name: string; display_phone_number: string } }> =>
+): Promise<{ connected: { name: string; display_phone_number: string; external_account_id: string } }> =>
   (await UriHttpClient.getClient().post('/inbox/whatsapp/connect', body)).data;
+
+export type WhatsAppStatusLine = { level: 'ok' | 'warn' | 'bad'; text: string };
+export type WhatsAppNumber = {
+  external_account_id: string;
+  name: string;
+  display_phone_number: string;
+  coexistence: boolean;
+  connected_at: string | null;
+  last_customer_message_at: string | null;
+  needs_reconnect: boolean;
+  status: WhatsAppStatusLine[];
+};
+
+const whatsappNumbers = async (): Promise<WhatsAppNumber[]> =>
+  (await UriHttpClient.getClient().get('/inbox/whatsapp/numbers')).data?.numbers ?? [];
 
 const whatsappTemplates = async (conversationId: string): Promise<WhatsAppTemplate[]> =>
   (await UriHttpClient.getClient().get(`/inbox/conversations/${conversationId}/whatsapp-templates`)).data?.templates ??
@@ -416,6 +512,7 @@ export interface DeskView {
   assignee_id: string;
   starred: boolean;
   tags: string[];
+  queue: string;
   lead_stage: LeadStage;
   lead_value: number | null;
   lead_interest: string;
@@ -431,7 +528,7 @@ export interface DeskNote {
 }
 
 export type DeskChange = Partial<
-  Pick<DeskView, 'status' | 'assignee_id' | 'starred' | 'tags' | 'lead_stage' | 'lead_interest'> & {
+  Pick<DeskView, 'status' | 'queue' | 'assignee_id' | 'starred' | 'tags' | 'lead_stage' | 'lead_interest'> & {
     lead_value: number | string | null;
   }
 >;
@@ -455,6 +552,19 @@ export interface DeskPrefs {
   quick_replies: QuickReply[];
   categories: string[];
   tag_presets: string[];
+  label_rules: LabelRule[];
+  jane_replies_to: JaneRepliesTo;
+}
+/** Whether Jane may reply in chats with this label. */
+export interface LabelRule {
+  label: string;
+  jane: boolean;
+}
+export type JaneRepliesTo = 'everyone' | 'new_people' | 'ads_only';
+export interface KnownPerson {
+  phone: string;
+  name: string;
+  label: string;
 }
 
 export interface AudiencePerson {
@@ -498,6 +608,12 @@ const deleteNote = async (conversationId: string, noteId: string): Promise<void>
 const getDeskPrefs = async (): Promise<DeskPrefs> => (await UriHttpClient.getClient().get('/inbox/desk/prefs')).data;
 const saveDeskPrefs = async (change: Partial<DeskPrefs>): Promise<DeskPrefs> =>
   (await UriHttpClient.getClient().put('/inbox/desk/prefs', change)).data;
+const listPeople = async (): Promise<{ people: KnownPerson[]; phone_contacts: number }> =>
+  (await UriHttpClient.getClient().get('/inbox/desk/people')).data;
+const addPeople = async (people: string, label: string): Promise<{ added: number; people: KnownPerson[] }> =>
+  (await UriHttpClient.getClient().post('/inbox/desk/people', { people, label })).data;
+const removePerson = async (phone: string): Promise<{ people: KnownPerson[] }> =>
+  (await UriHttpClient.getClient().delete(`/inbox/desk/people/${phone}`)).data;
 const quickReplyUsed = async (replyId: string): Promise<void> => {
   await UriHttpClient.getClient().post(`/inbox/desk/prefs/quick-replies/${replyId}/used`);
 };
@@ -516,6 +632,9 @@ export const InboxService = {
   deleteNote,
   getDeskPrefs,
   saveDeskPrefs,
+  listPeople,
+  addPeople,
+  removePerson,
   quickReplyUsed,
   listAudience,
   listTeam,
@@ -523,6 +642,8 @@ export const InboxService = {
   oneboxSubscribe,
   whatsappConfig,
   connectWhatsApp,
+  whatsappNumbers,
+  unlinkChannel,
   whatsappTemplates,
   sendWhatsAppTemplate,
   listConversations,
@@ -536,6 +657,11 @@ export const InboxService = {
   createRule,
   updateRule,
   deleteRule,
+  listConversationRules,
+  createConversationRule,
+  updateConversationRule,
+  deleteConversationRule,
+  previewConversationRules,
   getAgentSettings,
   saveAgentSettings,
   listKnowledge,

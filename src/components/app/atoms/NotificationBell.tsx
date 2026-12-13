@@ -95,7 +95,8 @@ export default function NotificationBell({
       router.push('/workspace/?tab=schedule'); // the Video page: the clip is ready to merge
     } else if (n.type === 'inbox_needs_reply') {
       setOpen(false);
-      router.push('/workspace/?tab=messages');
+      const chat = n.metadata?.conversation_id;
+      router.push(`/workspace/?tab=messages${typeof chat === 'string' && chat ? `&conversation=${chat}` : ''}`);
     } else if (n.type === 'content_posted') {
       setOpen(false);
       router.push('/workspace/?tab=content');

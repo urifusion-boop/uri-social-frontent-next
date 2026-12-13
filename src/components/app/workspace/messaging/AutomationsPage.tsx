@@ -1,9 +1,22 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BookOpenCheck, Bot, Brain, Clock, Megaphone, MessageCircle, Pencil, Siren, Trash2 } from 'lucide-react';
+import {
+  BookOpenCheck,
+  Bot,
+  Brain,
+  Clock,
+  ListChecks,
+  Megaphone,
+  MessageCircle,
+  Pencil,
+  Siren,
+  Trash2,
+} from 'lucide-react';
 import {
   InboxService,
+  type ConversationRule,
+  type ConversationRuleLimits,
   type InboxAgentSettings,
   type InboxConversationDTO,
   type InboxKnowledgeEntry,
@@ -12,11 +25,12 @@ import {
   type InboxSiteKnowledge,
 } from '@/src/api/InboxService';
 import { AutomationRules } from './AutomationRules';
+import { ConversationRules } from './ConversationRules';
 import { MSG_MUTED } from './MessagingHeader';
 import { Box, Btn, Col, Field, Label, Muted, Pane, Pill, Title, Toggle, apiError } from './ui';
 import { Modal } from './catalogUi';
 
-type AutomationId = 'dm' | 'comments' | 'away' | 'faq' | 'alerts' | 'ad_welcome' | 'knowledge';
+type AutomationId = 'dm' | 'comments' | 'away' | 'faq' | 'rules' | 'alerts' | 'ad_welcome' | 'knowledge';
 
 // The links Jane may share, in the order owners usually have them.
 const LINK_FIELDS: { kind: InboxLinkKind; label: string; placeholder: string }[] = [
@@ -89,6 +103,24 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [faqs, setFaqs] = useState<InboxKnowledgeEntry[]>([]);
   const [convs, setConvs] = useState<InboxConversationDTO[]>([]);
   const [selected, setSelected] = useState<AutomationId>('away');
+  // Phones: a tapped card opens its settings in a bottom sheet. Desktop keeps the side panel.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const openCard = (id: AutomationId) => {
+    setSelected(id);
+    if (isMobile) setSheetOpen(true);
+  };
+  const showSheet = isMobile && sheetOpen;
+  useEffect(() => {
+    if (!showSheet) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSheetOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showSheet]);
   const [draft, setDraft] = useState<InboxAgentSettings | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -98,10 +130,15 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   // left people pressing the pencil with nothing visibly happening.
   const [faqEdit, setFaqEdit] = useState<{ id: string; question: string; answer: string } | null>(null);
   const [faqEditSaving, setFaqEditSaving] = useState(false);
+  // The FAQ waiting for "Delete this answer?" to be confirmed.
+  const [faqDelete, setFaqDelete] = useState<InboxKnowledgeEntry | null>(null);
+  const [faqDeleting, setFaqDeleting] = useState(false);
   const [emails, setEmails] = useState('');
   const [gaps, setGaps] = useState<InboxKnowledgeGap[]>([]);
   const [site, setSite] = useState<InboxSiteKnowledge | null>(null);
   const [names, setNames] = useState('');
+  const [rules, setRules] = useState<ConversationRule[]>([]);
+  const [ruleLimits, setRuleLimits] = useState<ConversationRuleLimits>({ max: 30, max_length: 300 });
 
   useEffect(() => {
     Promise.all([InboxService.getAgentSettings(), InboxService.listKnowledge()])
@@ -118,6 +155,12 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       .catch(() => undefined);
     InboxService.getSiteKnowledge()
       .then(setSite)
+      .catch(() => undefined);
+    InboxService.listConversationRules()
+      .then((r) => {
+        setRules(r.rules);
+        setRuleLimits(r.limits);
+      })
       .catch(() => undefined);
     InboxService.listConversations({ limit: 200 })
       .then(setConvs)
@@ -208,6 +251,16 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       on: faqs.some((f) => f.approved),
       state: `${faqs.length} answer${faqs.length === 1 ? '' : 's'}`,
       meta: `${faqs.filter((f) => f.approved).length} approved`,
+    },
+    {
+      id: 'rules',
+      icon: <ListChecks size={17} />,
+      tone: 'pink',
+      title: 'Conversation rules',
+      desc: 'Tell Jane how to handle situations, in your own words: pricing, objections, ad leads.',
+      on: rules.some((r) => r.enabled),
+      state: rules.length ? `${rules.filter((r) => r.enabled).length} on` : 'None yet',
+      meta: (settings.goal_enabled ?? true) && settings.goal ? 'Goal on' : 'No goal',
     },
     {
       id: 'knowledge',
@@ -509,10 +562,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
                   <button
                     type="button"
                     aria-label="Delete"
-                    onClick={async () => {
-                      await InboxService.deleteKnowledge(f.id);
-                      setFaqs(faqs.filter((x) => x.id !== f.id));
-                    }}
+                    onClick={() => setFaqDelete(f)}
                     style={{ border: 'none', background: 'none', cursor: 'pointer', color: MSG_MUTED }}
                   >
                     <Trash2 size={14} />
@@ -584,6 +634,37 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
               </div>
             </>
           )}
+          {faqDelete && (
+            <Modal title="Delete this answer?" onClose={() => !faqDeleting && setFaqDelete(null)} width={460}>
+              <div style={{ fontWeight: 700, fontSize: 12.5 }}>{faqDelete.question}</div>
+              <Muted>{faqDelete.answer}</Muted>
+              <Muted style={{ marginTop: 10 }}>Jane will stop using it. This can't be undone.</Muted>
+              <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+                <Btn kind="outline" onClick={() => setFaqDelete(null)} disabled={faqDeleting}>
+                  Cancel
+                </Btn>
+                <Btn
+                  disabled={faqDeleting}
+                  onClick={async () => {
+                    setFaqDeleting(true);
+                    try {
+                      await InboxService.deleteKnowledge(faqDelete.id);
+                      setFaqs((prev) => prev.filter((x) => x.id !== faqDelete.id));
+                      setFaqDelete(null);
+                      setStatus('Deleted');
+                    } catch (e) {
+                      setFaqDelete(null);
+                      setError(apiError(e, "Couldn't delete the answer."));
+                    } finally {
+                      setFaqDeleting(false);
+                    }
+                  }}
+                >
+                  {faqDeleting ? 'Deleting…' : 'Delete'}
+                </Btn>
+              </div>
+            </Modal>
+          )}
           {faqEdit && (
             <Modal title="Edit answer" onClose={() => !faqEditSaving && setFaqEdit(null)} width={520}>
               <Label>Question</Label>
@@ -614,6 +695,19 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             </Modal>
           )}
         </>
+      )}
+      {selected === 'rules' && (
+        <ConversationRules
+          settings={settings}
+          draft={draft}
+          setDraft={setDraft}
+          save={save}
+          rules={rules}
+          setRules={setRules}
+          limits={ruleLimits}
+          setStatus={setStatus}
+          setError={setError}
+        />
       )}
       {selected === 'knowledge' && (
         <>
@@ -762,12 +856,12 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             key={c.id}
             role="button"
             tabIndex={0}
-            onClick={() => setSelected(c.id)}
-            onKeyDown={(e) => e.key === 'Enter' && setSelected(c.id)}
+            onClick={() => openCard(c.id)}
+            onKeyDown={(e) => e.key === 'Enter' && openCard(c.id)}
             style={{ cursor: 'pointer', display: 'flex' }}
           >
             <Box
-              selected={selected === c.id}
+              selected={selected === c.id && (!isMobile || sheetOpen)}
               style={{ padding: '13px 14px', flex: 1, display: 'flex', flexDirection: 'column' }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -832,7 +926,62 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
     return (
       <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Pane style={{ display: 'block', padding: 14 }}>{grid}</Pane>
-        <Pane style={{ display: 'block', padding: 14 }}>{detail}</Pane>
+        {showSheet && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={sel.title}
+            onClick={() => setSheetOpen(false)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1000,
+              background: 'rgba(27,21,32,.45)',
+              display: 'flex',
+              alignItems: 'flex-end',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxHeight: '88vh',
+                overflowY: 'auto',
+                overscrollBehavior: 'contain',
+                background: '#fff',
+                borderRadius: '16px 16px 0 0',
+                padding: '10px 16px calc(20px + env(safe-area-inset-bottom))',
+                boxShadow: '0 -12px 40px rgba(40,10,30,.18)',
+              }}
+            >
+              <div
+                style={{ position: 'relative', display: 'flex', justifyContent: 'center', height: 26, marginBottom: 6 }}
+              >
+                <span style={{ width: 36, height: 4, borderRadius: 2, background: '#E6DDE3', marginTop: 2 }} />
+                <button
+                  type="button"
+                  onClick={() => setSheetOpen(false)}
+                  aria-label="Close"
+                  style={{
+                    position: 'absolute',
+                    right: -4,
+                    top: -4,
+                    border: 'none',
+                    background: 'none',
+                    fontSize: 24,
+                    lineHeight: 1,
+                    cursor: 'pointer',
+                    color: MSG_MUTED,
+                    padding: 4,
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              {detail}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

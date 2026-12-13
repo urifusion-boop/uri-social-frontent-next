@@ -8,6 +8,7 @@ import { SocialMediaAgentService } from '@/src/api/SocialMediaAgentService';
 import { ToastService } from '@/src/utils/toast.util';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import { WhatsAppConnect } from './WhatsAppConnect';
+import { DisconnectChannel } from './DisconnectChannel';
 import { metaConnectUrl } from '@/src/utils/metaConnect.util';
 import { card, ghostPill, INK, MUTED, primaryPill } from './messaging/look';
 import { FaFacebookF, FaInstagram, FaWhatsapp } from 'react-icons/fa';
@@ -133,9 +134,9 @@ const CHANNEL_SHELLS: {
   },
 ];
 
-// WhatsApp messaging isn't working yet: its card stays (so people know it's on the way) but
-// reads "Coming soon" — no status, no connect. Flip to false when it's ready.
-const WHATSAPP_COMING_SOON = true;
+// Meta approved WhatsApp messaging (Dec 2026): businesses connect their own number with
+// Meta's sign-up window. Set back to true to show the card as "Coming soon" again.
+const WHATSAPP_COMING_SOON = false;
 const comingSoon = (id: string) => id === 'whatsapp' && WHATSAPP_COMING_SOON;
 
 function timeAgo(iso: string | null): string {
@@ -162,6 +163,7 @@ export function channelsFromApi(
     needs_reconnect?: boolean;
     subscription_ok?: boolean | null;
     subscription_issue?: { code: string; message: string } | null;
+    health_issue?: string | null;
   }[]
 ): ChannelConnection[] {
   // WhatsApp channel hidden on prod (as before this release) — dev keeps it.
@@ -188,11 +190,13 @@ export function channelsFromApi(
       ?.message;
     const warning = blockedReason
       ? blockedReason
-      : stale.length
-        ? shell.id === 'instagram'
-          ? `${who} has disconnected, so its messages aren't reaching this inbox. Log in to instagram.com as ${who}, then click Reconnect.`
-          : `${who} has disconnected, so its messages aren't reaching this inbox. Click Reconnect and choose the ${who} Page.`
-        : '';
+      : stale.length && shell.id === 'whatsapp'
+        ? `${stale.find((r) => r.health_issue)?.health_issue || `Uri Social can't reach ${who} at Meta any more.`} Customer messages to ${who} aren't reaching this inbox. Click Reconnect and finish Meta's steps again.`
+        : stale.length
+          ? shell.id === 'instagram'
+            ? `${who} has disconnected, so its messages aren't reaching this inbox. Log in to instagram.com as ${who}, then click Reconnect.`
+            : `${who} has disconnected, so its messages aren't reaching this inbox. Click Reconnect and choose the ${who} Page.`
+          : '';
     return {
       ...shell,
       connected,
@@ -365,6 +369,7 @@ export default function InboxConnectionsPage({
   const [igSelected, setIgSelected] = useState<Set<string>>(new Set());
   const [finishing, setFinishing] = useState(false);
   const [replaceFor, setReplaceFor] = useState<ChannelConnection | null>(null);
+  const [disconnectFor, setDisconnectFor] = useState<ChannelConnection | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const loadedPickerToken = useRef<string | null>(null);
   // On a phone the picker opens below the fold of a scrolled Settings page; bring it into view once.
@@ -822,7 +827,7 @@ export default function InboxConnectionsPage({
                       </span>
                       <button
                         type="button"
-                        onClick={() => connectDirect(c.id)}
+                        onClick={() => (c.id === 'whatsapp' ? setWhatsAppOpen(true) : connectDirect(c.id))}
                         style={{
                           background: '#B26A00',
                           color: '#fff',
@@ -920,6 +925,29 @@ export default function InboxConnectionsPage({
                     {soon ? 'Coming soon' : c.connected ? `Reconnect ${c.label}` : `Connect ${c.label}`}
                   </button>
 
+                  {!soon && c.connected && (
+                    <button
+                      type="button"
+                      onClick={() => setDisconnectFor(c)}
+                      style={{
+                        alignSelf: 'center',
+                        marginTop: -4,
+                        background: 'none',
+                        border: 'none',
+                        padding: '2px 6px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: '#A0959A',
+                        cursor: 'pointer',
+                        fontFamily: FONT,
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.color = '#C62828')}
+                      onMouseLeave={(e) => (e.currentTarget.style.color = '#A0959A')}
+                    >
+                      Disconnect {c.label}
+                    </button>
+                  )}
+
                   {!soon && c.connected && <TroubleshootPanel channelId={c.id} />}
                 </div>
               );
@@ -933,6 +961,16 @@ export default function InboxConnectionsPage({
         the account that has full control of your Facebook Page.{' '}
         {WHATSAPP_COMING_SOON ? 'WhatsApp is coming soon.' : 'WhatsApp is connected here too.'}
       </div>
+
+      {disconnectFor && (
+        <DisconnectChannel
+          platform={disconnectFor.id as 'instagram' | 'facebook' | 'whatsapp'}
+          label={disconnectFor.label}
+          accountName={disconnectFor.statusNote.replace(/^Connected — /, '')}
+          onClose={() => setDisconnectFor(null)}
+          onDisconnected={onChannelsChanged}
+        />
+      )}
 
       {whatsAppOpen && (
         <WhatsAppConnect
