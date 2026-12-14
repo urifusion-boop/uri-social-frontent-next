@@ -10,6 +10,7 @@ import {
   InboxMessageDTO,
   type DeskChange,
   type DeskNote,
+  type WhatsAppContacts,
 } from '@/src/api/InboxService';
 import { INITIAL_CHANNEL_CONNECTIONS, channelsFromApi, type ChannelConnection } from './InboxConnectionsPage';
 import { InboxPersonalityPage } from './personality/InboxPersonalityPage';
@@ -333,7 +334,7 @@ interface Conversation {
   /** Onebox stopped the AI here: the code and the sentence to show. Nothing was labelled or drafted. */
   aiBlocked?: { code: string; reason: string };
   /** why Jane stays out of this chat: its label, or who the brand lets her reply to */
-  janeOff?: { code: string; label: string; text: string };
+  janeOff?: { code: string; label: string; text: string; auto?: boolean };
   /** the column a person moved this chat to; without one, Uri picks it */
   savedQueue?: QueueKey;
   lastDirection?: string;
@@ -387,9 +388,13 @@ export interface SavedReply {
   shortcut?: string;
 }
 
+// Labels a person can put on a chat in one tap from its header: both keep Jane out (Team unless turned on).
+const QUICK_LABELS = ['Personal', 'Team'];
+
 const DEFAULT_TAG_PRESETS = [
   'Existing Customers / Clients',
   'Personal',
+  'Team',
   'VIP',
   'Repeat customer',
   'Refund',
@@ -954,9 +959,22 @@ export default function InboxDashboard({
   const [channelConnections, setChannelConnections] = useState<ChannelConnection[]>(INITIAL_CHANNEL_CONNECTIONS);
   const [openedIds, setOpenedIds] = useState<Set<string>>(() => new Set());
   const [tagPresets, setTagPresets] = useState<string[]>(DEFAULT_TAG_PRESETS);
+  // WhatsApp numbers whose phone hasn't shared its contacts: Jane can't tell friends from customers there.
+  const [contactsMissing, setContactsMissing] = useState<WhatsAppContacts[]>([]);
+  const [contactsAsk, setContactsAsk] = useState<{ busy: boolean; message: string; reconnect: boolean }>({
+    busy: false,
+    message: '',
+    reconnect: false,
+  });
   const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
   // Quick replies and tag presets are saved to the brand (Messaging › Quick Replies and
   // Settings › Tags); re-read whenever the inbox comes back into view so edits show up.
+  useEffect(() => {
+    if (subView !== 'inbox') return;
+    InboxService.whatsappContacts()
+      .then((list) => setContactsMissing(list.filter((n) => n.state === 'missing')))
+      .catch(() => undefined);
+  }, [subView]);
   useEffect(() => {
     if (subView !== 'inbox') return;
     InboxService.getDeskPrefs()
@@ -1754,6 +1772,22 @@ export default function InboxDashboard({
 
   function removeTag(tag: string) {
     setTags((selectedConv.tags ?? []).filter((t) => t !== tag));
+  }
+
+  // Ask WhatsApp for the phone's contacts again; Meta only agrees soon after connecting, else reconnect.
+  function bringInContacts() {
+    const number = contactsMissing[0];
+    if (!number || contactsAsk.busy) return;
+    setContactsAsk({ busy: true, message: '', reconnect: false });
+    InboxService.syncWhatsappContacts(number.external_account_id)
+      .then((r) => {
+        setContactsAsk({ busy: false, message: r.message, reconnect: !r.ok });
+        if (r.ok)
+          setContactsMissing((list) => list.filter((n) => n.external_account_id !== number.external_account_id));
+      })
+      .catch(() =>
+        setContactsAsk({ busy: false, message: "Couldn't reach WhatsApp just now. Try again.", reconnect: false })
+      );
   }
 
   function toggleStar() {
@@ -2979,6 +3013,36 @@ export default function InboxDashboard({
           )}
         </div>
       )}
+      {selectedConv.channel === 'whatsapp' && (contactsMissing.length > 0 || contactsAsk.message) && (
+        <div
+          role="status"
+          style={{
+            color: '#5C5460',
+            background: '#FFF8E6',
+            border: '1px solid #F3DFA6',
+            borderRadius: 8,
+            padding: '6px 10px',
+          }}
+        >
+          {contactsAsk.message ? (
+            contactsAsk.message
+          ) : (
+            <>
+              <strong>Jane doesn&apos;t know your phone contacts yet,</strong> so she may answer friends and family.
+            </>
+          )}
+          {contactsMissing.length > 0 && !contactsAsk.reconnect && (
+            <button type="button" onClick={bringInContacts} disabled={contactsAsk.busy} style={stripButton}>
+              {contactsAsk.busy ? 'Asking WhatsApp…' : 'Bring in my contacts'}
+            </button>
+          )}
+          {contactsAsk.reconnect && (
+            <button type="button" onClick={() => setSubView('connections')} style={stripButton}>
+              Reconnect WhatsApp
+            </button>
+          )}
+        </div>
+      )}
       {!selectedConv.aiBlocked && selectedConv.janeOff && (
         <div
           role="status"
@@ -2991,7 +3055,11 @@ export default function InboxDashboard({
           }}
         >
           <strong>Jane is off in this chat:</strong> {selectedConv.janeOff.text}. Your own replies work as normal.
-          {selectedConv.janeOff.label ? (
+          {selectedConv.janeOff.auto && selectedConv.janeOff.label ? (
+            <button type="button" onClick={() => removeTag(selectedConv.janeOff?.label ?? '')} style={stripButton}>
+              They&apos;re a customer
+            </button>
+          ) : selectedConv.janeOff.label ? (
             <button type="button" onClick={() => setSubView('tags')} style={stripButton}>
               Label settings
             </button>
@@ -3789,9 +3857,24 @@ export default function InboxDashboard({
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => setTagAdding(true)} style={{ ...deskButton, height: 28, marginTop: 8 }}>
-          + Add tag
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          {/* One tap for the two labels that keep Jane out of a chat that isn't a customer's. */}
+          {!(selectedConv.tags ?? []).some((t) => QUICK_LABELS.includes(t)) &&
+            QUICK_LABELS.map((label) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => addTag(label)}
+                title={`Not a customer? Label this chat ${label} and Jane stays out of it`}
+                style={{ ...deskButton, height: 28 }}
+              >
+                + {label}
+              </button>
+            ))}
+          <button type="button" onClick={() => setTagAdding(true)} style={{ ...deskButton, height: 28 }}>
+            + Add tag
+          </button>
+        </div>
       )}
       <div style={{ height: 1, background: '#F1EBEE', margin: '14px 0' }} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
