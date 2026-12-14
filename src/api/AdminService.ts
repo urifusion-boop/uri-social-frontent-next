@@ -396,7 +396,11 @@ export class AdminService {
     form.append('size', input.size);
     form.append('engines', input.engines.join(','));
     input.images.forEach((f) => form.append('images', f));
-    const response = await UriHttpClient.getClient().post('/api/admin/image-lab/run', form, { timeout: 330000 });
+    const response = await UriHttpClient.getClient().post('/api/admin/image-lab/run', form, {
+      // The client defaults to JSON; the pictures must go as a form, like every other upload.
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 330000,
+    });
     return response.data;
   }
 
