@@ -150,6 +150,46 @@ export interface ModelRetirementItem {
   used_in: Record<string, string[]>;
 }
 
+export type ImageLabEngine = 'gpt' | 'seedream';
+export type ImageLabVerdict = ImageLabEngine | 'same';
+export interface ImageLabResult {
+  url?: string;
+  cost?: number | null;
+  seconds?: number;
+  model?: string;
+  error?: string;
+}
+export interface ImageLabRun {
+  id: string;
+  at: string;
+  by: string;
+  prompt: string;
+  size: string;
+  engines: ImageLabEngine[];
+  references: string[];
+  results: Partial<Record<ImageLabEngine, ImageLabResult>>;
+  verdict: ImageLabVerdict | null;
+}
+export interface ImageLabTally {
+  gpt: number;
+  seedream: number;
+  same: number;
+  judged: number;
+  both_runs: number;
+  gpt_cost: number;
+  seedream_cost: number;
+}
+export interface ImageLabStatus {
+  seedream_ready: boolean;
+  gpt_models: { new_picture: string; with_pictures: string };
+  seedream_model: string;
+  used_today: number;
+  daily_limit: number;
+  sizes: string[];
+  max_references: number;
+  tally: ImageLabTally;
+}
+
 export interface ModelRetirementReport {
   run_at: string;
   checked_on: string;
@@ -335,6 +375,42 @@ export class AdminService {
 
   static async dismissPlatformAlert(kind: string): Promise<{ alert: PlatformAlert }> {
     const response = await UriHttpClient.getClient().post(`/api/admin/alerts/${encodeURIComponent(kind)}/dismiss`);
+    return response.data;
+  }
+
+  /** Admin Image test page: status, tally and the recent tests. */
+  static async getImageLab(): Promise<{ status: ImageLabStatus; runs: ImageLabRun[] }> {
+    const response = await UriHttpClient.getClient().get('/api/admin/image-lab');
+    return response.data;
+  }
+
+  /** Send the same request to the chosen image models at once (10-60 seconds). */
+  static async runImageLab(input: {
+    prompt: string;
+    size: string;
+    engines: ImageLabEngine[];
+    images: File[];
+  }): Promise<{ run: ImageLabRun; status: ImageLabStatus }> {
+    const form = new FormData();
+    form.append('prompt', input.prompt);
+    form.append('size', input.size);
+    form.append('engines', input.engines.join(','));
+    input.images.forEach((f) => form.append('images', f));
+    const response = await UriHttpClient.getClient().post('/api/admin/image-lab/run', form, { timeout: 330000 });
+    return response.data;
+  }
+
+  /** Record which picture looked better (null clears it). */
+  static async judgeImageLab(
+    runId: string,
+    verdict: ImageLabVerdict | null
+  ): Promise<{ run: ImageLabRun; tally: ImageLabTally }> {
+    const response = await UriHttpClient.getClient().post(
+      `/api/admin/image-lab/runs/${encodeURIComponent(runId)}/verdict`,
+      {
+        verdict,
+      }
+    );
     return response.data;
   }
 
