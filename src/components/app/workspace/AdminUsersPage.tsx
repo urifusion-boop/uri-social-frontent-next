@@ -9,6 +9,8 @@
 import { useEffect, useState, useCallback, useRef, Fragment } from 'react';
 import GoogleUriAccountsPanel from './GoogleUriAccountsPanel';
 import AiModelsPanel from './AiModelsPanel';
+import ImageLabPanel from './ImageLabPanel';
+import { IS_PRODUCTION } from '@/src/configs/env.config';
 import { useAuth } from '@/src/providers/AuthProvider';
 import {
   AdminService,
@@ -195,7 +197,9 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
   const { isAdminUser, isAdminStatusPending } = useAuth();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<'stats' | 'all-users' | 'recent' | 'access-codes' | 'google-ads' | 'ai-models'>('stats');
+  const [activeTab, setActiveTab] = useState<
+    'stats' | 'all-users' | 'recent' | 'access-codes' | 'google-ads' | 'ai-models' | 'image-test'
+  >('stats');
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [platformAlerts, setPlatformAlerts] = useState<PlatformAlert[]>([]);
   const [dismissingAlert, setDismissingAlert] = useState<string | null>(null);
@@ -453,49 +457,53 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
           flexShrink: 0,
         }}
       >
-        {(['stats', 'all-users', 'recent', 'access-codes', 'google-ads', 'ai-models'] as const).map((tab) => {
-          const labels = {
-            stats: 'Overview',
-            'all-users': 'All Users',
-            recent: 'Recent Signups',
-            'access-codes': 'Access Codes',
-            'google-ads': 'Google Ads accounts',
-            'ai-models': 'AI models',
-          };
-          const active = activeTab === tab;
-          return (
-            <button
-              key={tab}
-              onClick={() => {
-                setActiveTab(tab);
-                setCurrentPage(1);
-              }}
-              style={{
-                background: active ? 'rgba(194,24,91,.06)' : 'transparent',
-                color: active ? '#AD1457' : '#666',
-                border: 'none',
-                borderBottom: active ? '2px solid #AD1457' : '2px solid transparent',
-                padding: '14px 20px',
-                fontSize: 13,
-                fontWeight: active ? 700 : 600,
-                cursor: 'pointer',
-                transition: 'all .2s',
-              }}
-              onMouseEnter={(e) => {
-                if (!active) {
-                  e.currentTarget.style.background = 'rgba(0,0,0,.03)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!active) {
-                  e.currentTarget.style.background = 'transparent';
-                }
-              }}
-            >
-              {labels[tab]}
-            </button>
-          );
-        })}
+        {(['stats', 'all-users', 'recent', 'access-codes', 'google-ads', 'ai-models', 'image-test'] as const)
+          // The image model test spends OpenAI credit: staging only.
+          .filter((tab) => !(IS_PRODUCTION && tab === 'image-test'))
+          .map((tab) => {
+            const labels = {
+              stats: 'Overview',
+              'all-users': 'All Users',
+              recent: 'Recent Signups',
+              'access-codes': 'Access Codes',
+              'google-ads': 'Google Ads accounts',
+              'ai-models': 'AI models',
+              'image-test': 'Image test',
+            };
+            const active = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                onClick={() => {
+                  setActiveTab(tab);
+                  setCurrentPage(1);
+                }}
+                style={{
+                  background: active ? 'rgba(194,24,91,.06)' : 'transparent',
+                  color: active ? '#AD1457' : '#666',
+                  border: 'none',
+                  borderBottom: active ? '2px solid #AD1457' : '2px solid transparent',
+                  padding: '14px 20px',
+                  fontSize: 13,
+                  fontWeight: active ? 700 : 600,
+                  cursor: 'pointer',
+                  transition: 'all .2s',
+                }}
+                onMouseEnter={(e) => {
+                  if (!active) {
+                    e.currentTarget.style.background = 'rgba(0,0,0,.03)';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!active) {
+                    e.currentTarget.style.background = 'transparent';
+                  }
+                }}
+              >
+                {labels[tab]}
+              </button>
+            );
+          })}
       </div>
 
       {/* Content */}
@@ -841,6 +849,13 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
         {activeTab === 'ai-models' && (
           <div style={{ maxWidth: 1200, margin: '0 auto' }}>
             <AiModelsPanel />
+          </div>
+        )}
+
+        {/* Same image request to GPT and Seedream, side by side */}
+        {activeTab === 'image-test' && !IS_PRODUCTION && (
+          <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+            <ImageLabPanel />
           </div>
         )}
       </div>
