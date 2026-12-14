@@ -17,7 +17,7 @@ export interface InboxConversationDTO {
   source_post_id: string;
   source_ad_id: string;
   /** Why Jane stays out of this chat, or null. */
-  jane_off?: { code: string; label: string; text: string } | null;
+  jane_off?: { code: string; label: string; text: string; auto?: boolean } | null;
   /** The column a person moved it to, '' when Uri decides. */
   queue?: string;
   lead_stage?: string;
@@ -452,6 +452,24 @@ export type WhatsAppNumber = {
 const whatsappNumbers = async (): Promise<WhatsAppNumber[]> =>
   (await UriHttpClient.getClient().get('/inbox/whatsapp/numbers')).data?.numbers ?? [];
 
+/** Has the phone shared who the owner already knows? Only numbers kept in the WhatsApp Business app. */
+export type WhatsAppContacts = {
+  external_account_id: string;
+  name: string;
+  display_phone_number: string;
+  state: 'shared' | 'waiting' | 'missing';
+  known: number;
+  problem: string;
+};
+
+const whatsappContacts = async (): Promise<WhatsAppContacts[]> =>
+  (await UriHttpClient.getClient().get('/inbox/whatsapp/contacts')).data?.numbers ?? [];
+
+const syncWhatsappContacts = async (
+  phoneNumberId: string
+): Promise<WhatsAppContacts & { ok: boolean; message: string }> =>
+  (await UriHttpClient.getClient().post(`/inbox/whatsapp/contacts/${encodeURIComponent(phoneNumberId)}/sync`)).data;
+
 const whatsappTemplates = async (conversationId: string): Promise<WhatsAppTemplate[]> =>
   (await UriHttpClient.getClient().get(`/inbox/conversations/${conversationId}/whatsapp-templates`)).data?.templates ??
   [];
@@ -643,6 +661,8 @@ export const InboxService = {
   whatsappConfig,
   connectWhatsApp,
   whatsappNumbers,
+  whatsappContacts,
+  syncWhatsappContacts,
   unlinkChannel,
   whatsappTemplates,
   sendWhatsAppTemplate,
