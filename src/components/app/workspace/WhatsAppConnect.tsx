@@ -10,6 +10,11 @@ import { useAuth } from '@/src/providers/AuthProvider';
  * Facebook, picks or creates its WhatsApp Business account and confirms the number in
  * Meta's own popup. Meta posts the account and number ids back to this window and
  * returns a code; the backend exchanges it and registers the number as a channel.
+ *
+ * Phones (iPhone Safari above all) only let a page open a window straight from a tap. So the
+ * settings and Facebook's script are loaded when this dialog opens, and the tap calls FB.login
+ * with nothing awaited first. If Meta's window still doesn't appear (pop-ups blocked), the dialog
+ * says so after a few seconds and offers Try again / Cancel instead of waiting forever.
  */
 
 type FbLogin = (cb: (r: { authResponse?: { code?: string } | null }) => void, opts: Record<string, unknown>) => void;
@@ -66,6 +71,45 @@ export function WhatsAppConnect({
   const [connected, setConnected] = useState<{ id: string; label: string } | null>(null);
   const [number, setNumber] = useState<WhatsAppNumber | null>(null);
   const session = useRef<{ waba_id?: string; phone_number_id?: string }>({});
+  // Facebook's sign-in, ready before the tap (see the note at the top).
+  const [fb, setFb] = useState<{ sdk: FbSdk; cfg: { config_id: string } } | null>(null);
+  const [fbState, setFbState] = useState<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
+  const [slow, setSlow] = useState(false); // Meta's window hasn't answered for a while
+  const attempt = useRef(0); // the current try; a stale Meta answer is ignored
+  const [tries, setTries] = useState(0);
+
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      try {
+        const cfg = await InboxService.whatsappConfig();
+        if (!cfg.available) {
+          if (!stop) setFbState('unavailable');
+          return;
+        }
+        const sdk = await loadSdk(cfg.app_id, cfg.graph_version);
+        if (!stop) {
+          setFb({ sdk, cfg });
+          setFbState('ready');
+        }
+      } catch {
+        if (!stop) setFbState('failed');
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, []);
+
+  // Meta's window answers within seconds once open. No answer at all usually means it never opened.
+  useEffect(() => {
+    if (!busy || manual) {
+      setSlow(false);
+      return;
+    }
+    const t = setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(t);
+  }, [busy, manual, tries]);
 
   useEffect(() => {
     function onMessage(ev: MessageEvent) {
@@ -119,19 +163,28 @@ export function WhatsAppConnect({
     });
   }
 
-  async function start() {
-    setBusy(true);
+  // Must stay synchronous up to FB.login: an await before it loses the tap and phones block the window.
+  function start() {
     setError('');
+    if (!fb) {
+      setError(
+        fbState === 'unavailable'
+          ? "WhatsApp connection isn't available right now. Please try again later or contact support."
+          : fbState === 'failed'
+            ? "Couldn't load Facebook's sign-in. Check your connection, then close this window and open it again."
+            : "Facebook's sign-in is still loading. Give it a moment and tap again."
+      );
+      return;
+    }
+    const mine = ++attempt.current;
+    setTries((t) => t + 1);
+    setSlow(false);
+    setBusy(true);
+    const { sdk: FB, cfg } = fb;
     try {
-      const cfg = await InboxService.whatsappConfig();
-      if (!cfg.available) {
-        setError("WhatsApp connection isn't available right now. Please try again later or contact support.");
-        setBusy(false);
-        return;
-      }
-      const FB = await loadSdk(cfg.app_id, cfg.graph_version);
       FB.login(
         (r) => {
+          if (mine !== attempt.current) return; // an attempt the user already gave up on
           const code = r.authResponse?.code;
           const { waba_id, phone_number_id } = session.current;
           if (!code || !waba_id || !phone_number_id) {
@@ -160,6 +213,13 @@ export function WhatsAppConnect({
     }
   }
 
+  // Give up on a window that never opened or was left open, so the dialog is never stuck.
+  function stopWaiting() {
+    attempt.current += 1;
+    setBusy(false);
+    setSlow(false);
+  }
+
   async function connectById() {
     setBusy(true);
     setError('');
@@ -177,7 +237,8 @@ export function WhatsAppConnect({
   }
 
   function close() {
-    if (busy) return;
+    if (busy && manual) return; // a direct connect is in flight
+    if (busy) stopWaiting();
     if (connected) onConnected(connected.label);
     else onClose();
   }
@@ -358,24 +419,84 @@ export function WhatsAppConnect({
               <li>Enter the code WhatsApp sends to that number.</li>
             </ol>
             {!manual ? (
-              <button
-                type="button"
-                onClick={start}
-                disabled={busy}
-                style={{
-                  background: green,
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: 10,
-                  padding: '11px 14px',
-                  fontWeight: 800,
-                  fontSize: 14,
-                  cursor: busy ? 'default' : 'pointer',
-                  opacity: busy ? 0.7 : 1,
-                }}
-              >
-                {busy ? 'Finish in the Meta window…' : 'Continue with Facebook'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={start}
+                  disabled={busy || fbState === 'loading'}
+                  style={{
+                    background: green,
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 10,
+                    padding: '11px 14px',
+                    fontWeight: 800,
+                    fontSize: 14,
+                    cursor: busy || fbState === 'loading' ? 'default' : 'pointer',
+                    opacity: busy || fbState === 'loading' ? 0.7 : 1,
+                  }}
+                >
+                  {busy
+                    ? 'Finish in the Meta window…'
+                    : fbState === 'loading'
+                      ? 'Getting Facebook ready…'
+                      : 'Continue with Facebook'}
+                </button>
+                {busy && slow && (
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      color: '#555',
+                      lineHeight: 1.5,
+                      background: '#FFF8E6',
+                      border: '1px solid #F3DFA6',
+                      borderRadius: 10,
+                      padding: '10px 12px',
+                    }}
+                  >
+                    <b style={{ color: '#1a1a1a' }}>Don&apos;t see Meta&apos;s window?</b> Your browser may have blocked
+                    it. On iPhone, turn off Settings → Safari → Block Pop-ups. Other phones: allow pop-ups for
+                    urisocial.com. Then tap Try again.
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopWaiting();
+                          start();
+                        }}
+                        style={{
+                          background: green,
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '7px 12px',
+                          fontWeight: 700,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Try again
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopWaiting}
+                        style={{
+                          background: '#fff',
+                          color: '#333',
+                          border: '1px solid rgba(0,0,0,.15)',
+                          borderRadius: 8,
+                          padding: '7px 12px',
+                          fontWeight: 700,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <input
