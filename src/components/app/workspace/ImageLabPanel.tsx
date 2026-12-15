@@ -150,7 +150,8 @@ function RunCard({
           {run.references.length === 1 ? '' : 's'} sent in ·{' '}
           {run.source === 'app' ? (
             <strong style={{ color: C.pink }}>
-              From the app ({run.endpoint === 'edit' ? 'with pictures' : 'new picture'}, Brand Playbook request)
+              From the app ({run.endpoint === 'edit' ? 'with pictures' : 'new picture'},{' '}
+              {run.stage === 'finished' ? 'finished, with logo' : 'before logo'})
             </strong>
           ) : (
             run.by
@@ -255,7 +256,7 @@ function TwinCard({
           <div style={{ fontSize: 13, color: C.body, marginTop: 4, lineHeight: 1.5 }}>
             1. Turn this on. 2. Make a picture in the app as usual (Create a post, regenerate, or edit with a photo). 3.
             Come back here: the same picture from GPT and from Seedream appears below within a minute, both built from
-            the brand&apos;s Playbook. Logos are added later, so neither picture shows one.
+            the brand&apos;s Playbook and finished the same way, logo included.
           </div>
           <div style={{ fontSize: 13, marginTop: 8 }}>
             {on ? (
