@@ -968,6 +968,7 @@ export default function InboxDashboard({
     message: '',
     reconnect: false,
   });
+  const [labelAnswerBusy, setLabelAnswerBusy] = useState(false);
   const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
   // Quick replies and tag presets are saved to the brand (Messaging › Quick Replies and
   // Settings › Tags); re-read whenever the inbox comes back into view so edits show up.
@@ -1671,7 +1672,6 @@ export default function InboxDashboard({
     }
   }
 
-  const [labelAnswerBusy, setLabelAnswerBusy] = useState(false);
   async function answerLabelSuggestion(accept: boolean) {
     if (!selectedId || labelAnswerBusy) return;
     setLabelAnswerBusy(true);
