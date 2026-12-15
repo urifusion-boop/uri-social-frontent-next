@@ -18,6 +18,8 @@ export interface InboxConversationDTO {
   source_ad_id: string;
   /** Why Jane stays out of this chat, or null. */
   jane_off?: { code: string; label: string; text: string; auto?: boolean } | null;
+  /** Jane thinks this is a Personal/Team chat and holds her reply until the owner answers. */
+  label_suggestion?: { label: string; why: string } | null;
   /** The column a person moved it to, '' when Uri decides. */
   queue?: string;
   lead_stage?: string;
@@ -185,6 +187,14 @@ const listMessages = async (conversationId: string): Promise<InboxMessageDTO[]> 
 // suggestionId marks a reply that started from the agent's draft, so URI can tell
 // a draft sent as-is from one an agent rewrote.
 // Let URI auto-reply in this conversation again after a team member had taken it over.
+// The owner's answer to Jane's Personal/Team suggestion: yes labels the chat, no means a customer.
+const answerLabelSuggestion = async (conversationId: string, accept: boolean): Promise<{ tags: string[] }> => {
+  const res = await UriHttpClient.getClient().post(`/inbox/conversations/${conversationId}/label-suggestion`, {
+    accept,
+  });
+  return res.data;
+};
+
 const handBack = async (conversationId: string): Promise<void> => {
   await UriHttpClient.getClient().post(`/inbox/conversations/${conversationId}/hand-back`, {});
 };
@@ -670,6 +680,7 @@ export const InboxService = {
   listMessages,
   sendReply,
   handBack,
+  answerLabelSuggestion,
   regenerateSuggestion,
   correctClassification,
   listRules,
