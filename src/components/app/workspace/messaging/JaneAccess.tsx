@@ -1,8 +1,14 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
-import { InboxService, type DeskPrefs, type JaneRepliesTo, type KnownPerson } from '@/src/api/InboxService';
+import { Search, X } from 'lucide-react';
+import {
+  InboxService,
+  type DeskPrefs,
+  type JaneRepliesTo,
+  type KnownPerson,
+  type PersonToPick,
+} from '@/src/api/InboxService';
 import { MSG_FONT, MSG_MUTED, MSG_PINK } from './MessagingHeader';
 import { Btn, Field, Label, Muted, Toggle, apiError } from './ui';
 
@@ -39,6 +45,19 @@ export default function JaneAccess({ tags }: { tags: string[] }) {
   const [label, setLabel] = useState('Personal');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pickQ, setPickQ] = useState('');
+  const [toPick, setToPick] = useState<PersonToPick[] | null>(null);
+  const [picked, setPicked] = useState<Record<string, PersonToPick>>({});
+  const [typing, setTyping] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      InboxService.listPeopleToPick(pickQ)
+        .then((r) => setToPick(r.people))
+        .catch(() => setToPick([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [pickQ, people]);
 
   useEffect(() => {
     InboxService.getDeskPrefs()
@@ -75,11 +94,21 @@ export default function JaneAccess({ tags }: { tags: string[] }) {
     save({
       label_rules: [...prefs.label_rules.filter((r) => r.label.toLowerCase() !== t.toLowerCase()), { label: t, jane }],
     });
+  const pickedList = Object.values(picked);
+  const toggle = (p: PersonToPick) =>
+    setPicked((cur) => {
+      const next = { ...cur };
+      if (next[p.phone]) delete next[p.phone];
+      else next[p.phone] = p;
+      return next;
+    });
   const add = async () => {
     setBusy(true);
     try {
-      setPeople((await InboxService.addPeople(draft, label)).people);
+      const picks = pickedList.map((p) => ({ phone: p.phone, name: p.name }));
+      setPeople((await InboxService.addPeople(typing ? draft : '', label, picks)).people);
       setDraft('');
+      setPicked({});
       setError('');
     } catch (e) {
       setError(apiError(e, "Couldn't add those numbers."));
@@ -184,15 +213,87 @@ export default function JaneAccess({ tags }: { tags: string[] }) {
       </Section>
 
       <Section
-        title="People you already know"
-        sub="Add WhatsApp numbers and Jane will have the right label from their very first message."
+        title="Label people"
+        sub="Tick people who have chatted with you or are in your phone, choose a label and tap Add. Jane follows that label from their next message."
       >
-        <Field
-          value={draft}
-          onChange={setDraft}
-          multiline
-          placeholder={'One per line, for example:\nGloria 0803 123 4567\nNaomi +234 803 000 1111'}
-        />
+        <div style={{ position: 'relative' }}>
+          <Search
+            size={14}
+            style={{ position: 'absolute', left: 10, top: 10, color: MSG_MUTED, pointerEvents: 'none' }}
+          />
+          <Field value={pickQ} onChange={setPickQ} placeholder="Search by name or number" style={{ paddingLeft: 30 }} />
+        </div>
+        <div style={{ border: '1px solid #F1EBEE', borderRadius: 10, marginTop: 8, maxHeight: 280, overflowY: 'auto' }}>
+          {toPick === null && <Muted style={{ padding: '10px 12px' }}>Loading…</Muted>}
+          {toPick?.length === 0 && (
+            <Muted style={{ padding: '10px 12px' }}>
+              {pickQ
+                ? 'Nobody matches. Type their number below instead.'
+                : 'Nobody yet. People appear here once they chat with your WhatsApp number, or once your phone shares its contacts.'}
+            </Muted>
+          )}
+          {toPick?.map((p, i) => {
+            const on = !!picked[p.phone];
+            const current = p.label || p.tags[0] || '';
+            return (
+              <label
+                key={p.phone}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '8px 12px',
+                  borderTop: i ? '1px solid #F6F1F4' : 'none',
+                  fontSize: 12.5,
+                  color: '#2A2230',
+                  cursor: 'pointer',
+                  background: on ? '#FFF5FA' : undefined,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() => toggle(p)}
+                  style={{ accentColor: MSG_PINK, width: 15, height: 15, margin: 0 }}
+                />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  {p.name && <b style={{ fontWeight: 600 }}>{p.name} </b>}
+                  <span style={{ color: p.name ? MSG_MUTED : undefined }}>+{p.phone}</span>
+                  <span style={{ display: 'block', fontSize: 11, color: MSG_MUTED, marginTop: 1 }}>
+                    {p.chatted_here ? 'Chatted with you here' : 'In your phone'}
+                  </span>
+                </span>
+                {current && <span style={{ fontSize: 12, color: MSG_MUTED }}>{current}</span>}
+              </label>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => setTyping((v) => !v)}
+          style={{
+            border: 'none',
+            background: 'none',
+            padding: 0,
+            marginTop: 8,
+            fontSize: 12,
+            color: MSG_PINK,
+            cursor: 'pointer',
+            fontFamily: MSG_FONT,
+          }}
+        >
+          {typing ? 'Hide' : "Someone who hasn't messaged yet? Type their number"}
+        </button>
+        {typing && (
+          <div style={{ marginTop: 6 }}>
+            <Field
+              value={draft}
+              onChange={setDraft}
+              multiline
+              placeholder={'One per line, for example:\nGloria 0803 123 4567\nNaomi +234 803 000 1111'}
+            />
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <select
             aria-label="Label for these people"
@@ -217,10 +318,11 @@ export default function JaneAccess({ tags }: { tags: string[] }) {
               </option>
             ))}
           </select>
-          <Btn onClick={add} disabled={busy || !draft.trim()}>
-            Add
+          <Btn onClick={add} disabled={busy || (!pickedList.length && !(typing && draft.trim()))}>
+            {pickedList.length ? `Add ${pickedList.length} as ${label}` : 'Add'}
           </Btn>
         </div>
+        {people.length > 0 && <Label style={{ marginTop: 14 }}>Already labelled</Label>}
         {people.length > 0 && (
           <div
             style={{ border: '1px solid #F1EBEE', borderRadius: 10, marginTop: 10, maxHeight: 260, overflowY: 'auto' }}

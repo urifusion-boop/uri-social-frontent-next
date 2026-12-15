@@ -589,6 +589,17 @@ export interface LabelRule {
   jane: boolean;
 }
 export type JaneRepliesTo = 'everyone' | 'new_people' | 'ads_only';
+/** Someone the business can label without typing a number: a WhatsApp chat in Onebox, or a phone contact. */
+export interface PersonToPick {
+  phone: string;
+  name: string;
+  label: string;
+  tags: string[];
+  chatted_here: boolean;
+  in_phone: boolean;
+  last_at: string | null;
+}
+
 export interface KnownPerson {
   phone: string;
   name: string;
@@ -638,8 +649,14 @@ const saveDeskPrefs = async (change: Partial<DeskPrefs>): Promise<DeskPrefs> =>
   (await UriHttpClient.getClient().put('/inbox/desk/prefs', change)).data;
 const listPeople = async (): Promise<{ people: KnownPerson[]; phone_contacts: number }> =>
   (await UriHttpClient.getClient().get('/inbox/desk/people')).data;
-const addPeople = async (people: string, label: string): Promise<{ added: number; people: KnownPerson[] }> =>
-  (await UriHttpClient.getClient().post('/inbox/desk/people', { people, label })).data;
+const addPeople = async (
+  people: string,
+  label: string,
+  picked: { phone: string; name?: string }[] = []
+): Promise<{ added: number; people: KnownPerson[] }> =>
+  (await UriHttpClient.getClient().post('/inbox/desk/people', { people, label, picked })).data;
+const listPeopleToPick = async (q = ''): Promise<{ people: PersonToPick[]; total: number }> =>
+  (await UriHttpClient.getClient().get('/inbox/desk/people/candidates', { params: { q } })).data;
 const removePerson = async (phone: string): Promise<{ people: KnownPerson[] }> =>
   (await UriHttpClient.getClient().delete(`/inbox/desk/people/${phone}`)).data;
 const quickReplyUsed = async (replyId: string): Promise<void> => {
@@ -662,6 +679,7 @@ export const InboxService = {
   saveDeskPrefs,
   listPeople,
   addPeople,
+  listPeopleToPick,
   removePerson,
   quickReplyUsed,
   listAudience,

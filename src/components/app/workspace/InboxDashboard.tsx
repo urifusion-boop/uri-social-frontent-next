@@ -918,6 +918,7 @@ export default function InboxDashboard({
   const [leadFormNotes, setLeadFormNotes] = useState('');
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkTag, setBulkTag] = useState('');
   // ?view=connections is where a Meta connect started from the inbox lands back.
   // The sidebar's own Automated Messaging dropdown (Connections/Insights/Brand
   // Voice/AI Usage/Inbox Settings) links here the same way, so every sub-view
@@ -1928,6 +1929,45 @@ export default function InboxDashboard({
           `${failed} conversation${failed === 1 ? '' : 's'} couldn't be marked completed.`,
           ToastTypeEnum.Error
         );
+    });
+  }
+
+  /** Put one tag on every selected chat (Personal, Team or any other), keeping the tags they already have. */
+  function bulkAddTag(tag: string) {
+    const t = tag.trim();
+    const ids = Array.from(selectedIds);
+    if (!t || !ids.length) return;
+    const byId = new Map(conversations.map((c) => [c.id, c.tags ?? []]));
+    const changes = ids
+      .map((id) => ({ id, before: byId.get(id) ?? [] }))
+      .filter((x) => !x.before.includes(t))
+      .map((x) => ({ ...x, next: [...x.before, t] }));
+    setTagOverrides((prev) => {
+      const next = { ...prev };
+      changes.forEach((x) => (next[x.id] = x.next));
+      return next;
+    });
+    setBulkTag('');
+    exitSelectMode();
+    Promise.allSettled(changes.map((x) => InboxService.updateDesk(x.id, { tags: x.next }))).then((r) => {
+      const failed = changes.filter((_, i) => r[i].status === 'rejected');
+      if (failed.length) {
+        setTagOverrides((prev) => {
+          const next = { ...prev };
+          failed.forEach((x) => (next[x.id] = x.before));
+          return next;
+        });
+        ToastService.showToast(
+          `${failed.length} conversation${failed.length === 1 ? '' : 's'} couldn't be tagged. Try again.`,
+          ToastTypeEnum.Error
+        );
+      } else {
+        ToastService.showToast(
+          `Tagged ${ids.length} conversation${ids.length === 1 ? '' : 's'} ${t}.`,
+          ToastTypeEnum.Success
+        );
+      }
+      refreshConversations(); // a label may turn Jane off in these chats: show it now
     });
   }
 
@@ -4799,6 +4839,30 @@ export default function InboxDashboard({
             >
               Mark resolved
             </button>
+            <select
+              aria-label="Tag the selected conversations"
+              disabled={selectedIds.size === 0}
+              value={bulkTag}
+              onChange={(e) => bulkAddTag(e.target.value)}
+              style={{
+                flex: '0 0 auto',
+                padding: '7px 10px',
+                borderRadius: 8,
+                border: '1px solid rgba(0,0,0,.1)',
+                background: '#fff',
+                fontSize: 12,
+                fontWeight: 700,
+                color: selectedIds.size === 0 ? '#ccc' : '#AD1457',
+                fontFamily: FONT,
+              }}
+            >
+              <option value="">Tag as…</option>
+              {tagPresets.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 
@@ -5668,6 +5732,25 @@ export default function InboxDashboard({
                   >
                     Mark as completed
                   </button>
+                  <select
+                    aria-label="Tag the selected conversations"
+                    disabled={selectedIds.size === 0}
+                    value={bulkTag}
+                    onChange={(e) => bulkAddTag(e.target.value)}
+                    style={{
+                      ...deskButton,
+                      height: 28,
+                      fontFamily: FONT,
+                      cursor: selectedIds.size === 0 ? 'default' : 'pointer',
+                    }}
+                  >
+                    <option value="">Tag as…</option>
+                    {tagPresets.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                   <button type="button" onClick={exitSelectMode} style={{ ...deskButton, height: 28 }}>
                     Cancel
                   </button>
