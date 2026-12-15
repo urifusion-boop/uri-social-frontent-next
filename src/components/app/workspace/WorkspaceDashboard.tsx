@@ -5013,6 +5013,7 @@ const PerformancePage = ({
   const [error, setError] = useState(false);
   const [days, setDays] = useState(30);
   const [expandedPost, setExpandedPost] = useState<string | null>(null);
+  const [openPlatform, setOpenPlatform] = useState<string | null>(null);
   const [accountData, setAccountData] = useState<AccountMetricsData | null>(null);
   const [accountLoading, setAccountLoading] = useState(false);
   const [accountError, setAccountError] = useState(false);
@@ -5049,6 +5050,149 @@ const PerformancePage = ({
 
   // A total of nothing read is unknown, not zero.
   const stat = (n: number) => (data?.summary.total_posts === 0 ? '—' : fmt(n));
+
+  // One post row (preview, numbers, expandable detail). `scope` keeps a post that appears in two
+  // lists from expanding in both.
+  const postDate = (iso?: string) => {
+    const d = iso ? new Date(iso) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+  };
+  const renderPost = (post: PerformancePost, scope: string) => {
+    const rowKey = `${scope}:${post.draft_id}`;
+    const noStats = post.has_stats === false;
+    return (
+      <div key={rowKey}>
+        <div
+          onClick={noStats ? undefined : () => setExpandedPost(expandedPost === rowKey ? null : rowKey)}
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 10,
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: '1px solid #f0eeec',
+            cursor: noStats ? 'default' : 'pointer',
+            background: expandedPost === rowKey ? '#fdf8fc' : '#fafaf8',
+          }}
+        >
+          {post.image_url || post.cover_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={post.image_url || post.cover_url || ''}
+              alt=""
+              style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 7,
+                background: (PLATFORM_COLORS[post.platform] ?? '#666') + '18',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 14,
+                flexShrink: 0,
+              }}
+            >
+              {platformIcon[post.platform] ?? '🌐'}
+            </div>
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 12.5,
+                color: '#374151',
+                lineHeight: 1.45,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {post.content_preview || '(No preview)'}
+            </div>
+            <div style={{ display: 'flex', gap: 12, marginTop: 5 }}>
+              {(noStats
+                ? []
+                : [
+                    ['👁', fmt(post.impressions)],
+                    ['❤️', fmt(post.likes)],
+                    ['💬', fmt(post.comments)],
+                    ['🔁', fmt(post.shares)],
+                    ...(post.saves ? [['🔖', fmt(post.saves)]] : []),
+                  ]
+              ).map(([ic, v]) => (
+                <span key={ic as string} style={{ fontSize: 11.5, color: '#666' }}>
+                  {ic} {v}
+                </span>
+              ))}
+              {noStats && <span style={{ fontSize: 11.5, color: '#999' }}>No stats yet</span>}
+              {postDate(post.published_at) && (
+                <span style={{ fontSize: 11, color: '#bbb' }}>{postDate(post.published_at)}</span>
+              )}
+              <span style={{ marginLeft: 'auto', fontSize: 11, color: '#C2185B', fontWeight: 700 }}>
+                {noStats ? '' : post.engagement_rate != null ? `${post.engagement_rate}%` : '—'}
+              </span>
+            </div>
+          </div>
+        </div>
+        {expandedPost === rowKey && (
+          <div
+            style={{
+              padding: '10px 12px 12px',
+              background: '#fdf8fc',
+              borderRadius: '0 0 10px 10px',
+              border: '1px solid #f0eeec',
+              borderTop: 'none',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            {[
+              ['Views', fmt(post.views)],
+              ['Reach', fmt(post.reach)],
+              ...(post.saves ? [['Saves', fmt(post.saves)]] : []),
+              ...(post.clicks ? [['Link Clicks', fmt(post.clicks)]] : []),
+              ['Engagement Rate', post.engagement_rate != null ? `${post.engagement_rate}%` : '—'],
+            ].map(([l, v]) => (
+              <div key={l as string} style={{ flex: '1 1 80px' }}>
+                <div
+                  style={{
+                    fontSize: 10.5,
+                    color: '#bbb',
+                    textTransform: 'uppercase',
+                    letterSpacing: 0.4,
+                    marginBottom: 2,
+                  }}
+                >
+                  {l}
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#111' }}>{v}</div>
+              </div>
+            ))}
+            {post.post_url && (
+              <a
+                href={post.post_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  flexBasis: '100%',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#C2185B',
+                  textDecoration: 'none',
+                }}
+              >
+                View on {post.platform} ↗
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const statCard = (label: string, value: string | number, sub?: string, color = '#111', tip?: string) => (
     <div style={{ padding: '14px 16px', background: '#fff', borderRadius: 12, border: '1px solid #edecea' }}>
@@ -5362,55 +5506,97 @@ const PerformancePage = ({
                       {Object.entries(data.by_platform)
                         .filter(([pl]) => pl !== 'linkedin')
                         .map(([pl, stats]) => (
-                          <div key={pl} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <div key={pl}>
                             <div
-                              style={{
-                                width: 32,
-                                height: 32,
-                                borderRadius: 8,
-                                background: (PLATFORM_COLORS[pl] ?? '#666') + '18',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 16,
-                                flexShrink: 0,
+                              role="button"
+                              tabIndex={0}
+                              aria-expanded={openPlatform === pl}
+                              onClick={() => setOpenPlatform(openPlatform === pl ? null : pl)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setOpenPlatform(openPlatform === pl ? null : pl);
+                                }
                               }}
+                              style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
                             >
-                              {platformIcon[pl] ?? '🌐'}
-                            </div>
-                            <div style={{ flex: 1 }}>
                               <div
                                 style={{
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: (PLATFORM_COLORS[pl] ?? '#666') + '18',
                                   display: 'flex',
                                   alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  marginBottom: 3,
+                                  justifyContent: 'center',
+                                  fontSize: 16,
+                                  flexShrink: 0,
                                 }}
                               >
-                                <span
-                                  style={{ fontSize: 13, fontWeight: 700, color: '#111', textTransform: 'capitalize' }}
-                                >
-                                  {pl}
-                                </span>
-                                <span style={{ fontSize: 12, color: '#999' }}>
-                                  {stats.published === undefined
-                                    ? `${stats.posts} post${stats.posts !== 1 ? 's' : ''}`
-                                    : `${stats.published} published · ${stats.posts} with stats`}
-                                </span>
+                                {platformIcon[pl] ?? '🌐'}
                               </div>
-                              {stats.posts > 0 ? (
-                                <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap' }}>
-                                  {platformMetricRows(stats).map(([l, v]) => (
-                                    <div key={l}>
-                                      <span style={{ fontSize: 11, color: '#bbb' }}>{l} </span>
-                                      <span style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>{v}</span>
-                                    </div>
-                                  ))}
+                              <div style={{ flex: 1 }}>
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    marginBottom: 3,
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      fontSize: 13,
+                                      fontWeight: 700,
+                                      color: '#111',
+                                      textTransform: 'capitalize',
+                                    }}
+                                  >
+                                    {pl}
+                                  </span>
+                                  <span style={{ fontSize: 12, color: '#999' }}>
+                                    {stats.published === undefined
+                                      ? `${stats.posts} post${stats.posts !== 1 ? 's' : ''}`
+                                      : `${stats.published} published · ${stats.posts} with stats`}
+                                    <span style={{ marginLeft: 8, color: '#C2185B' }}>
+                                      {openPlatform === pl ? '▲' : '▼'}
+                                    </span>
+                                  </span>
                                 </div>
-                              ) : (
-                                <div style={{ fontSize: 12, color: '#bbb' }}>No stats yet</div>
-                              )}
+                                {stats.posts > 0 ? (
+                                  <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap' }}>
+                                    {platformMetricRows(stats).map(([l, v]) => (
+                                      <div key={l}>
+                                        <span style={{ fontSize: 11, color: '#bbb' }}>{l} </span>
+                                        <span style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>{v}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div style={{ fontSize: 12, color: '#bbb' }}>No stats yet</div>
+                                )}
+                              </div>
                             </div>
+                            {openPlatform === pl && (
+                              <div
+                                style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '10px 0 4px 44px' }}
+                              >
+                                {(() => {
+                                  const platformPosts = (data.posts ?? []).filter((post) => post.platform === pl);
+                                  if (data.posts === undefined) {
+                                    return (
+                                      <div style={{ fontSize: 12, color: '#bbb' }}>
+                                        Post list isn&apos;t available yet.
+                                      </div>
+                                    );
+                                  }
+                                  if (platformPosts.length === 0) {
+                                    return <div style={{ fontSize: 12, color: '#bbb' }}>No posts in this range.</div>;
+                                  }
+                                  return platformPosts.map((post) => renderPost(post, `platform-${pl}`));
+                                })()}
+                              </div>
+                            )}
                           </div>
                         ))}
                     </div>
@@ -5540,131 +5726,7 @@ const PerformancePage = ({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {data.top_posts
                       .filter((post: PerformancePost) => post.platform !== 'linkedin')
-                      .map((post: PerformancePost) => (
-                        <div key={post.draft_id}>
-                          <div
-                            onClick={() => setExpandedPost(expandedPost === post.draft_id ? null : post.draft_id)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'flex-start',
-                              gap: 10,
-                              padding: '10px 12px',
-                              borderRadius: 10,
-                              border: '1px solid #f0eeec',
-                              cursor: 'pointer',
-                              background: expandedPost === post.draft_id ? '#fdf8fc' : '#fafaf8',
-                            }}
-                          >
-                            {post.image_url || post.cover_url ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={post.image_url || post.cover_url || ''}
-                                alt=""
-                                style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
-                              />
-                            ) : (
-                              <div
-                                style={{
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: 7,
-                                  background: (PLATFORM_COLORS[post.platform] ?? '#666') + '18',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 14,
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {platformIcon[post.platform] ?? '🌐'}
-                              </div>
-                            )}
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div
-                                style={{
-                                  fontSize: 12.5,
-                                  color: '#374151',
-                                  lineHeight: 1.45,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {post.content_preview || '(No preview)'}
-                              </div>
-                              <div style={{ display: 'flex', gap: 12, marginTop: 5 }}>
-                                {[
-                                  ['👁', fmt(post.impressions)],
-                                  ['❤️', fmt(post.likes)],
-                                  ['💬', fmt(post.comments)],
-                                  ['🔁', fmt(post.shares)],
-                                  ...(post.saves ? [['🔖', fmt(post.saves)]] : []),
-                                ].map(([ic, v]) => (
-                                  <span key={ic as string} style={{ fontSize: 11.5, color: '#666' }}>
-                                    {ic} {v}
-                                  </span>
-                                ))}
-                                <span style={{ marginLeft: 'auto', fontSize: 11, color: '#C2185B', fontWeight: 700 }}>
-                                  {post.engagement_rate != null ? `${post.engagement_rate}%` : '—'}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          {expandedPost === post.draft_id && (
-                            <div
-                              style={{
-                                padding: '10px 12px 12px',
-                                background: '#fdf8fc',
-                                borderRadius: '0 0 10px 10px',
-                                border: '1px solid #f0eeec',
-                                borderTop: 'none',
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                gap: 8,
-                              }}
-                            >
-                              {[
-                                ['Views', fmt(post.views)],
-                                ['Reach', fmt(post.reach)],
-                                ...(post.saves ? [['Saves', fmt(post.saves)]] : []),
-                                ...(post.clicks ? [['Link Clicks', fmt(post.clicks)]] : []),
-                                ['Engagement Rate', post.engagement_rate != null ? `${post.engagement_rate}%` : '—'],
-                              ].map(([l, v]) => (
-                                <div key={l as string} style={{ flex: '1 1 80px' }}>
-                                  <div
-                                    style={{
-                                      fontSize: 10.5,
-                                      color: '#bbb',
-                                      textTransform: 'uppercase',
-                                      letterSpacing: 0.4,
-                                      marginBottom: 2,
-                                    }}
-                                  >
-                                    {l}
-                                  </div>
-                                  <div style={{ fontSize: 15, fontWeight: 800, color: '#111' }}>{v}</div>
-                                </div>
-                              ))}
-                              {post.post_url && (
-                                <a
-                                  href={post.post_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  style={{
-                                    flexBasis: '100%',
-                                    fontSize: 12,
-                                    fontWeight: 700,
-                                    color: '#C2185B',
-                                    textDecoration: 'none',
-                                  }}
-                                >
-                                  View on {post.platform} ↗
-                                </a>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                      .map((post: PerformancePost) => renderPost(post, 'top'))}
                   </div>
                 </div>
               )}

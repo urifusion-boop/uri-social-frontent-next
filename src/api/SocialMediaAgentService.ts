@@ -2045,6 +2045,7 @@ export interface PerformancePost {
   impressions: number;
   reach: number;
   engagement_rate: number;
+  has_stats?: boolean; // false for a published post whose numbers could not be read
   // Present when the platform reports them (Instagram saves, Facebook link clicks) or the post
   // could be matched to its live post (TikTok / Instagram / Facebook direct connections).
   saves?: number;
@@ -2106,6 +2107,7 @@ export interface PerformanceData {
   by_platform: Record<string, PerformancePlatformSummary>;
   by_account?: PerformanceAccountSummary[];
   top_posts: PerformancePost[];
+  posts?: PerformancePost[]; // every post published through URI in the range, newest first
   insights?: CalendarPerformanceData; // same date range and brand as the rest of the response
   notices?: PerformanceNotice[];
 }
