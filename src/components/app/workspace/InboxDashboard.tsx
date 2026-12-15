@@ -335,6 +335,7 @@ interface Conversation {
   aiBlocked?: { code: string; reason: string };
   /** why Jane stays out of this chat: its label, or who the brand lets her reply to */
   janeOff?: { code: string; label: string; text: string; auto?: boolean };
+  labelSuggestion?: { label: string; why: string };
   /** the column a person moved this chat to; without one, Uri picks it */
   savedQueue?: QueueKey;
   lastDirection?: string;
@@ -630,6 +631,7 @@ function toConversation(dto: InboxConversationDTO): Conversation {
     leadValue: dto.lead_value ?? null,
     tags: dto.tags ?? [],
     janeOff: dto.jane_off ?? undefined,
+    labelSuggestion: dto.label_suggestion ?? undefined,
     savedQueue: (dto.queue as QueueKey) || undefined,
     messages: dto.kind === 'dm' ? [] : undefined,
     comments: dto.kind === 'comment' ? [] : undefined,
@@ -966,6 +968,7 @@ export default function InboxDashboard({
     message: '',
     reconnect: false,
   });
+  const [labelAnswerBusy, setLabelAnswerBusy] = useState(false);
   const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
   // Quick replies and tag presets are saved to the brand (Messaging › Quick Replies and
   // Settings › Tags); re-read whenever the inbox comes back into view so edits show up.
@@ -1666,6 +1669,20 @@ export default function InboxDashboard({
       setAgentError(detail || "Couldn't draft a reply right now.");
     } finally {
       setDrafting(false);
+    }
+  }
+
+  async function answerLabelSuggestion(accept: boolean) {
+    if (!selectedId || labelAnswerBusy) return;
+    setLabelAnswerBusy(true);
+    setAgentError('');
+    try {
+      await InboxService.answerLabelSuggestion(selectedId, accept);
+      await refreshConversations();
+    } catch {
+      setAgentError("Couldn't save your answer. Try again.");
+    } finally {
+      setLabelAnswerBusy(false);
     }
   }
 
@@ -3070,39 +3087,77 @@ export default function InboxDashboard({
           )}
         </div>
       )}
-      {!selectedConv.aiBlocked && !selectedConv.janeOff && agentInfo?.needsHuman && agentInfo.handoffReason && (
+      {!selectedConv.aiBlocked && !selectedConv.janeOff && selectedConv.labelSuggestion && (
         <div
+          role="status"
           style={{
-            color: '#7A4B00',
-            background: '#FFF7E6',
-            border: '1px solid #F5D9A8',
+            color: '#5C1638',
+            background: 'rgba(194,24,91,.06)',
+            border: '1px solid rgba(194,24,91,.25)',
             borderRadius: 8,
             padding: '6px 10px',
           }}
         >
-          <strong>Not sent automatically:</strong> {agentInfo.handoffReason}. Check the draft below and send it
-          yourself. Auto-replies only send when URI is sure the reply is right.
-          {/(team member|assigned)/i.test(agentInfo.handoffReason) && (
-            <button
-              type="button"
-              onClick={handBackToJane}
-              style={{
-                marginLeft: 8,
-                padding: '3px 10px',
-                borderRadius: 999,
-                border: '1px solid #C2185B',
-                background: '#fff',
-                color: '#C2185B',
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: 'pointer',
-              }}
-            >
-              Hand back to Jane
-            </button>
-          )}
+          <strong>
+            Jane thinks this is a {selectedConv.labelSuggestion.label === 'Personal' ? 'personal' : 'team'} chat
+          </strong>
+          {selectedConv.labelSuggestion.why ? ` (${selectedConv.labelSuggestion.why.replace(/\.$/, '')})` : ''}, so she
+          held her reply. Nothing was sent to them.
+          <button
+            type="button"
+            disabled={labelAnswerBusy}
+            onClick={() => answerLabelSuggestion(true)}
+            style={stripButton}
+          >
+            Mark as {selectedConv.labelSuggestion.label}
+          </button>
+          <button
+            type="button"
+            disabled={labelAnswerBusy}
+            onClick={() => answerLabelSuggestion(false)}
+            style={stripButton}
+          >
+            No, it&apos;s a customer
+          </button>
         </div>
       )}
+      {!selectedConv.aiBlocked &&
+        !selectedConv.janeOff &&
+        !selectedConv.labelSuggestion &&
+        agentInfo?.needsHuman &&
+        agentInfo.handoffReason && (
+          <div
+            style={{
+              color: '#7A4B00',
+              background: '#FFF7E6',
+              border: '1px solid #F5D9A8',
+              borderRadius: 8,
+              padding: '6px 10px',
+            }}
+          >
+            <strong>Not sent automatically:</strong> {agentInfo.handoffReason}. Check the draft below and send it
+            yourself. Auto-replies only send when URI is sure the reply is right.
+            {/(team member|assigned)/i.test(agentInfo.handoffReason) && (
+              <button
+                type="button"
+                onClick={handBackToJane}
+                style={{
+                  marginLeft: 8,
+                  padding: '3px 10px',
+                  borderRadius: 999,
+                  border: '1px solid #C2185B',
+                  background: '#fff',
+                  color: '#C2185B',
+                  fontWeight: 700,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                Hand back to Jane
+              </button>
+            )}
+          </div>
+        )}
       {agentError && <div style={{ color: '#C62828' }}>{agentError}</div>}
     </div>
   );
@@ -4423,6 +4478,23 @@ export default function InboxDashboard({
                                   />
                                 )}
                                 {item.name}
+                                {item.labelSuggestion && (
+                                  <span
+                                    title="Jane thinks this chat isn't a customer. Open it to decide."
+                                    style={{
+                                      marginLeft: 6,
+                                      padding: '1px 6px',
+                                      borderRadius: 999,
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                      color: '#C2185B',
+                                      background: 'rgba(194,24,91,.08)',
+                                      verticalAlign: 1,
+                                    }}
+                                  >
+                                    Suggested: {item.labelSuggestion.label}
+                                  </span>
+                                )}
                               </span>
                               <span style={{ fontSize: 11, color: '#8A8290', flex: '0 0 auto' }}>{item.time}</span>
                             </span>
@@ -5691,6 +5763,23 @@ export default function InboxDashboard({
                                   />
                                 )}
                                 {item.name}
+                                {item.labelSuggestion && (
+                                  <span
+                                    title="Jane thinks this chat isn't a customer. Open it to decide."
+                                    style={{
+                                      marginLeft: 6,
+                                      padding: '1px 6px',
+                                      borderRadius: 999,
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                      color: '#C2185B',
+                                      background: 'rgba(194,24,91,.08)',
+                                      verticalAlign: 1,
+                                    }}
+                                  >
+                                    Suggested: {item.labelSuggestion.label}
+                                  </span>
+                                )}
                               </span>
                               <span style={{ fontSize: 11, color: '#8A8290', flex: '0 0 auto' }}>{item.time}</span>
                             </span>
