@@ -5269,7 +5269,7 @@ const PerformancePage = ({
                   stat(data.summary.total_reach),
                   undefined,
                   '#111',
-                  'Number of unique people who saw at least one of your posts — unlike Impressions, each person is counted only once'
+                  "Each post's reach added together. Someone who saw several of your posts is counted once per post, so this can be higher than the number of different people you reached"
                 )}
                 {statCard(
                   'Engagement',
