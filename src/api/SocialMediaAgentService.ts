@@ -2031,6 +2031,7 @@ export interface PerformancePost {
   impressions: number;
   reach: number;
   engagement_rate: number;
+  account_key?: string | null; // the By Account row this post is counted in ("platform:account id")
   has_stats?: boolean; // false for a published post whose numbers could not be read
   // Present when the platform reports them (Instagram saves, Facebook link clicks) or the post
   // could be matched to its live post (TikTok / Instagram / Facebook direct connections).

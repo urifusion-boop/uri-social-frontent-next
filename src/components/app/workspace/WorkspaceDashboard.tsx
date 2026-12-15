@@ -5014,6 +5014,8 @@ const PerformancePage = ({
   const [days, setDays] = useState(30);
   const [expandedPost, setExpandedPost] = useState<string | null>(null);
   const [openPlatform, setOpenPlatform] = useState<string | null>(null);
+  const [openAccount, setOpenAccount] = useState<string | null>(null);
+  const toggleAccount = (key: string) => setOpenAccount((cur) => (cur === key ? null : key));
   const [accountData, setAccountData] = useState<AccountMetricsData | null>(null);
   const [accountLoading, setAccountLoading] = useState(false);
   const [accountError, setAccountError] = useState(false);
@@ -5636,66 +5638,108 @@ const PerformancePage = ({
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {accounts.map((acc) => (
-                        <div
-                          key={`${acc.platform}:${acc.account_id ?? 'unattributed'}`}
-                          style={{ display: 'flex', gap: 12 }}
-                        >
+                        <div key={`${acc.platform}:${acc.account_id ?? 'unattributed'}`}>
                           <div
-                            style={{
-                              width: 32,
-                              height: 32,
-                              borderRadius: 8,
-                              background: (PLATFORM_COLORS[acc.platform] ?? '#666') + '18',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: 16,
-                              flexShrink: 0,
+                            role="button"
+                            tabIndex={0}
+                            aria-expanded={openAccount === `${acc.platform}:${acc.account_id ?? 'unattributed'}`}
+                            onClick={() => toggleAccount(`${acc.platform}:${acc.account_id ?? 'unattributed'}`)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                toggleAccount(`${acc.platform}:${acc.account_id ?? 'unattributed'}`);
+                              }
                             }}
+                            style={{ display: 'flex', gap: 12, cursor: 'pointer' }}
                           >
-                            {platformIcon[acc.platform] ?? '🌐'}
-                          </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
                             <div
                               style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: 8,
+                                background: (PLATFORM_COLORS[acc.platform] ?? '#666') + '18',
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 8,
-                                marginBottom: 3,
+                                justifyContent: 'center',
+                                fontSize: 16,
+                                flexShrink: 0,
                               }}
                             >
-                              <span
+                              {platformIcon[acc.platform] ?? '🌐'}
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div
                                 style={{
-                                  fontSize: 13,
-                                  fontWeight: 700,
-                                  color: '#111',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                  marginBottom: 3,
                                 }}
                               >
-                                {acc.account_name}
-                                <span style={{ fontWeight: 500, color: '#bbb', textTransform: 'capitalize' }}>
-                                  {' '}
-                                  · {acc.platform}
+                                <span
+                                  style={{
+                                    fontSize: 13,
+                                    fontWeight: 700,
+                                    color: '#111',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {acc.account_name}
+                                  <span style={{ fontWeight: 500, color: '#bbb', textTransform: 'capitalize' }}>
+                                    {' '}
+                                    · {acc.platform}
+                                  </span>
                                 </span>
-                              </span>
-                              <span style={{ fontSize: 12, color: '#999', flexShrink: 0 }}>{acc.posts} with stats</span>
-                            </div>
-                            {acc.posts > 0 ? (
-                              <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap' }}>
-                                {platformMetricRows(acc).map(([l, v]) => (
-                                  <div key={l}>
-                                    <span style={{ fontSize: 11, color: '#bbb' }}>{l} </span>
-                                    <span style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>{v}</span>
-                                  </div>
-                                ))}
+                                <span style={{ fontSize: 12, color: '#999', flexShrink: 0 }}>
+                                  {acc.posts} with stats
+                                  <span style={{ marginLeft: 8, color: '#C2185B' }}>
+                                    {openAccount === `${acc.platform}:${acc.account_id ?? 'unattributed'}` ? '▲' : '▼'}
+                                  </span>
+                                </span>
                               </div>
-                            ) : (
-                              <div style={{ fontSize: 12, color: '#bbb' }}>No posts with stats in this range</div>
-                            )}
+                              {acc.posts > 0 ? (
+                                <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap' }}>
+                                  {platformMetricRows(acc).map(([l, v]) => (
+                                    <div key={l}>
+                                      <span style={{ fontSize: 11, color: '#bbb' }}>{l} </span>
+                                      <span style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>{v}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: 12, color: '#bbb' }}>No posts with stats in this range</div>
+                              )}
+                            </div>
                           </div>
+                          {openAccount === `${acc.platform}:${acc.account_id ?? 'unattributed'}` && (
+                            <div
+                              style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '10px 0 4px 44px' }}
+                            >
+                              {(() => {
+                                if (data.posts === undefined) {
+                                  return (
+                                    <div style={{ fontSize: 12, color: '#bbb' }}>
+                                      Post list isn&apos;t available yet.
+                                    </div>
+                                  );
+                                }
+                                const accountPosts = data.posts.filter(
+                                  (post) => post.account_key === `${acc.platform}:${acc.account_id ?? 'unattributed'}`
+                                );
+                                if (accountPosts.length === 0) {
+                                  return (
+                                    <div style={{ fontSize: 12, color: '#bbb' }}>
+                                      No posts with stats in this range.
+                                    </div>
+                                  );
+                                }
+                                return accountPosts.map((post) => renderPost(post, `account-${acc.platform}`));
+                              })()}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
