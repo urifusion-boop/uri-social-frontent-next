@@ -172,6 +172,8 @@ export interface ImageLabRun {
   /** 'app' when twin mode copied this picture from the app's own request. */
   source?: string;
   endpoint?: 'edit' | 'generate';
+  /** 'finished': GPT's final picture against Seedream's with the same logo step; 'raw': both before the logo. */
+  stage?: 'finished' | 'raw';
 }
 export interface ImageLabTwin {
   on: boolean;
