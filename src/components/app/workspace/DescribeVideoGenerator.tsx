@@ -442,7 +442,13 @@ export default function DescribeVideoGenerator({ onGoToDrafts }: { onGoToDrafts?
     if (idea.length < 3 || expanding) return;
     setExpanding(true);
     try {
-      const res = await SocialMediaAgentService.expandVideoPrompt({ idea, platform, duration_seconds: duration });
+      const res = await SocialMediaAgentService.expandVideoPrompt({
+        idea,
+        platform,
+        duration_seconds: duration,
+        // so the brief can describe the attached product the way it really looks
+        reference_images: images.slice(0, 3).map((img) => img.dataUrl),
+      });
       if (res.status && res.responseData?.expanded_prompt) {
         setBriefBeforeExpand(idea);
         setBrief(res.responseData.expanded_prompt);
