@@ -13,6 +13,7 @@ import {
   ImageLabResult,
   ImageLabRun,
   ImageLabStatus,
+  ImageLabTwin,
   ImageLabVerdict,
 } from '@/src/api/AdminService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -146,7 +147,14 @@ function RunCard({
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12.5, color: C.muted }}>
         <span>
           {fmtWhen(run.at)} · {SIZE_LABEL[run.size] ?? run.size} · {run.references.length} picture
-          {run.references.length === 1 ? '' : 's'} sent in · {run.by}
+          {run.references.length === 1 ? '' : 's'} sent in ·{' '}
+          {run.source === 'app' ? (
+            <strong style={{ color: C.pink }}>
+              From the app ({run.endpoint === 'edit' ? 'with pictures' : 'new picture'}, Brand Playbook request)
+            </strong>
+          ) : (
+            run.by
+          )}
         </span>
         {run.verdict && (
           <span style={{ color: C.green, fontWeight: 700 }}>
@@ -213,6 +221,87 @@ function RunCard({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function TwinCard({
+  twin,
+  ready,
+  onChange,
+  onRefresh,
+}: {
+  twin?: ImageLabTwin;
+  ready: boolean;
+  onChange: (minutes: number) => Promise<void>;
+  onRefresh: () => Promise<void>;
+}) {
+  const [minutes, setMinutes] = useState(30);
+  const [busy, setBusy] = useState(false);
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const on = !!twin?.on;
+  return (
+    <div style={{ ...card, marginBottom: 14, borderColor: on ? C.green : undefined }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 660 }}>
+          <div style={{ fontSize: 14, fontWeight: 800 }}>Test with the Brand Playbook</div>
+          <div style={{ fontSize: 13, color: C.body, marginTop: 4, lineHeight: 1.5 }}>
+            Turn this on, then make pictures in the app as usual for any brand on staging: Create, regenerate, edit or
+            ads. Each picture Uri asks GPT for is also sent to Seedream with exactly the same request, built from that
+            brand&apos;s Playbook (visual styles, colours, fonts, logo) and the photos you uploaded. Both appear below
+            to judge, usually within a minute. You see the pictures straight from each model, before Uri adds the logo.
+            Seedream costs about 2–5¢ a picture; the app&apos;s own GPT picture costs what it always does.
+          </div>
+          <div style={{ fontSize: 13, marginTop: 8 }}>
+            {on ? (
+              <span style={{ color: C.green, fontWeight: 700 }}>
+                On until {twin?.until ? fmtWhen(twin.until) : '—'} (up to {twin?.max} pictures)
+              </span>
+            ) : (
+              <span style={{ color: C.muted }}>Off</span>
+            )}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {on ? (
+            <button style={btn(false, busy)} disabled={busy} onClick={() => act(() => onChange(0))}>
+              Turn off
+            </button>
+          ) : (
+            <>
+              <select
+                value={minutes}
+                onChange={(e) => setMinutes(Number(e.target.value))}
+                style={{ padding: '8px 10px', borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 13 }}
+                aria-label="How long"
+              >
+                {[15, 30, 60, 120].map((m) => (
+                  <option key={m} value={m}>
+                    {m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}`}
+                  </option>
+                ))}
+              </select>
+              <button
+                style={btn(true, busy || !ready)}
+                disabled={busy || !ready}
+                onClick={() => act(() => onChange(minutes))}
+              >
+                Turn on
+              </button>
+            </>
+          )}
+          <button style={btn(false, busy)} disabled={busy} onClick={() => act(onRefresh)}>
+            Refresh list
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -290,6 +379,22 @@ export default function ImageLabPanel() {
     }
   };
 
+  const setTwin = async (minutes: number) => {
+    try {
+      const d = await AdminService.setImageTwin(minutes);
+      setStatus((st) => (st ? { ...st, twin: d.twin } : st));
+      setRunError('');
+    } catch (e) {
+      setRunError(errText(e, "Couldn't change the Brand Playbook test."));
+    }
+  };
+  const twinOn = !!status?.twin?.on;
+  useEffect(() => {
+    if (!twinOn) return;
+    const timer = setInterval(load, 20000);
+    return () => clearInterval(timer);
+  }, [twinOn, load]);
+
   const t = status?.tally;
   const saving = t && t.gpt_cost > 0 ? Math.round((1 - t.seedream_cost / t.gpt_cost) * 100) : null;
 
@@ -352,6 +457,8 @@ export default function ImageLabPanel() {
         )}
         {loadError && <div style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{loadError}</div>}
       </div>
+
+      <TwinCard twin={status?.twin} ready={!!status?.seedream_ready} onChange={setTwin} onRefresh={load} />
 
       <div style={card}>
         <label style={{ fontSize: 13, fontWeight: 700 }} htmlFor="image-lab-prompt">

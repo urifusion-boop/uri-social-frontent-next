@@ -169,6 +169,14 @@ export interface ImageLabRun {
   references: string[];
   results: Partial<Record<ImageLabEngine, ImageLabResult>>;
   verdict: ImageLabVerdict | null;
+  /** 'app' when twin mode copied this picture from the app's own request. */
+  source?: string;
+  endpoint?: 'edit' | 'generate';
+}
+export interface ImageLabTwin {
+  on: boolean;
+  until: string | null;
+  max: number;
 }
 export interface ImageLabTally {
   gpt: number;
@@ -188,6 +196,7 @@ export interface ImageLabStatus {
   sizes: string[];
   max_references: number;
   tally: ImageLabTally;
+  twin?: ImageLabTwin;
 }
 
 export interface ModelRetirementReport {
@@ -415,6 +424,12 @@ export class AdminService {
         verdict,
       }
     );
+    return response.data;
+  }
+
+  /** Twin mode: pictures the app makes are also made by Seedream (minutes 0 turns it off). */
+  static async setImageTwin(minutes: number): Promise<{ twin: ImageLabTwin }> {
+    const response = await UriHttpClient.getClient().post('/api/admin/image-lab/twin', { minutes });
     return response.data;
   }
 
