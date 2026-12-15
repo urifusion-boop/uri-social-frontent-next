@@ -253,11 +253,9 @@ function TwinCard({
         <div style={{ maxWidth: 660 }}>
           <div style={{ fontSize: 14, fontWeight: 800 }}>Test with the Brand Playbook</div>
           <div style={{ fontSize: 13, color: C.body, marginTop: 4, lineHeight: 1.5 }}>
-            Turn this on, then make pictures in the app as usual for any brand on staging: Create, regenerate, edit or
-            ads. Each picture Uri asks GPT for is also sent to Seedream with exactly the same request, built from that
-            brand&apos;s Playbook (visual styles, colours, fonts, logo) and the photos you uploaded. Both appear below
-            to judge, usually within a minute. You see the pictures straight from each model, before Uri adds the logo.
-            Seedream costs about 2–5¢ a picture; the app&apos;s own GPT picture costs what it always does.
+            1. Turn this on. 2. Make a picture in the app as usual (Create a post, regenerate, or edit with a photo). 3.
+            Come back here: the same picture from GPT and from Seedream appears below within a minute, both built from
+            the brand&apos;s Playbook. Logos are added later, so neither picture shows one.
           </div>
           <div style={{ fontSize: 13, marginTop: 8 }}>
             {on ? (
@@ -405,8 +403,8 @@ export default function ImageLabPanel() {
           <div>
             <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: -0.2 }}>Image test — GPT vs Seedream</div>
             <div style={{ fontSize: 13, color: C.body, marginTop: 4, maxWidth: 640 }}>
-              Both models get exactly the same request at the same time. Customers are not affected. GPT runs use OpenAI
-              credit, so tests are limited per day.
+              Both models get exactly the same request at the same time. GPT runs use OpenAI credit, so tests are
+              limited per day.
             </div>
           </div>
           {status && (
