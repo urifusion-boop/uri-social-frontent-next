@@ -274,7 +274,9 @@ export default function SettingsPage({
       </>
     ) : section === 'tags' ? (
       <>
-        <Title sub="Quick-add options shown in the conversation tag picker.">Tags</Title>
+        <Title sub="Labels you can put on a chat, like Personal or VIP. Add your own here, then choose below whether Jane replies in chats with each label.">
+          Tags
+        </Title>
         <TagsEditor />
       </>
     ) : (
