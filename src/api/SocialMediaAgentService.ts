@@ -542,6 +542,7 @@ export interface ExpandVideoPromptPayload {
   idea: string;
   platform?: string;
   duration_seconds?: number;
+  reference_images?: string[]; // attached photos (data URLs) the brief should describe
 }
 
 export interface ContentDraft {
