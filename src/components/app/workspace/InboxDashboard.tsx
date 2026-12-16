@@ -46,7 +46,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { TeamMember } from '@/src/api/InboxService';
+import type { InboxHoursNow, TeamMember } from '@/src/api/InboxService';
 
 /*
  * Unified Social Inbox — a tab inside WorkspaceDashboard (PAGES.messages),
@@ -459,6 +459,12 @@ function buildGroups(items: Conversation[], mode: GroupMode): ConversationGroup[
 
 // ─── Small shared style helpers ─────────────────────────────────────────────
 const FONT = "'Urbanist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+
+// "18:00" → "6pm", "09:30" → "9:30am": the business's own clock time, as people say it.
+function fmtClock(t: string): string {
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, '0')}` : ''}${h >= 12 ? 'pm' : 'am'}`;
+}
 
 function pillStyle(active: boolean): CSSProperties {
   return {
@@ -969,6 +975,8 @@ export default function InboxDashboard({
     message: '',
     reconnect: false,
   });
+  // Outside business hours Jane leaves messages for the owner: say so where they'd otherwise wonder why.
+  const [hoursNow, setHoursNow] = useState<{ hoursNow: InboxHoursNow | null; autoReply: boolean } | null>(null);
   const [labelAnswerBusy, setLabelAnswerBusy] = useState(false);
   const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
   // Quick replies and tag presets are saved to the brand (Messaging › Quick Replies and
@@ -978,6 +986,16 @@ export default function InboxDashboard({
     InboxService.whatsappContacts()
       .then((list) => setContactsMissing(list.filter((n) => n.state === 'missing')))
       .catch(() => undefined);
+  }, [subView]);
+  useEffect(() => {
+    if (subView !== 'inbox') return;
+    const load = () =>
+      InboxService.getHoursNow()
+        .then(setHoursNow)
+        .catch(() => undefined);
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => clearInterval(t);
   }, [subView]);
   useEffect(() => {
     if (subView !== 'inbox') return;
@@ -3068,6 +3086,42 @@ export default function InboxDashboard({
               See Onebox plans
             </button>
           )}
+        </div>
+      )}
+      {hoursNow?.autoReply && hoursNow.hoursNow && !hoursNow.hoursNow.open && (
+        <div
+          role="status"
+          style={{
+            color: '#5C5460',
+            background: '#F3F0FA',
+            border: '1px solid #DCD3F0',
+            borderRadius: 8,
+            padding: '6px 10px',
+          }}
+        >
+          <strong>Closed now.</strong> Outside your business hours Jane doesn&apos;t reply by herself, so new messages
+          wait for you
+          {hoursNow.hoursNow.changes_at
+            ? ` until ${fmtClock(hoursNow.hoursNow.changes_at)} ${hoursNow.hoursNow.changes_day === 'today' || hoursNow.hoursNow.changes_day === 'tomorrow' ? hoursNow.hoursNow.changes_day : `on ${hoursNow.hoursNow.changes_day}`}`
+            : ''}
+          .
+          <button
+            type="button"
+            onClick={() => setSubView('automations')}
+            style={{
+              marginLeft: 8,
+              padding: '3px 10px',
+              borderRadius: 999,
+              border: '1px solid #C2185B',
+              background: '#fff',
+              color: '#C2185B',
+              fontWeight: 700,
+              fontSize: 12,
+              cursor: 'pointer',
+            }}
+          >
+            Change hours
+          </button>
         </div>
       )}
       {selectedConv.channel === 'whatsapp' && (contactsMissing.length > 0 || contactsAsk.message) && (

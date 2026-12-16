@@ -337,6 +337,20 @@ const correctClassification = async (
   return r.data;
 };
 
+// Whether the business is inside its own hours right now, and when that next changes (its local time).
+export interface InboxHoursNow {
+  open: boolean;
+  timezone: string;
+  now: string;
+  changes_at?: string;
+  changes_day?: string;
+}
+
+const getHoursNow = async (): Promise<{ hoursNow: InboxHoursNow | null; autoReply: boolean }> => {
+  const r = await UriHttpClient.getClient().get('/inbox/agent/settings');
+  return { hoursNow: r.data.hours_now ?? null, autoReply: Boolean(r.data.settings?.auto_reply_enabled) };
+};
+
 const getAgentSettings = async (): Promise<InboxAgentSettings> => {
   const r = await UriHttpClient.getClient().get('/inbox/agent/settings');
   return r.data.settings;
@@ -712,6 +726,7 @@ export const InboxService = {
   deleteConversationRule,
   previewConversationRules,
   getAgentSettings,
+  getHoursNow,
   saveAgentSettings,
   listKnowledge,
   listKnowledgeGaps,
