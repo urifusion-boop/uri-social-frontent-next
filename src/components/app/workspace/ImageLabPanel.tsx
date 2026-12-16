@@ -14,6 +14,7 @@ import {
   ImageLabRun,
   ImageLabStatus,
   ImageLabTwin,
+  ImageEngineInfo,
   ImageLabVerdict,
 } from '@/src/api/AdminService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -305,6 +306,115 @@ function TwinCard({
   );
 }
 
+// Plain words for why GPT made a picture instead of Seedream.
+const GPT_REASON: Record<string, string> = {
+  error: 'Seedream errored',
+  timeout: 'Seedream took over 45 s',
+  refused: "Seedream's safety filter refused it",
+  out_of_credit: 'OpenRouter out of credit',
+  failing: 'Seedream paused after 3 failures',
+  mask: 'Paint-only-here edit',
+  transparent: 'Transparent background',
+  several_pictures: 'Several pictures at once',
+  too_many_references: 'Over 10 reference photos',
+  no_prompt: 'No instructions',
+};
+
+function engineToday(t: ImageEngineInfo['today']): string {
+  const parts = [`${t.seedream} by Seedream`];
+  const extra: string[] = [];
+  if (t.seedream_cost) extra.push(`$${t.seedream_cost.toFixed(2)}`);
+  if (t.seedream_median_seconds != null) extra.push(`about ${Math.round(t.seedream_median_seconds)} s each`);
+  if (extra.length) parts[0] += ` (${extra.join(', ')})`;
+  const reasons = Object.entries(t.gpt_reasons).map(([k, n]) => `${GPT_REASON[k] ?? k}: ${n}`);
+  parts.push(`${t.gpt} by GPT${reasons.length ? ` (${reasons.join(', ')})` : ''}`);
+  return parts.join(' · ');
+}
+
+function EngineCard() {
+  const [info, setInfo] = useState<ImageEngineInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try {
+      setInfo(await AdminService.getImageEngine());
+      setError('');
+    } catch (e) {
+      setError(errText(e, "Couldn't load which model makes the pictures."));
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const flip = async (main: 'seedream' | 'gpt') => {
+    setBusy(true);
+    try {
+      await AdminService.setImageEngine(main);
+      await load();
+    } catch (e) {
+      setError(errText(e, "Couldn't switch the image model."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const main = info?.engine.main ?? 'gpt';
+  const t = info?.today;
+  return (
+    <div style={{ ...card, marginBottom: 14, borderColor: main === 'seedream' ? C.green : undefined }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 660 }}>
+          <div style={{ fontSize: 14, fontWeight: 800 }}>Main image model for the app</div>
+          <div style={{ fontSize: 13, color: C.body, marginTop: 4, lineHeight: 1.5 }}>
+            With Seedream on, every picture the app makes (posts, edits, ads) tries Seedream first. GPT makes it instead
+            when Seedream fails, is slow or refuses. Videos always use GPT.
+          </div>
+          <div style={{ fontSize: 13, marginTop: 8 }}>
+            {main === 'seedream' ? (
+              <span style={{ color: C.green, fontWeight: 700 }}>
+                Seedream is main, GPT is the backup
+                {info?.engine.paused
+                  ? ` · Seedream paused for now: ${GPT_REASON[info.engine.paused] ?? info.engine.paused}`
+                  : ''}
+              </span>
+            ) : (
+              <span style={{ color: C.muted }}>GPT only</span>
+            )}
+            {info?.engine.set_by ? (
+              <span style={{ color: C.muted }}>
+                {' '}
+                · set by {info.engine.set_by}
+                {info.engine.set_at ? ` ${fmtWhen(info.engine.set_at)}` : ''}
+              </span>
+            ) : null}
+          </div>
+          {t && t.pictures > 0 ? (
+            <div style={{ fontSize: 13, color: C.body, marginTop: 8, lineHeight: 1.6 }}>Today: {engineToday(t)}</div>
+          ) : null}
+          {error ? <div style={{ color: C.red, fontSize: 13, marginTop: 8 }}>{error}</div> : null}
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {main === 'seedream' ? (
+            <button style={btn(false, busy)} disabled={busy} onClick={() => flip('gpt')}>
+              Back to GPT only
+            </button>
+          ) : (
+            <button
+              style={btn(true, busy || !info?.seedream_ready)}
+              disabled={busy || !info?.seedream_ready}
+              onClick={() => flip('seedream')}
+            >
+              Make Seedream main
+            </button>
+          )}
+          <button style={btn(false, busy)} disabled={busy} onClick={load}>
+            Refresh
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ImageLabPanel() {
   const [status, setStatus] = useState<ImageLabStatus | null>(null);
   const [runs, setRuns] = useState<ImageLabRun[]>([]);
@@ -456,6 +566,8 @@ export default function ImageLabPanel() {
         )}
         {loadError && <div style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{loadError}</div>}
       </div>
+
+      <EngineCard />
 
       <TwinCard twin={status?.twin} ready={!!status?.seedream_ready} onChange={setTwin} onRefresh={load} />
 
