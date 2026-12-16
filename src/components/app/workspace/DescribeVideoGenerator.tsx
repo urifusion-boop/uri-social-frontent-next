@@ -30,6 +30,7 @@ import {
 } from '@/src/components/app/workspace/VideoStoryboardGenerator';
 import { useBrandLogo, useLogoChoice } from '@/src/components/app/workspace/useBrandLogo';
 import LogoToggle from '@/src/components/app/workspace/LogoToggle';
+import { useSceneRetry } from '@/src/components/app/workspace/useSceneRetry';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import ConfirmDialog from '@/src/components/app/workspace/ConfirmDialog';
@@ -832,6 +833,15 @@ export default function DescribeVideoGenerator({ onGoToDrafts }: { onGoToDrafts?
   const cantAfford = priced && quote?.sufficient === false;
   const creditWord = (n: number) => `${n} credit${n === 1 ? '' : 's'}`;
 
+  // A scene that failed can be made again on its own, without redoing the ones that worked.
+  const { retryScene, retryError, retryPrices, anyRetrying } = useSceneRetry({
+    videoJob,
+    setVideoJob,
+    outcome: selectedOutcome,
+    voice: selectedVoice,
+    onJob: (job) => saveSession({ videoJob: job }),
+  });
+
   const clipMap: Record<number, VideoClip> = {};
   (videoJob?.clips ?? []).forEach((c) => {
     clipMap[c.scene_number] = c;
@@ -1361,6 +1371,9 @@ export default function DescribeVideoGenerator({ onGoToDrafts }: { onGoToDrafts?
             clipMap={clipMap}
             frameMap={frameMap}
             logo={logoOn ? brandLogo : null}
+            onRetryScene={videoJob && (videoJob.status === 'complete' || videoJob.status === 'failed') ? retryScene : undefined}
+            retryPrices={retryPrices}
+            retryError={retryError}
           />
 
           {/* Video generation section — identical pattern to VideoStoryboardGenerator's,
@@ -1748,21 +1761,21 @@ export default function DescribeVideoGenerator({ onGoToDrafts }: { onGoToDrafts?
                 {!mergedUrl && (
                   <button
                     onClick={handleMerge}
-                    disabled={merging}
+                    disabled={merging || anyRetrying}
                     style={{
                       width: '100%',
                       padding: '13px 0',
                       borderRadius: 10,
-                      background: merging ? '#E5E7EB' : '#0d0e0f',
-                      color: merging ? '#9CA3AF' : '#fff',
+                      background: merging || anyRetrying ? '#E5E7EB' : '#0d0e0f',
+                      color: merging || anyRetrying ? '#9CA3AF' : '#fff',
                       border: 'none',
                       fontSize: 14,
                       fontWeight: 700,
-                      cursor: merging ? 'not-allowed' : 'pointer',
+                      cursor: merging || anyRetrying ? 'not-allowed' : 'pointer',
                       fontFamily: 'inherit',
                     }}
                   >
-                    {merging ? 'Merging clips…' : 'Merge Clips into Single Video'}
+                    {merging ? 'Merging clips…' : anyRetrying ? 'Waiting for the scene being remade…' : 'Merge Clips into Single Video'}
                   </button>
                 )}
 
