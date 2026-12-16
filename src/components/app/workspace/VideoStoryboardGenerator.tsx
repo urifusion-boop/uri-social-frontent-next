@@ -15,6 +15,7 @@ import TikTokPostDialog from './TikTokPostDialog';
 import InstagramMusicPicker from './InstagramMusicPicker';
 import { useBrandLogo, useLogoChoice, logoPlacement, LOGO_WIDTH_PERCENT, type BrandLogo } from './useBrandLogo';
 import LogoToggle from './LogoToggle';
+import { useSceneRetry } from './useSceneRetry';
 import { describePublishJob, resumeTimeMs } from '@/src/utils/publishJobMessage.util';
 import { VIDEO_STYLES, DEFAULT_STYLE_SLUG } from '@/src/data/videoStyles';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -944,6 +945,14 @@ export default function VideoStoryboardGenerator({
     }
   };
 
+  // A scene that failed can be made again on its own, without redoing the ones that worked.
+  const { retryScene, retryError, retryPrices, anyRetrying } = useSceneRetry({
+    videoJob,
+    setVideoJob,
+    outcome: selectedOutcome,
+    voice: selectedVoice,
+  });
+
   const clipMap: Record<number, VideoClip> = {};
   (videoJob?.clips ?? []).forEach((c) => {
     clipMap[c.scene_number] = c;
@@ -1294,6 +1303,9 @@ export default function VideoStoryboardGenerator({
                 clipMap={clipMap}
                 frameMap={frameMap}
                 logo={logoOn ? brandLogo : null}
+                onRetryScene={videoJob && (videoJob.status === 'complete' || videoJob.status === 'failed') ? retryScene : undefined}
+                retryPrices={retryPrices}
+                retryError={retryError}
               />
 
               {/* Video generation section */}
@@ -1574,21 +1586,21 @@ export default function VideoStoryboardGenerator({
                     {!mergedUrl && (
                       <button
                         onClick={handleMerge}
-                        disabled={merging}
+                        disabled={merging || anyRetrying}
                         style={{
                           width: '100%',
                           padding: '13px 0',
                           borderRadius: 10,
-                          background: merging ? '#E5E7EB' : '#0d0e0f',
-                          color: merging ? '#9CA3AF' : '#fff',
+                          background: merging || anyRetrying ? '#E5E7EB' : '#0d0e0f',
+                          color: merging || anyRetrying ? '#9CA3AF' : '#fff',
                           border: 'none',
                           fontSize: 14,
                           fontWeight: 700,
-                          cursor: merging ? 'not-allowed' : 'pointer',
+                          cursor: merging || anyRetrying ? 'not-allowed' : 'pointer',
                           fontFamily: 'inherit',
                         }}
                       >
-                        {merging ? 'Merging clips…' : 'Merge Clips into Single Video'}
+                        {merging ? 'Merging clips…' : anyRetrying ? 'Waiting for the scene being remade…' : 'Merge Clips into Single Video'}
                       </button>
                     )}
 
@@ -2094,12 +2106,20 @@ export function StoryboardResult({
   clipMap,
   frameMap,
   logo = null,
+  onRetryScene,
+  retryPrices,
+  retryError,
 }: {
   storyboard: Storyboard;
   clipMap: Record<number, VideoClip>;
   frameMap: Record<number, string>;
   /** The logo to preview on each scene card: null when the owner has none or switched it off. */
   logo?: BrandLogo | null;
+  /** When given, a scene that failed shows a button to make just that scene again. */
+  onRetryScene?: (sceneNumber: number) => void;
+  /** Credits each failed scene costs to redo, by scene number (absent when video is not charged). */
+  retryPrices?: Record<number, number>;
+  retryError?: string;
 }) {
   // Calculate cumulative start time per scene
   const scenesWithTime = storyboard.scenes.reduce<{ scene: StoryboardScene; start: number }[]>((acc, scene) => {
@@ -2125,6 +2145,11 @@ export function StoryboardResult({
         <Chip label="Scenes" value={String(storyboard.scenes.length)} />
         <Chip label="Aspect" value={storyboard.aspect_ratio} />
       </div>
+      {retryError && (
+        <p style={{ fontSize: 12.5, color: '#DC2626', margin: '0 0 10px' }} role="alert">
+          {retryError}
+        </p>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         {scenesWithTime.map(({ scene, start }) => (
           <SceneCard
@@ -2134,6 +2159,8 @@ export function StoryboardResult({
             clip={clipMap[scene.scene_number] ?? null}
             frameUrl={frameMap[scene.scene_number]}
             logo={logo}
+            onRetry={onRetryScene ? () => onRetryScene(scene.scene_number) : undefined}
+            retryPrice={retryPrices?.[scene.scene_number]}
           />
         ))}
       </div>
@@ -2167,12 +2194,18 @@ export function SceneCard({
   clip,
   frameUrl,
   logo,
+  onRetry,
+  retryPrice,
 }: {
   scene: StoryboardScene;
   startTime: number;
   clip: VideoClip | null;
   frameUrl?: string;
   logo?: BrandLogo | null;
+  /** Make just this scene again (offered only when it failed). */
+  onRetry?: () => void;
+  /** Credits that costs, when video is charged. */
+  retryPrice?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
   const endTime = startTime + scene.duration_seconds;
@@ -2309,7 +2342,7 @@ export function SceneCard({
                 Done
               </span>
             )}
-            {clip.error && (
+            {clip.error && !clip.retrying && (
               <span
                 style={{
                   fontSize: 10,
@@ -2323,7 +2356,7 @@ export function SceneCard({
                 {clip.error_code === VIDEO_SERVICE_UNAVAILABLE ? 'Not made' : 'Failed'}
               </span>
             )}
-            {!clip.video_url && !clip.error && (
+            {((!clip.video_url && !clip.error) || clip.retrying) && (
               <span
                 style={{
                   fontSize: 10,
@@ -2334,7 +2367,7 @@ export function SceneCard({
                   padding: '2px 7px',
                 }}
               >
-                {clip.pending ? 'Still rendering…' : 'Generating…'}
+                {clip.retrying ? 'Making it again…' : clip.pending ? 'Still rendering…' : 'Generating…'}
               </span>
             )}
           </div>
@@ -2392,6 +2425,31 @@ export function SceneCard({
               Download
             </a>
           </div>
+        </div>
+      )}
+
+      {/* A scene that failed can be made again on its own, without redoing the ones that worked */}
+      {onRetry && clip && !clip.video_url && clip.error && !clip.pending && !clip.retrying && (
+        <div style={{ background: '#18181b', padding: '10px 12px', borderTop: '1px solid #27272a' }}>
+          <button
+            type="button"
+            onClick={onRetry}
+            style={{
+              width: '100%',
+              padding: '8px 0',
+              borderRadius: 8,
+              border: 'none',
+              background: '#fff',
+              color: '#0d0e0f',
+              fontSize: 12.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            Try this scene again
+            {typeof retryPrice === 'number' ? ` · ${retryPrice} credit${retryPrice === 1 ? '' : 's'}` : ''}
+          </button>
         </div>
       )}
 
