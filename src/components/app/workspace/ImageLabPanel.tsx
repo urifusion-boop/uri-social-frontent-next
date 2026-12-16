@@ -13,7 +13,6 @@ import {
   ImageLabResult,
   ImageLabRun,
   ImageLabStatus,
-  ImageLabTwin,
   ImageEngineInfo,
   ImageLabVerdict,
 } from '@/src/api/AdminService';
@@ -227,87 +226,8 @@ function RunCard({
   );
 }
 
-function TwinCard({
-  twin,
-  ready,
-  onChange,
-  onRefresh,
-}: {
-  twin?: ImageLabTwin;
-  ready: boolean;
-  onChange: (minutes: number) => Promise<void>;
-  onRefresh: () => Promise<void>;
-}) {
-  const [minutes, setMinutes] = useState(30);
-  const [busy, setBusy] = useState(false);
-  const act = async (fn: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  };
-  const on = !!twin?.on;
-  return (
-    <div style={{ ...card, marginBottom: 14, borderColor: on ? C.green : undefined }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-        <div style={{ maxWidth: 660 }}>
-          <div style={{ fontSize: 14, fontWeight: 800 }}>Test with the Brand Playbook</div>
-          <div style={{ fontSize: 13, color: C.body, marginTop: 4, lineHeight: 1.5 }}>
-            1. Turn this on. 2. Make a picture in the app as usual (Create a post, regenerate, or edit with a photo). 3.
-            Come back here: the same picture from GPT and from Seedream appears below within a minute, both built from
-            the brand&apos;s Playbook and finished the same way, logo included.
-          </div>
-          <div style={{ fontSize: 13, marginTop: 8 }}>
-            {on ? (
-              <span style={{ color: C.green, fontWeight: 700 }}>
-                On until {twin?.until ? fmtWhen(twin.until) : '—'} (up to {twin?.max} pictures)
-              </span>
-            ) : (
-              <span style={{ color: C.muted }}>Off</span>
-            )}
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {on ? (
-            <button style={btn(false, busy)} disabled={busy} onClick={() => act(() => onChange(0))}>
-              Turn off
-            </button>
-          ) : (
-            <>
-              <select
-                value={minutes}
-                onChange={(e) => setMinutes(Number(e.target.value))}
-                style={{ padding: '8px 10px', borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 13 }}
-                aria-label="How long"
-              >
-                {[15, 30, 60, 120].map((m) => (
-                  <option key={m} value={m}>
-                    {m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}`}
-                  </option>
-                ))}
-              </select>
-              <button
-                style={btn(true, busy || !ready)}
-                disabled={busy || !ready}
-                onClick={() => act(() => onChange(minutes))}
-              >
-                Turn on
-              </button>
-            </>
-          )}
-          <button style={btn(false, busy)} disabled={busy} onClick={() => act(onRefresh)}>
-            Refresh list
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Plain words for why GPT made a picture instead of Seedream.
 const GPT_REASON: Record<string, string> = {
+  no_key: 'No OpenRouter key on this server',
   error: 'Seedream errored',
   timeout: 'Seedream took over 45 s',
   refused: "Seedream's safety filter refused it",
@@ -333,7 +253,6 @@ function engineToday(t: ImageEngineInfo['today']): string {
 
 function EngineCard() {
   const [info, setInfo] = useState<ImageEngineInfo | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     try {
@@ -346,27 +265,16 @@ function EngineCard() {
   useEffect(() => {
     load();
   }, [load]);
-  const flip = async (main: 'seedream' | 'gpt') => {
-    setBusy(true);
-    try {
-      await AdminService.setImageEngine(main);
-      await load();
-    } catch (e) {
-      setError(errText(e, "Couldn't switch the image model."));
-    } finally {
-      setBusy(false);
-    }
-  };
   const main = info?.engine.main ?? 'gpt';
   const t = info?.today;
   return (
     <div style={{ ...card, marginBottom: 14, borderColor: main === 'seedream' ? C.green : undefined }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ maxWidth: 660 }}>
-          <div style={{ fontSize: 14, fontWeight: 800 }}>Main image model for the app</div>
+          <div style={{ fontSize: 14, fontWeight: 800 }}>Which model makes the app&apos;s pictures</div>
           <div style={{ fontSize: 13, color: C.body, marginTop: 4, lineHeight: 1.5 }}>
-            With Seedream on, every picture the app makes (posts, edits, ads) tries Seedream first. GPT makes it instead
-            when Seedream fails, is slow or refuses. Videos always use GPT.
+            Every picture the app makes (posts, edits, ads) comes from Seedream. GPT makes it instead when Seedream
+            fails, is slow or refuses. Videos use GPT.
           </div>
           <div style={{ fontSize: 13, marginTop: 8 }}>
             {main === 'seedream' ? (
@@ -376,14 +284,9 @@ function EngineCard() {
                   ? ` · Seedream paused for now: ${GPT_REASON[info.engine.paused] ?? info.engine.paused}`
                   : ''}
               </span>
-            ) : (
-              <span style={{ color: C.muted }}>GPT only</span>
-            )}
-            {info?.engine.set_by ? (
+            ) : info ? (
               <span style={{ color: C.muted }}>
-                {' '}
-                · set by {info.engine.set_by}
-                {info.engine.set_at ? ` ${fmtWhen(info.engine.set_at)}` : ''}
+                GPT only on this server: Seedream starts by itself once the OpenRouter key is stored
               </span>
             ) : null}
           </div>
@@ -393,20 +296,7 @@ function EngineCard() {
           {error ? <div style={{ color: C.red, fontSize: 13, marginTop: 8 }}>{error}</div> : null}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {main === 'seedream' ? (
-            <button style={btn(false, busy)} disabled={busy} onClick={() => flip('gpt')}>
-              Back to GPT only
-            </button>
-          ) : (
-            <button
-              style={btn(true, busy || !info?.seedream_ready)}
-              disabled={busy || !info?.seedream_ready}
-              onClick={() => flip('seedream')}
-            >
-              Make Seedream main
-            </button>
-          )}
-          <button style={btn(false, busy)} disabled={busy} onClick={load}>
+          <button style={btn(false, false)} onClick={load}>
             Refresh
           </button>
         </div>
@@ -488,22 +378,6 @@ export default function ImageLabPanel() {
     }
   };
 
-  const setTwin = async (minutes: number) => {
-    try {
-      const d = await AdminService.setImageTwin(minutes);
-      setStatus((st) => (st ? { ...st, twin: d.twin } : st));
-      setRunError('');
-    } catch (e) {
-      setRunError(errText(e, "Couldn't change the Brand Playbook test."));
-    }
-  };
-  const twinOn = !!status?.twin?.on;
-  useEffect(() => {
-    if (!twinOn) return;
-    const timer = setInterval(load, 20000);
-    return () => clearInterval(timer);
-  }, [twinOn, load]);
-
   const t = status?.tally;
   const saving = t && t.gpt_cost > 0 ? Math.round((1 - t.seedream_cost / t.gpt_cost) * 100) : null;
 
@@ -568,8 +442,6 @@ export default function ImageLabPanel() {
       </div>
 
       <EngineCard />
-
-      <TwinCard twin={status?.twin} ready={!!status?.seedream_ready} onChange={setTwin} onRefresh={load} />
 
       <div style={card}>
         <label style={{ fontSize: 13, fontWeight: 700 }} htmlFor="image-lab-prompt">
