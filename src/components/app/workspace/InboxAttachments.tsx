@@ -11,6 +11,16 @@ export interface InboxAttachment {
   url: string; // signed, short-lived; empty until the file is kept
   status: string; // stored | pending | too_large | unavailable
   description: string;
+  /** set on a catalog photo the business sent */
+  catalog_item_id?: string;
+  /** what a customer's photo was recognised as in the catalog */
+  catalog_match?: { item_id: string; name: string; verdict: 'same' | 'similar' | 'none' } | null;
+}
+
+function matchNote(m: NonNullable<InboxAttachment['catalog_match']>): { text: string; good: boolean } {
+  if (m.verdict === 'same') return { text: `Matches your ${m.name}`, good: true };
+  if (m.verdict === 'similar') return { text: `Similar to your ${m.name}`, good: true };
+  return { text: 'Not in your catalog', good: false };
 }
 
 // The label WhatsApp messages carry for a file; dropped once the file itself is on screen.
@@ -111,7 +121,7 @@ function One({ a }: { a: InboxAttachment }) {
       <>
         <img
           src={a.url}
-          alt={a.description || `Customer ${noun}`}
+          alt={a.description || (a.catalog_item_id ? 'Product photo' : `Customer ${noun}`)}
           title={a.description ? `Jane sees: ${a.description}` : undefined}
           onClick={() => a.type === 'image' && setOpen(true)}
           onError={() => setBroken(true)}
@@ -125,6 +135,19 @@ function One({ a }: { a: InboxAttachment }) {
             background: 'rgba(0,0,0,.04)',
           }}
         />
+        {a.catalog_match && (
+          <div
+            title="Jane compared this photo with your catalog photos"
+            style={{
+              marginTop: 4,
+              fontSize: 11,
+              fontWeight: 600,
+              color: matchNote(a.catalog_match).good ? '#2E7D32' : '#777',
+            }}
+          >
+            {matchNote(a.catalog_match).text}
+          </div>
+        )}
         {open && <Lightbox src={a.url} alt={a.description || 'Customer photo'} onClose={() => setOpen(false)} />}
       </>
     );
