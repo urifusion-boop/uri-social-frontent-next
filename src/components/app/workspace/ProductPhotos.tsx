@@ -117,7 +117,7 @@ export function ProductPhotoPicker({
       >
         <div style={{ fontSize: 13, fontWeight: 800, color: '#1a1a1a' }}>Send a photo</div>
         <div style={{ fontSize: 11.5, color: '#888', marginTop: 2, marginBottom: 8 }}>
-          Up to {MAX_PHOTOS} per reply. Catalog photos go with the item&apos;s name and price.
+          {`Up to ${MAX_PHOTOS} photos per reply. Catalog photos go with the item's name and price.`}
         </div>
         <input
           ref={fileInput}
