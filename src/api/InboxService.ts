@@ -76,12 +76,14 @@ export interface CatalogPictureItem {
   pictures: string[];
 }
 
-/** One photo picked to send: the item and which of its photos (0 = main). */
+/** One photo picked to send: a catalog item and which of its photos (0 = main), or a photo
+ * the team uploaded from their device (upload_id, item_id empty). */
 export interface PickedPicture {
   item_id: string;
   index: number;
   url: string;
   name: string;
+  upload_id?: string;
 }
 
 export type InboxAgentView = Pick<
@@ -239,9 +241,24 @@ const sendReply = async (
     text,
     idempotency_key: idempotencyKey,
     suggestion_id: suggestionId,
-    pictures: pictures.map((p) => ({ item_id: p.item_id, index: p.index })),
+    pictures: pictures.map((p) => (p.upload_id ? { upload_id: p.upload_id } : { item_id: p.item_id, index: p.index })),
   });
   return r.data;
+};
+
+/** A photo from the team member's own device, kept so it can be sent in this chat. */
+const uploadTeamPhoto = async (conversationId: string, file: File): Promise<PickedPicture> => {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error("That photo couldn't be read."));
+    reader.readAsDataURL(file);
+  });
+  const r = await UriHttpClient.getClient().post(`/inbox/conversations/${conversationId}/photo`, {
+    data_url: dataUrl,
+    name: file.name,
+  });
+  return { item_id: '', index: 0, url: r.data.url, name: r.data.name || 'Photo', upload_id: r.data.upload_id };
 };
 
 /** Catalog items that have photos, matching `q` first (empty: all, by name). */
@@ -749,6 +766,7 @@ export const InboxService = {
   listMessages,
   sendReply,
   listCatalogPictures,
+  uploadTeamPhoto,
   handBack,
   answerLabelSuggestion,
   regenerateSuggestion,

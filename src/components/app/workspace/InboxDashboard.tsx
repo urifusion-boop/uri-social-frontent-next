@@ -2,7 +2,7 @@
 
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import InboxAttachments, { withoutPlaceholder, type InboxAttachment } from './InboxAttachments';
-import { PickedPhotos, ProductPhotoPicker, SuggestedPhotos } from './ProductPhotos';
+import { PickedPhotos, ProductPhotoPicker, SuggestedPhotos, photoKey } from './ProductPhotos';
 import { useSearchParams } from 'next/navigation';
 import {
   InboxService,
@@ -2504,7 +2504,7 @@ export default function InboxDashboard({
         onRemove={(p) =>
           setComposerPhotos((prev) => ({
             ...prev,
-            [selectedId]: (prev[selectedId] ?? []).filter((x) => !(x.item_id === p.item_id && x.index === p.index)),
+            [selectedId]: (prev[selectedId] ?? []).filter((x) => photoKey(x) !== photoKey(p)),
           }))
         }
       />
@@ -2521,11 +2521,11 @@ export default function InboxDashboard({
         <div style={{ position: 'relative', flex: '0 0 auto' }}>
           <button
             type="button"
-            aria-label="Send a product photo"
+            aria-label="Send a photo"
             title={
               selectedConv.type === 'comment'
                 ? 'Photos can only be sent in private chats'
-                : 'Send a product photo from your catalog'
+                : 'Send a photo from your catalog or this device'
             }
             disabled={selectedConv.type === 'comment'}
             onClick={() => setPhotoPickerOpen((o) => !o)}
@@ -2546,6 +2546,7 @@ export default function InboxDashboard({
           </button>
           {photoPickerOpen && selectedConv.type !== 'comment' && (
             <ProductPhotoPicker
+              conversationId={selectedId}
               picked={composerPhotos[selectedId] ?? []}
               onChange={(next) => setComposerPhotos((prev) => ({ ...prev, [selectedId]: next }))}
               onClose={() => setPhotoPickerOpen(false)}
