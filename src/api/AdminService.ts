@@ -192,7 +192,7 @@ export interface ImageEngineRow {
   at: string;
 }
 export interface ImageEngineInfo {
-  engine: { main: 'seedream' | 'gpt'; set_by: string; set_at: string | null; paused: string; timeout_seconds: number };
+  engine: { main: 'seedream' | 'gpt'; paused: string; timeout_seconds: number };
   seedream_ready: boolean;
   today: {
     pictures: number;
@@ -462,12 +462,6 @@ export class AdminService {
   /** Which model makes the app's pictures, and today's pictures by model. */
   static async getImageEngine(): Promise<ImageEngineInfo> {
     const response = await UriHttpClient.getClient().get('/api/admin/image-lab/engine');
-    return response.data;
-  }
-
-  /** Make Seedream the main image model (GPT steps in when it fails), or go back to GPT only. */
-  static async setImageEngine(main: 'seedream' | 'gpt'): Promise<{ engine: ImageEngineInfo['engine'] }> {
-    const response = await UriHttpClient.getClient().post('/api/admin/image-lab/engine', { main });
     return response.data;
   }
 
