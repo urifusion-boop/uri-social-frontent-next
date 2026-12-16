@@ -18,6 +18,7 @@ import {
   type ConversationRule,
   type ConversationRuleLimits,
   type InboxAgentSettings,
+  type InboxHoursNow,
   type InboxConversationDTO,
   type InboxKnowledgeEntry,
   type InboxKnowledgeGap,
@@ -139,6 +140,11 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [names, setNames] = useState('');
   const [rules, setRules] = useState<ConversationRule[]>([]);
   const [ruleLimits, setRuleLimits] = useState<ConversationRuleLimits>({ max: 30, max_length: 300 });
+  const [hoursNow, setHoursNow] = useState<InboxHoursNow | null>(null);
+  const loadHoursNow = () =>
+    InboxService.getHoursNow()
+      .then((r) => setHoursNow(r.hoursNow))
+      .catch(() => undefined);
 
   useEffect(() => {
     Promise.all([InboxService.getAgentSettings(), InboxService.listKnowledge()])
@@ -150,6 +156,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
         setNames((s.assistant_names ?? []).join(', '));
       })
       .catch(() => setError("Couldn't load your automations."));
+    loadHoursNow();
     InboxService.listKnowledgeGaps()
       .then(setGaps)
       .catch(() => undefined);
@@ -174,6 +181,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       setSettings(saved);
       setDraft(saved);
       setStatus(okMessage);
+      loadHoursNow();
     } catch (e) {
       setStatus('');
       setError(apiError(e, "Couldn't save."));
@@ -415,6 +423,22 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       {selected === 'away' && (
         <>
           <Label style={{ marginTop: 16 }}>Business hours · {draft.business_hours.timezone.replace('_', ' ')}</Label>
+          <Muted style={{ marginTop: 4 }}>
+            {hoursNow && (
+              <strong style={{ color: hoursNow.open ? '#15803D' : '#6B4FA8' }}>
+                {hoursNow.open ? 'Open now' : 'Closed now'}
+                {hoursNow.changes_at && hoursNow.changes_at !== '23:59'
+                  ? ` · ${hoursNow.open ? 'closes' : 'opens'} ${fmtTime(hoursNow.changes_at)} ${
+                      hoursNow.changes_day === 'today' || hoursNow.changes_day === 'tomorrow'
+                        ? hoursNow.changes_day
+                        : `on ${hoursNow.changes_day}`
+                    }`
+                  : ''}
+                .{' '}
+              </strong>
+            )}
+            Outside these hours Jane doesn&apos;t reply by herself: messages wait for you in the inbox.
+          </Muted>
           <div style={{ marginTop: 6 }}>
             {DAYS.map((d) => {
               const on = draft.business_hours.days[d];
