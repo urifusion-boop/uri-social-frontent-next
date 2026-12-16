@@ -180,6 +180,30 @@ export interface ImageLabTwin {
   until: string | null;
   max: number;
 }
+// Which model makes the app's pictures (app/core/image_engine.py) and what happened to today's.
+export interface ImageEngineRow {
+  engine: 'seedream' | 'gpt';
+  endpoint?: string;
+  reason?: string;
+  seconds?: number;
+  seedream_seconds?: number;
+  cost?: number;
+  references?: number;
+  at: string;
+}
+export interface ImageEngineInfo {
+  engine: { main: 'seedream' | 'gpt'; paused: string; timeout_seconds: number };
+  seedream_ready: boolean;
+  today: {
+    pictures: number;
+    seedream: number;
+    gpt: number;
+    gpt_reasons: Record<string, number>;
+    seedream_cost: number;
+    seedream_median_seconds: number | null;
+    recent: ImageEngineRow[];
+  };
+}
 export interface ImageLabTally {
   gpt: number;
   seedream: number;
@@ -432,6 +456,12 @@ export class AdminService {
   /** Twin mode: pictures the app makes are also made by Seedream (minutes 0 turns it off). */
   static async setImageTwin(minutes: number): Promise<{ twin: ImageLabTwin }> {
     const response = await UriHttpClient.getClient().post('/api/admin/image-lab/twin', { minutes });
+    return response.data;
+  }
+
+  /** Which model makes the app's pictures, and today's pictures by model. */
+  static async getImageEngine(): Promise<ImageEngineInfo> {
+    const response = await UriHttpClient.getClient().get('/api/admin/image-lab/engine');
     return response.data;
   }
 
