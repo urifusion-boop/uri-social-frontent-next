@@ -1,8 +1,9 @@
 'use client';
 
-// Product photos in a chat reply. Photos come from the catalog only: the business adds them to an item
-// (Catalog → item → Photos), and the team or Jane send them from there. Three pieces:
-// - ProductPhotoPicker: the paperclip's popover, to find an item and pick its photos;
+// Product photos in a chat reply. Most come from the catalog: the business adds them to an item
+// (Catalog → item → Photos), and the team or Jane send them from there. The team can also send a photo
+// from their own device. Three pieces:
+// - ProductPhotoPicker: the paperclip's popover, to find an item and pick its photos, or upload one;
 // - PickedPhotos: the photos waiting to go with the next reply, each removable;
 // - SuggestedPhotos: the photos Jane chose for her suggested reply.
 
@@ -21,16 +22,47 @@ const thumb = (side: number): React.CSSProperties => ({
   background: 'rgba(0,0,0,.05)',
 });
 
+export const photoKey = (p: PickedPicture) => (p.upload_id ? `up:${p.upload_id}` : `${p.item_id}:${p.index}`);
+
 export function ProductPhotoPicker({
+  conversationId,
   picked,
   onChange,
   onClose,
 }: {
+  conversationId: string;
   picked: PickedPicture[];
   onChange: (next: PickedPicture[]) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileInput = useRef<HTMLInputElement | null>(null);
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadError('');
+    if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
+      setUploadError('Use a JPG, PNG or WEBP photo.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError('That photo is over 10 MB. Pick a smaller one.');
+      return;
+    }
+    setUploading(true);
+    try {
+      const photo = await InboxService.uploadTeamPhoto(conversationId, file);
+      onChange([...picked, photo].slice(0, MAX_PHOTOS));
+    } catch (e: unknown) {
+      const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setUploadError(typeof detail === 'string' ? detail : "Couldn't upload that photo. Try again.");
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  };
   const [items, setItems] = useState<CatalogPictureItem[] | null>(null);
   const [error, setError] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,10 +115,39 @@ export function ProductPhotoPicker({
           fontFamily: FONT,
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 800, color: '#1a1a1a' }}>Send a product photo</div>
+        <div style={{ fontSize: 13, fontWeight: 800, color: '#1a1a1a' }}>Send a photo</div>
         <div style={{ fontSize: 11.5, color: '#888', marginTop: 2, marginBottom: 8 }}>
-          From your catalog. Up to {MAX_PHOTOS}, sent with the item&apos;s name and price.
+          Up to {MAX_PHOTOS} per reply. Catalog photos go with the item&apos;s name and price.
         </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          style={{ display: 'none' }}
+          onChange={(e) => upload(e.target.files?.[0])}
+        />
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          disabled={uploading || picked.length >= MAX_PHOTOS}
+          style={{
+            width: '100%',
+            padding: '7px 10px',
+            marginBottom: 8,
+            borderRadius: 8,
+            border: '1px dashed rgba(173,20,87,.5)',
+            background: 'rgba(173,20,87,.04)',
+            color: '#AD1457',
+            fontSize: 12.5,
+            fontWeight: 700,
+            fontFamily: FONT,
+            cursor: uploading || picked.length >= MAX_PHOTOS ? 'not-allowed' : 'pointer',
+            opacity: picked.length >= MAX_PHOTOS ? 0.5 : 1,
+          }}
+        >
+          {uploading ? 'Uploading…' : 'Upload from this device'}
+        </button>
+        {uploadError && <div style={{ fontSize: 12, color: '#8E1338', marginBottom: 8 }}>{uploadError}</div>}
         <input
           autoFocus
           value={q}
@@ -199,7 +260,7 @@ export function PickedPhotos({ picked, onRemove }: { picked: PickedPicture[]; on
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8, fontFamily: FONT }}>
       {picked.map((p) => (
         <div
-          key={`${p.item_id}:${p.index}`}
+          key={photoKey(p)}
           style={{
             display: 'flex',
             alignItems: 'center',
