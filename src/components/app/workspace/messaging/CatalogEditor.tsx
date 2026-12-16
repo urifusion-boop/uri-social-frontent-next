@@ -754,7 +754,10 @@ export function CatalogEditor({
               </Row>
             )}
           </Grid>
-          <Row label="Photos" hint="PNG, JPG or WEBP, up to 10MB each. The first one is the main photo.">
+          <Row
+            label="Photos"
+            hint="PNG, JPG or WEBP, up to 10MB each. The first one is the main photo: Jane sends it when a customer asks to see this item, and you can send any of them from a chat."
+          >
             <ImagePicker images={f.images} onChange={(v) => set('images', v)} />
           </Row>
           {f.status === 'archived' ? (

@@ -2,6 +2,7 @@
 
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import InboxAttachments, { withoutPlaceholder, type InboxAttachment } from './InboxAttachments';
+import { PickedPhotos, ProductPhotoPicker, SuggestedPhotos } from './ProductPhotos';
 import { useSearchParams } from 'next/navigation';
 import {
   InboxService,
@@ -11,6 +12,8 @@ import {
   type DeskChange,
   type DeskNote,
   type WhatsAppContacts,
+  type PickedPicture,
+  type SuggestionPicture,
 } from '@/src/api/InboxService';
 import { INITIAL_CHANNEL_CONNECTIONS, channelsFromApi, type ChannelConnection } from './InboxConnectionsPage';
 import { InboxPersonalityPage } from './personality/InboxPersonalityPage';
@@ -279,6 +282,8 @@ interface AiSuggestion {
   /** the business's conversation rules this draft followed */
   rules?: string[];
   unverified?: string[];
+  /** catalog photos Jane will send after this reply */
+  pictures?: SuggestionPicture[];
 }
 
 // What the inbox agent concluded about a conversation. Labels are estimates with a
@@ -573,6 +578,11 @@ function queueFor(status: string, intent: string, fromAd: boolean): QueueKey {
   return 'unassigned';
 }
 
+/** Jane's chosen photos as picks for the reply: each item's main photo. */
+function suggestionPhotos(s: AiSuggestion): PickedPicture[] {
+  return (s.pictures ?? []).map((p) => ({ item_id: p.item_id, index: 0, url: p.url, name: p.name }));
+}
+
 // The agent's fields, applied the same way to a fetched row and to the response of a
 // correction or a fresh draft, so both paths render identically.
 function agentFields(
@@ -611,6 +621,7 @@ function agentFields(
               .filter((src) => src.id.startsWith('rule:'))
               .map((src) => src.label.replace(/^Conversation rule · /, '')),
             unverified: s.unverified,
+            pictures: s.pictures ?? [],
           }
         : undefined,
     isComplaint: view.intent === 'complaint',
@@ -894,6 +905,9 @@ export default function InboxDashboard({
   // Which suggestion the composer's text started from, so the send is recorded as
   // the draft sent as-is or edited rather than an unrelated reply.
   const [draftSuggestionIds, setDraftSuggestionIds] = useState<Record<string, string>>({});
+  // Catalog photos waiting to go with the next reply, per conversation.
+  const [composerPhotos, setComposerPhotos] = useState<Record<string, PickedPicture[]>>({});
+  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [agentError, setAgentError] = useState('');
   const lastActivityRef = useRef<Map<string, string | null | undefined>>(new Map());
@@ -1619,7 +1633,7 @@ export default function InboxDashboard({
     }));
   }
 
-  async function appendReply(text: string, suggestionId = '') {
+  async function appendReply(text: string, suggestionId = '', photos: PickedPicture[] = []) {
     if (!selectedId || sending) return;
     const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     // One key per composer submission, so a double-click or a retried request
@@ -1628,12 +1642,23 @@ export default function InboxDashboard({
 
     setSending(true);
     setSendError('');
-    showPending(text, localId);
+    const photoNote = photos.length
+      ? `📷 ${photos.length === 1 ? `Photo: ${photos[0].name}` : `${photos.length} photos: ${photos.map((p) => p.name).join(', ')}`}`
+      : '';
+    showPending([text, photoNote].filter(Boolean).join('\n'), localId);
 
     try {
-      const result = await InboxService.sendReply(selectedId, text, idempotencyKey, suggestionId);
+      const result = await InboxService.sendReply(selectedId, text, idempotencyKey, suggestionId, photos);
       if (result.delivery === 'accepted') {
         settleDelivery(localId, 'sent');
+        const missed = (result.pictures ?? []).filter((p) => p.delivery !== 'accepted');
+        if (missed.length) {
+          setSendError(
+            `The reply was sent, but the photo of ${missed.map((p) => p.name).join(', ')} wasn't: ${
+              missed[0].failure_reason || 'the platform did not accept it'
+            }.`
+          );
+        }
       } else {
         // failed or unknown — the agent needs to know, and "unknown" genuinely
         // means it may have arrived, so it is not reported as a failure.
@@ -1655,17 +1680,23 @@ export default function InboxDashboard({
 
   function sendDraft() {
     const text = draft.trim();
-    if (!text || sending) return;
+    const photos = composerPhotos[selectedId] ?? [];
+    if ((!text && !photos.length) || sending) return;
     setComposerDrafts((prev) => ({ ...prev, [selectedId]: '' }));
+    setComposerPhotos((prev) => ({ ...prev, [selectedId]: [] }));
     if (selectedConv.aiSuggestion) setUsedAiSuggestion((prev) => ({ ...prev, [selectedId]: true }));
     const suggestionId = draftSuggestionIds[selectedId] || '';
     setDraftSuggestionIds((prev) => ({ ...prev, [selectedId]: '' }));
-    void appendReply(text, suggestionId);
+    void appendReply(text, suggestionId, photos);
   }
 
   function useAiSuggestionNow() {
     if (!selectedConv.aiSuggestion) return;
-    appendReply(selectedConv.aiSuggestion.text, selectedConv.aiSuggestion.id || '');
+    appendReply(
+      selectedConv.aiSuggestion.text,
+      selectedConv.aiSuggestion.id || '',
+      suggestionPhotos(selectedConv.aiSuggestion)
+    );
     setUsedAiSuggestion((prev) => ({ ...prev, [selectedId]: true }));
   }
 
@@ -1673,6 +1704,7 @@ export default function InboxDashboard({
     if (!selectedConv.aiSuggestion) return;
     setComposerDrafts((prev) => ({ ...prev, [selectedId]: selectedConv.aiSuggestion!.text }));
     setDraftSuggestionIds((prev) => ({ ...prev, [selectedId]: selectedConv.aiSuggestion!.id || '' }));
+    setComposerPhotos((prev) => ({ ...prev, [selectedId]: suggestionPhotos(selectedConv.aiSuggestion!) }));
   }
 
   async function draftAgain() {
@@ -2202,6 +2234,7 @@ export default function InboxDashboard({
           <div style={{ fontSize: 13, color: '#1a1a1a', lineHeight: 1.5, marginBottom: 8 }}>
             {selectedConv.aiSuggestion.text}
           </div>
+          <SuggestedPhotos pictures={selectedConv.aiSuggestion.pictures ?? []} />
           {(selectedConv.aiSuggestion.rules ?? []).length > 0 && (
             <div style={{ fontSize: 11.5, color: '#AD1457', fontWeight: 600, marginBottom: 4 }}>
               Followed your rule: {/* labels carry the first 60 characters of the rule */}
@@ -2456,6 +2489,9 @@ export default function InboxDashboard({
     </div>
   );
 
+  // Words, a catalog photo, or both.
+  const canSend = Boolean(draft.trim() || (composerPhotos[selectedId] ?? []).length) && !sending;
+
   const threadComposer = (
     <div style={{ flex: '0 0 auto', padding: '14px 20px 18px', borderTop: '1px solid rgba(0,0,0,.08)' }}>
       {selectedConv.type === 'comment' && (
@@ -2463,6 +2499,15 @@ export default function InboxDashboard({
           Public reply — visible to everyone on this post
         </div>
       )}
+      <PickedPhotos
+        picked={composerPhotos[selectedId] ?? []}
+        onRemove={(p) =>
+          setComposerPhotos((prev) => ({
+            ...prev,
+            [selectedId]: (prev[selectedId] ?? []).filter((x) => !(x.item_id === p.item_id && x.index === p.index)),
+          }))
+        }
+      />
       <div
         style={{
           display: 'flex',
@@ -2473,25 +2518,40 @@ export default function InboxDashboard({
           padding: '10px 12px',
         }}
       >
-        <button
-          type="button"
-          aria-label="Attach file"
-          title="Coming soon"
-          style={{
-            width: 28,
-            height: 28,
-            border: 'none',
-            background: 'transparent',
-            color: '#888',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'default',
-            flex: '0 0 auto',
-          }}
-        >
-          <I n="paperclip" s={16} />
-        </button>
+        <div style={{ position: 'relative', flex: '0 0 auto' }}>
+          <button
+            type="button"
+            aria-label="Send a product photo"
+            title={
+              selectedConv.type === 'comment'
+                ? 'Photos can only be sent in private chats'
+                : 'Send a product photo from your catalog'
+            }
+            disabled={selectedConv.type === 'comment'}
+            onClick={() => setPhotoPickerOpen((o) => !o)}
+            style={{
+              width: 28,
+              height: 28,
+              border: 'none',
+              background: 'transparent',
+              color: (composerPhotos[selectedId] ?? []).length ? '#AD1457' : '#888',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: selectedConv.type === 'comment' ? 'default' : 'pointer',
+              opacity: selectedConv.type === 'comment' ? 0.5 : 1,
+            }}
+          >
+            <I n="paperclip" s={16} />
+          </button>
+          {photoPickerOpen && selectedConv.type !== 'comment' && (
+            <ProductPhotoPicker
+              picked={composerPhotos[selectedId] ?? []}
+              onChange={(next) => setComposerPhotos((prev) => ({ ...prev, [selectedId]: next }))}
+              onClose={() => setPhotoPickerOpen(false)}
+            />
+          )}
+        </div>
         {QUICK_REPLIES_ENABLED && (
           <div style={{ position: 'relative', flex: '0 0 auto' }}>
             <button
@@ -2613,16 +2673,16 @@ export default function InboxDashboard({
         <button
           type="button"
           onClick={sendDraft}
-          disabled={!draft.trim() || sending}
+          disabled={!canSend}
           style={{
             padding: '8px 16px',
             border: 'none',
             borderRadius: 8,
-            background: draft.trim() && !sending ? '#AD1457' : '#d9a9bc',
+            background: canSend ? '#AD1457' : '#d9a9bc',
             color: '#fff',
             fontSize: 13,
             fontWeight: 700,
-            cursor: draft.trim() && !sending ? 'pointer' : 'default',
+            cursor: canSend ? 'pointer' : 'default',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
