@@ -148,6 +148,10 @@ export interface VideoClip {
   error?: string;
   /** Set when the scene wasn't made because video generation is down on our side (not because of the scene). */
   error_code?: string;
+  /** True while this scene is being made again on its own (see retryVideoScene); the new clip then replaces this one. */
+  retrying?: boolean;
+  /** True on a clip that came from such a retry. */
+  retried?: boolean;
 }
 
 /** `error_code` on a video job / clip when video generation is temporarily unavailable on our side. */
@@ -1171,6 +1175,24 @@ export class SocialMediaAgentService {
     const response: Awaited<AxiosResponse<UriResponse<VideoQuote>>> = await UriHttpClient.getClient().post(
       socialMediaAgentRoutes.videoQuote,
       payload
+    );
+    return response.data;
+  }
+
+  /**
+   * Make one failed scene again, without redoing the others. Charged for that scene alone (402 when the customer
+   * cannot pay); `idempotencyKey` stops a double click charging twice. The scene's clip then reads `retrying` until
+   * the new clip lands in its place: keep polling getVideoJob.
+   */
+  static async retryVideoScene(
+    jobId: string,
+    sceneNumber: number,
+    idempotencyKey?: string
+  ): Promise<UriResponse<{ job_id: string; scene_number: number; status: string }>> {
+    const response = await UriHttpClient.getClient().post(
+      `${socialMediaAgentRoutes.videoJob}/${jobId}/retry-scene`,
+      { scene_number: sceneNumber },
+      idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined
     );
     return response.data;
   }
