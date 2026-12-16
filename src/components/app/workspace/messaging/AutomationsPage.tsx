@@ -427,7 +427,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             {hoursNow && (
               <strong style={{ color: hoursNow.open ? '#15803D' : '#6B4FA8' }}>
                 {hoursNow.open ? 'Open now' : 'Closed now'}
-                {hoursNow.changes_at
+                {hoursNow.changes_at && hoursNow.changes_at !== '23:59'
                   ? ` · ${hoursNow.open ? 'closes' : 'opens'} ${fmtTime(hoursNow.changes_at)} ${
                       hoursNow.changes_day === 'today' || hoursNow.changes_day === 'tomorrow'
                         ? hoursNow.changes_day
