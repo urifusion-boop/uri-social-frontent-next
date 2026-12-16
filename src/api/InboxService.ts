@@ -55,6 +55,33 @@ export interface InboxSuggestionDTO {
   sources: { id: string; label: string; approved: boolean }[];
   unverified: string[];
   unanswered: boolean;
+  /** catalog photos Jane will send after this reply (main photo of each item) */
+  pictures?: SuggestionPicture[];
+}
+
+/** A catalog photo Jane chose to send: the item's main photo. */
+export interface SuggestionPicture {
+  item_id: string;
+  name: string;
+  url: string;
+  caption: string;
+}
+
+/** A catalog item with photos, for the reply box's Product photo picker. */
+export interface CatalogPictureItem {
+  item_id: string;
+  name: string;
+  /** "Ginger Bone Straight · ₦75,000": sent under the photo */
+  caption: string;
+  pictures: string[];
+}
+
+/** One photo picked to send: the item and which of its photos (0 = main). */
+export interface PickedPicture {
+  item_id: string;
+  index: number;
+  url: string;
+  name: string;
 }
 
 export type InboxAgentView = Pick<
@@ -156,6 +183,8 @@ export interface SendReplyResult {
   delivery: string;
   provider_message_id: string;
   failure_reason: string;
+  /** what happened to each photo sent with the reply */
+  pictures?: { name: string; delivery: string; failure_reason: string }[];
 }
 
 const listConversations = async (params?: {
@@ -203,14 +232,22 @@ const sendReply = async (
   conversationId: string,
   text: string,
   idempotencyKey: string,
-  suggestionId = ''
+  suggestionId = '',
+  pictures: PickedPicture[] = []
 ): Promise<SendReplyResult> => {
   const r = await UriHttpClient.getClient().post(`/inbox/conversations/${conversationId}/reply`, {
     text,
     idempotency_key: idempotencyKey,
     suggestion_id: suggestionId,
+    pictures: pictures.map((p) => ({ item_id: p.item_id, index: p.index })),
   });
   return r.data;
+};
+
+/** Catalog items that have photos, matching `q` first (empty: all, by name). */
+const listCatalogPictures = async (q = ''): Promise<CatalogPictureItem[]> => {
+  const r = await UriHttpClient.getClient().get('/inbox/catalog-pictures', { params: { q } });
+  return r.data?.items ?? [];
 };
 
 export type AutomationRuleKind = 'comment' | 'dm' | 'comment_to_dm';
@@ -711,6 +748,7 @@ export const InboxService = {
   listConversations,
   listMessages,
   sendReply,
+  listCatalogPictures,
   handBack,
   answerLabelSuggestion,
   regenerateSuggestion,
