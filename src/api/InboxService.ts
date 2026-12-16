@@ -18,6 +18,8 @@ export interface InboxConversationDTO {
   source_ad_id: string;
   /** Why Jane stays out of this chat, or null. */
   jane_off?: { code: string; label: string; text: string; auto?: boolean } | null;
+  /** Jane thinks this is a Personal/Team chat and holds her reply until the owner answers. */
+  label_suggestion?: { label: string; why: string } | null;
   /** The column a person moved it to, '' when Uri decides. */
   queue?: string;
   lead_stage?: string;
@@ -185,6 +187,14 @@ const listMessages = async (conversationId: string): Promise<InboxMessageDTO[]> 
 // suggestionId marks a reply that started from the agent's draft, so URI can tell
 // a draft sent as-is from one an agent rewrote.
 // Let URI auto-reply in this conversation again after a team member had taken it over.
+// The owner's answer to Jane's Personal/Team suggestion: yes labels the chat, no means a customer.
+const answerLabelSuggestion = async (conversationId: string, accept: boolean): Promise<{ tags: string[] }> => {
+  const res = await UriHttpClient.getClient().post(`/inbox/conversations/${conversationId}/label-suggestion`, {
+    accept,
+  });
+  return res.data;
+};
+
 const handBack = async (conversationId: string): Promise<void> => {
   await UriHttpClient.getClient().post(`/inbox/conversations/${conversationId}/hand-back`, {});
 };
@@ -325,6 +335,20 @@ const correctClassification = async (
     urgency,
   });
   return r.data;
+};
+
+// Whether the business is inside its own hours right now, and when that next changes (its local time).
+export interface InboxHoursNow {
+  open: boolean;
+  timezone: string;
+  now: string;
+  changes_at?: string;
+  changes_day?: string;
+}
+
+const getHoursNow = async (): Promise<{ hoursNow: InboxHoursNow | null; autoReply: boolean }> => {
+  const r = await UriHttpClient.getClient().get('/inbox/agent/settings');
+  return { hoursNow: r.data.hours_now ?? null, autoReply: Boolean(r.data.settings?.auto_reply_enabled) };
 };
 
 const getAgentSettings = async (): Promise<InboxAgentSettings> => {
@@ -579,6 +603,17 @@ export interface LabelRule {
   jane: boolean;
 }
 export type JaneRepliesTo = 'everyone' | 'new_people' | 'ads_only';
+/** Someone the business can label without typing a number: a WhatsApp chat in Onebox, or a phone contact. */
+export interface PersonToPick {
+  phone: string;
+  name: string;
+  label: string;
+  tags: string[];
+  chatted_here: boolean;
+  in_phone: boolean;
+  last_at: string | null;
+}
+
 export interface KnownPerson {
   phone: string;
   name: string;
@@ -628,8 +663,14 @@ const saveDeskPrefs = async (change: Partial<DeskPrefs>): Promise<DeskPrefs> =>
   (await UriHttpClient.getClient().put('/inbox/desk/prefs', change)).data;
 const listPeople = async (): Promise<{ people: KnownPerson[]; phone_contacts: number }> =>
   (await UriHttpClient.getClient().get('/inbox/desk/people')).data;
-const addPeople = async (people: string, label: string): Promise<{ added: number; people: KnownPerson[] }> =>
-  (await UriHttpClient.getClient().post('/inbox/desk/people', { people, label })).data;
+const addPeople = async (
+  people: string,
+  label: string,
+  picked: { phone: string; name?: string }[] = []
+): Promise<{ added: number; people: KnownPerson[] }> =>
+  (await UriHttpClient.getClient().post('/inbox/desk/people', { people, label, picked })).data;
+const listPeopleToPick = async (q = ''): Promise<{ people: PersonToPick[]; total: number }> =>
+  (await UriHttpClient.getClient().get('/inbox/desk/people/candidates', { params: { q } })).data;
 const removePerson = async (phone: string): Promise<{ people: KnownPerson[] }> =>
   (await UriHttpClient.getClient().delete(`/inbox/desk/people/${phone}`)).data;
 const quickReplyUsed = async (replyId: string): Promise<void> => {
@@ -652,6 +693,7 @@ export const InboxService = {
   saveDeskPrefs,
   listPeople,
   addPeople,
+  listPeopleToPick,
   removePerson,
   quickReplyUsed,
   listAudience,
@@ -670,6 +712,7 @@ export const InboxService = {
   listMessages,
   sendReply,
   handBack,
+  answerLabelSuggestion,
   regenerateSuggestion,
   correctClassification,
   listRules,
@@ -683,6 +726,7 @@ export const InboxService = {
   deleteConversationRule,
   previewConversationRules,
   getAgentSettings,
+  getHoursNow,
   saveAgentSettings,
   listKnowledge,
   listKnowledgeGaps,

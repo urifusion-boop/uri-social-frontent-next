@@ -18,6 +18,7 @@ import {
   type ConversationRule,
   type ConversationRuleLimits,
   type InboxAgentSettings,
+  type InboxHoursNow,
   type InboxConversationDTO,
   type InboxKnowledgeEntry,
   type InboxKnowledgeGap,
@@ -139,6 +140,11 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const [names, setNames] = useState('');
   const [rules, setRules] = useState<ConversationRule[]>([]);
   const [ruleLimits, setRuleLimits] = useState<ConversationRuleLimits>({ max: 30, max_length: 300 });
+  const [hoursNow, setHoursNow] = useState<InboxHoursNow | null>(null);
+  const loadHoursNow = () =>
+    InboxService.getHoursNow()
+      .then((r) => setHoursNow(r.hoursNow))
+      .catch(() => undefined);
 
   useEffect(() => {
     Promise.all([InboxService.getAgentSettings(), InboxService.listKnowledge()])
@@ -150,6 +156,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
         setNames((s.assistant_names ?? []).join(', '));
       })
       .catch(() => setError("Couldn't load your automations."));
+    loadHoursNow();
     InboxService.listKnowledgeGaps()
       .then(setGaps)
       .catch(() => undefined);
@@ -174,6 +181,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       setSettings(saved);
       setDraft(saved);
       setStatus(okMessage);
+      loadHoursNow();
     } catch (e) {
       setStatus('');
       setError(apiError(e, "Couldn't save."));
@@ -193,10 +201,16 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
   const welcome = settings.ad_lead_welcome ?? { enabled: false, text: '' };
   const hours = settings.business_hours;
   const openDays = DAYS.filter((d) => hours.days[d]);
+  // A day with its own hours makes the shared open–close wrong for that day, so don't quote it then.
+  const ownHours = openDays.some((d) => hours.day_hours?.[d]);
   const hoursLine =
     openDays.length === 0
       ? 'Always closed'
-      : `${openDays.length === 7 ? 'Every day' : `${openDays[0]}–${openDays[openDays.length - 1]}`}, ${hoursText(hours.open, hours.close)}`;
+      : `${openDays.length === 7 ? 'Every day' : `${openDays[0]}–${openDays[openDays.length - 1]}`}, ${
+          ownHours ? 'hours vary by day' : hoursText(hours.open, hours.close)
+        }`;
+  // Edits on a panel only count once saved: say so, so a new closing time isn't left unsaved.
+  const unsaved = JSON.stringify(draft) !== JSON.stringify(settings);
 
   const cards: {
     id: AutomationId;
@@ -218,7 +232,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       on: settings.auto_reply_enabled && settings.auto_reply_channels.dm,
       state: settings.auto_reply_enabled && settings.auto_reply_channels.dm ? 'Auto-send' : 'Off',
       meta: `Sure at ${settings.confidence_threshold}%+`,
-      toggle: (v) => save(withChannel(settings, 'dm', v)),
+      toggle: (v) => save(withChannel(draft, 'dm', v)),
     },
     {
       id: 'comments',
@@ -229,7 +243,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       on: settings.auto_reply_enabled && settings.auto_reply_channels.comment,
       state: settings.auto_reply_enabled && settings.auto_reply_channels.comment ? 'Auto-send' : 'Draft only',
       meta: 'Public replies',
-      toggle: (v) => save(withChannel(settings, 'comment', v)),
+      toggle: (v) => save(withChannel(draft, 'comment', v)),
     },
     {
       id: 'away',
@@ -240,7 +254,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       on: away.enabled,
       state: away.enabled ? 'Out of hours' : 'Off',
       meta: hoursLine,
-      toggle: (v) => save({ ...settings, away_message: { ...away, enabled: v } }),
+      toggle: (v) => save({ ...draft, away_message: { ...(draft.away_message ?? away), enabled: v } }),
     },
     {
       id: 'faq',
@@ -293,7 +307,7 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       on: welcome.enabled,
       state: welcome.enabled ? 'On' : 'Off',
       meta: welcome.enabled ? 'Sent once per lead' : 'Not set up',
-      toggle: (v) => save({ ...settings, ad_lead_welcome: { ...welcome, enabled: v } }),
+      toggle: (v) => save({ ...draft, ad_lead_welcome: { ...(draft.ad_lead_welcome ?? welcome), enabled: v } }),
     },
   ];
 
@@ -415,6 +429,22 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
       {selected === 'away' && (
         <>
           <Label style={{ marginTop: 16 }}>Business hours · {draft.business_hours.timezone.replace('_', ' ')}</Label>
+          <Muted style={{ marginTop: 4 }}>
+            {hoursNow && (
+              <strong style={{ color: hoursNow.open ? '#15803D' : '#6B4FA8' }}>
+                {hoursNow.open ? 'Open now' : 'Closed now'}
+                {hoursNow.changes_at && hoursNow.changes_at !== '23:59'
+                  ? ` · ${hoursNow.open ? 'closes' : 'opens'} ${fmtTime(hoursNow.changes_at)} ${
+                      hoursNow.changes_day === 'today' || hoursNow.changes_day === 'tomorrow'
+                        ? hoursNow.changes_day
+                        : `on ${hoursNow.changes_day}`
+                    }`
+                  : ''}
+                .{' '}
+              </strong>
+            )}
+            Outside these hours Jane doesn&apos;t reply by herself: messages wait for you in the inbox.
+          </Muted>
           <div style={{ marginTop: 6 }}>
             {DAYS.map((d) => {
               const on = draft.business_hours.days[d];
@@ -483,6 +513,29 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
               );
             })}
           </div>
+          {/* One change for every open day: changing one row only changes that day. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5 }}>
+            <span style={{ color: MSG_MUTED }}>Same hours every open day:</span>
+            {(['open', 'close'] as const).map((k, i) => (
+              <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {i === 1 && '–'}
+                <input
+                  type="time"
+                  aria-label={k === 'open' ? 'Opening time for every open day' : 'Closing time for every open day'}
+                  value={draft.business_hours[k]}
+                  onChange={(e) => e.target.value && setDraftHours({ [k]: e.target.value, day_hours: {} })}
+                  style={{
+                    border: '1px solid #ECE6EA',
+                    borderRadius: 7,
+                    fontSize: 12,
+                    padding: '3px 4px',
+                    width: 78,
+                    fontFamily: 'inherit',
+                  }}
+                />
+              </span>
+            ))}
+          </div>
           <Label style={{ marginTop: 12 }}>Message sent out of hours</Label>
           <Field
             multiline
@@ -498,9 +551,14 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             </Pill>{' '}
             is replaced with the customer&apos;s first name. Sent once per closed stretch, on DMs only.
           </Muted>
-          <Btn style={{ marginTop: 14 }} onClick={() => save(draft)}>
-            Save changes
-          </Btn>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
+            <Btn onClick={() => save(draft)}>Save changes</Btn>
+            {unsaved && (
+              <span style={{ fontSize: 12, color: '#B26A00', fontWeight: 600 }}>
+                Not saved yet: Jane keeps using the old settings until you save.
+              </span>
+            )}
+          </div>
         </>
       )}
       {selected === 'ad_welcome' && (

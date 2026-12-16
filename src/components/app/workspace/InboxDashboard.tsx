@@ -46,7 +46,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { TeamMember } from '@/src/api/InboxService';
+import type { InboxHoursNow, TeamMember } from '@/src/api/InboxService';
 
 /*
  * Unified Social Inbox — a tab inside WorkspaceDashboard (PAGES.messages),
@@ -335,6 +335,7 @@ interface Conversation {
   aiBlocked?: { code: string; reason: string };
   /** why Jane stays out of this chat: its label, or who the brand lets her reply to */
   janeOff?: { code: string; label: string; text: string; auto?: boolean };
+  labelSuggestion?: { label: string; why: string };
   /** the column a person moved this chat to; without one, Uri picks it */
   savedQueue?: QueueKey;
   lastDirection?: string;
@@ -458,6 +459,12 @@ function buildGroups(items: Conversation[], mode: GroupMode): ConversationGroup[
 
 // ─── Small shared style helpers ─────────────────────────────────────────────
 const FONT = "'Urbanist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+
+// "18:00" → "6pm", "09:30" → "9:30am": the business's own clock time, as people say it.
+function fmtClock(t: string): string {
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, '0')}` : ''}${h >= 12 ? 'pm' : 'am'}`;
+}
 
 function pillStyle(active: boolean): CSSProperties {
   return {
@@ -630,6 +637,7 @@ function toConversation(dto: InboxConversationDTO): Conversation {
     leadValue: dto.lead_value ?? null,
     tags: dto.tags ?? [],
     janeOff: dto.jane_off ?? undefined,
+    labelSuggestion: dto.label_suggestion ?? undefined,
     savedQueue: (dto.queue as QueueKey) || undefined,
     messages: dto.kind === 'dm' ? [] : undefined,
     comments: dto.kind === 'comment' ? [] : undefined,
@@ -916,6 +924,7 @@ export default function InboxDashboard({
   const [leadFormNotes, setLeadFormNotes] = useState('');
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkTag, setBulkTag] = useState('');
   // ?view=connections is where a Meta connect started from the inbox lands back.
   // The sidebar's own Automated Messaging dropdown (Connections/Insights/Brand
   // Voice/AI Usage/Inbox Settings) links here the same way, so every sub-view
@@ -966,6 +975,9 @@ export default function InboxDashboard({
     message: '',
     reconnect: false,
   });
+  // Outside business hours Jane leaves messages for the owner: say so where they'd otherwise wonder why.
+  const [hoursNow, setHoursNow] = useState<{ hoursNow: InboxHoursNow | null; autoReply: boolean } | null>(null);
+  const [labelAnswerBusy, setLabelAnswerBusy] = useState(false);
   const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
   // Quick replies and tag presets are saved to the brand (Messaging › Quick Replies and
   // Settings › Tags); re-read whenever the inbox comes back into view so edits show up.
@@ -974,6 +986,16 @@ export default function InboxDashboard({
     InboxService.whatsappContacts()
       .then((list) => setContactsMissing(list.filter((n) => n.state === 'missing')))
       .catch(() => undefined);
+  }, [subView]);
+  useEffect(() => {
+    if (subView !== 'inbox') return;
+    const load = () =>
+      InboxService.getHoursNow()
+        .then(setHoursNow)
+        .catch(() => undefined);
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => clearInterval(t);
   }, [subView]);
   useEffect(() => {
     if (subView !== 'inbox') return;
@@ -1669,6 +1691,20 @@ export default function InboxDashboard({
     }
   }
 
+  async function answerLabelSuggestion(accept: boolean) {
+    if (!selectedId || labelAnswerBusy) return;
+    setLabelAnswerBusy(true);
+    setAgentError('');
+    try {
+      await InboxService.answerLabelSuggestion(selectedId, accept);
+      await refreshConversations();
+    } catch {
+      setAgentError("Couldn't save your answer. Try again.");
+    } finally {
+      setLabelAnswerBusy(false);
+    }
+  }
+
   async function handBackToJane() {
     if (!selectedId) return;
     setAgentError('');
@@ -1911,6 +1947,45 @@ export default function InboxDashboard({
           `${failed} conversation${failed === 1 ? '' : 's'} couldn't be marked completed.`,
           ToastTypeEnum.Error
         );
+    });
+  }
+
+  /** Put one tag on every selected chat (Personal, Team or any other), keeping the tags they already have. */
+  function bulkAddTag(tag: string) {
+    const t = tag.trim();
+    const ids = Array.from(selectedIds);
+    if (!t || !ids.length) return;
+    const byId = new Map(conversations.map((c) => [c.id, c.tags ?? []]));
+    const changes = ids
+      .map((id) => ({ id, before: byId.get(id) ?? [] }))
+      .filter((x) => !x.before.includes(t))
+      .map((x) => ({ ...x, next: [...x.before, t] }));
+    setTagOverrides((prev) => {
+      const next = { ...prev };
+      changes.forEach((x) => (next[x.id] = x.next));
+      return next;
+    });
+    setBulkTag('');
+    exitSelectMode();
+    Promise.allSettled(changes.map((x) => InboxService.updateDesk(x.id, { tags: x.next }))).then((r) => {
+      const failed = changes.filter((_, i) => r[i].status === 'rejected');
+      if (failed.length) {
+        setTagOverrides((prev) => {
+          const next = { ...prev };
+          failed.forEach((x) => (next[x.id] = x.before));
+          return next;
+        });
+        ToastService.showToast(
+          `${failed.length} conversation${failed.length === 1 ? '' : 's'} couldn't be tagged. Try again.`,
+          ToastTypeEnum.Error
+        );
+      } else {
+        ToastService.showToast(
+          `Tagged ${ids.length} conversation${ids.length === 1 ? '' : 's'} ${t}.`,
+          ToastTypeEnum.Success
+        );
+      }
+      refreshConversations(); // a label may turn Jane off in these chats: show it now
     });
   }
 
@@ -3013,6 +3088,42 @@ export default function InboxDashboard({
           )}
         </div>
       )}
+      {hoursNow?.autoReply && hoursNow.hoursNow && !hoursNow.hoursNow.open && (
+        <div
+          role="status"
+          style={{
+            color: '#5C5460',
+            background: '#F3F0FA',
+            border: '1px solid #DCD3F0',
+            borderRadius: 8,
+            padding: '6px 10px',
+          }}
+        >
+          <strong>Closed now.</strong> Outside your business hours Jane doesn&apos;t reply by herself, so new messages
+          wait for you
+          {hoursNow.hoursNow.changes_at
+            ? ` until ${fmtClock(hoursNow.hoursNow.changes_at)} ${hoursNow.hoursNow.changes_day === 'today' || hoursNow.hoursNow.changes_day === 'tomorrow' ? hoursNow.hoursNow.changes_day : `on ${hoursNow.hoursNow.changes_day}`}`
+            : ''}
+          .
+          <button
+            type="button"
+            onClick={() => setSubView('automations')}
+            style={{
+              marginLeft: 8,
+              padding: '3px 10px',
+              borderRadius: 999,
+              border: '1px solid #C2185B',
+              background: '#fff',
+              color: '#C2185B',
+              fontWeight: 700,
+              fontSize: 12,
+              cursor: 'pointer',
+            }}
+          >
+            Change hours
+          </button>
+        </div>
+      )}
       {selectedConv.channel === 'whatsapp' && (contactsMissing.length > 0 || contactsAsk.message) && (
         <div
           role="status"
@@ -3070,39 +3181,77 @@ export default function InboxDashboard({
           )}
         </div>
       )}
-      {!selectedConv.aiBlocked && !selectedConv.janeOff && agentInfo?.needsHuman && agentInfo.handoffReason && (
+      {!selectedConv.aiBlocked && !selectedConv.janeOff && selectedConv.labelSuggestion && (
         <div
+          role="status"
           style={{
-            color: '#7A4B00',
-            background: '#FFF7E6',
-            border: '1px solid #F5D9A8',
+            color: '#5C1638',
+            background: 'rgba(194,24,91,.06)',
+            border: '1px solid rgba(194,24,91,.25)',
             borderRadius: 8,
             padding: '6px 10px',
           }}
         >
-          <strong>Not sent automatically:</strong> {agentInfo.handoffReason}. Check the draft below and send it
-          yourself. Auto-replies only send when URI is sure the reply is right.
-          {/(team member|assigned)/i.test(agentInfo.handoffReason) && (
-            <button
-              type="button"
-              onClick={handBackToJane}
-              style={{
-                marginLeft: 8,
-                padding: '3px 10px',
-                borderRadius: 999,
-                border: '1px solid #C2185B',
-                background: '#fff',
-                color: '#C2185B',
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: 'pointer',
-              }}
-            >
-              Hand back to Jane
-            </button>
-          )}
+          <strong>
+            Jane thinks this is a {selectedConv.labelSuggestion.label === 'Personal' ? 'personal' : 'team'} chat
+          </strong>
+          {selectedConv.labelSuggestion.why ? ` (${selectedConv.labelSuggestion.why.replace(/\.$/, '')})` : ''}, so she
+          held her reply. Nothing was sent to them.
+          <button
+            type="button"
+            disabled={labelAnswerBusy}
+            onClick={() => answerLabelSuggestion(true)}
+            style={stripButton}
+          >
+            Mark as {selectedConv.labelSuggestion.label}
+          </button>
+          <button
+            type="button"
+            disabled={labelAnswerBusy}
+            onClick={() => answerLabelSuggestion(false)}
+            style={stripButton}
+          >
+            No, it&apos;s a customer
+          </button>
         </div>
       )}
+      {!selectedConv.aiBlocked &&
+        !selectedConv.janeOff &&
+        !selectedConv.labelSuggestion &&
+        agentInfo?.needsHuman &&
+        agentInfo.handoffReason && (
+          <div
+            style={{
+              color: '#7A4B00',
+              background: '#FFF7E6',
+              border: '1px solid #F5D9A8',
+              borderRadius: 8,
+              padding: '6px 10px',
+            }}
+          >
+            <strong>Not sent automatically:</strong> {agentInfo.handoffReason}. Check the draft below and send it
+            yourself. Auto-replies only send when URI is sure the reply is right.
+            {/(team member|assigned)/i.test(agentInfo.handoffReason) && (
+              <button
+                type="button"
+                onClick={handBackToJane}
+                style={{
+                  marginLeft: 8,
+                  padding: '3px 10px',
+                  borderRadius: 999,
+                  border: '1px solid #C2185B',
+                  background: '#fff',
+                  color: '#C2185B',
+                  fontWeight: 700,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                Hand back to Jane
+              </button>
+            )}
+          </div>
+        )}
       {agentError && <div style={{ color: '#C62828' }}>{agentError}</div>}
     </div>
   );
@@ -4423,6 +4572,23 @@ export default function InboxDashboard({
                                   />
                                 )}
                                 {item.name}
+                                {item.labelSuggestion && (
+                                  <span
+                                    title="Jane thinks this chat isn't a customer. Open it to decide."
+                                    style={{
+                                      marginLeft: 6,
+                                      padding: '1px 6px',
+                                      borderRadius: 999,
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                      color: '#C2185B',
+                                      background: 'rgba(194,24,91,.08)',
+                                      verticalAlign: 1,
+                                    }}
+                                  >
+                                    Suggested: {item.labelSuggestion.label}
+                                  </span>
+                                )}
                               </span>
                               <span style={{ fontSize: 11, color: '#8A8290', flex: '0 0 auto' }}>{item.time}</span>
                             </span>
@@ -4727,6 +4893,30 @@ export default function InboxDashboard({
             >
               Mark resolved
             </button>
+            <select
+              aria-label="Tag the selected conversations"
+              disabled={selectedIds.size === 0}
+              value={bulkTag}
+              onChange={(e) => bulkAddTag(e.target.value)}
+              style={{
+                flex: '0 0 auto',
+                padding: '7px 10px',
+                borderRadius: 8,
+                border: '1px solid rgba(0,0,0,.1)',
+                background: '#fff',
+                fontSize: 12,
+                fontWeight: 700,
+                color: selectedIds.size === 0 ? '#ccc' : '#AD1457',
+                fontFamily: FONT,
+              }}
+            >
+              <option value="">Tag as…</option>
+              {tagPresets.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 
@@ -5596,6 +5786,25 @@ export default function InboxDashboard({
                   >
                     Mark as completed
                   </button>
+                  <select
+                    aria-label="Tag the selected conversations"
+                    disabled={selectedIds.size === 0}
+                    value={bulkTag}
+                    onChange={(e) => bulkAddTag(e.target.value)}
+                    style={{
+                      ...deskButton,
+                      height: 28,
+                      fontFamily: FONT,
+                      cursor: selectedIds.size === 0 ? 'default' : 'pointer',
+                    }}
+                  >
+                    <option value="">Tag as…</option>
+                    {tagPresets.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                   <button type="button" onClick={exitSelectMode} style={{ ...deskButton, height: 28 }}>
                     Cancel
                   </button>
@@ -5691,6 +5900,23 @@ export default function InboxDashboard({
                                   />
                                 )}
                                 {item.name}
+                                {item.labelSuggestion && (
+                                  <span
+                                    title="Jane thinks this chat isn't a customer. Open it to decide."
+                                    style={{
+                                      marginLeft: 6,
+                                      padding: '1px 6px',
+                                      borderRadius: 999,
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                      color: '#C2185B',
+                                      background: 'rgba(194,24,91,.08)',
+                                      verticalAlign: 1,
+                                    }}
+                                  >
+                                    Suggested: {item.labelSuggestion.label}
+                                  </span>
+                                )}
                               </span>
                               <span style={{ fontSize: 11, color: '#8A8290', flex: '0 0 auto' }}>{item.time}</span>
                             </span>
