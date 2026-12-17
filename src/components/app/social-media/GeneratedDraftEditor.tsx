@@ -111,16 +111,27 @@ export default function GeneratedDraftEditor({
   // Shared merge for both the describe-edit result and a logo reposition save —
   // same carousel/non-carousel split DraftCard/DraftDetailView use, since a
   // carousel edit only ever touches its own slide.
-  const applyImageUpdate = (data: { image_url: string; version?: number; slide_index?: number | null }) => {
+  const applyImageUpdate = (data: {
+    image_url: string;
+    version?: number;
+    slide_index?: number | null;
+    logo_placement?: Record<string, unknown> | null;
+  }) => {
+    // Keep Move Logo in step with the edited picture: the edit re-places the
+    // logo and returns where it landed (or null when there's no logo).
+    const placement =
+      'logo_placement' in data ? { logo_placement: data.logo_placement as typeof draft.logo_placement } : {};
     setDraft((prev) =>
       isCarousel && data.slide_index != null
         ? {
             ...prev,
             slides: (prev.slides ?? []).map((s, i) =>
-              i === data.slide_index ? { ...s, image_url: data.image_url, image_version: data.version } : s
+              i === data.slide_index
+                ? { ...s, image_url: data.image_url, image_version: data.version, ...placement }
+                : s
             ),
           }
-        : { ...prev, image_url: data.image_url, image_version: data.version }
+        : { ...prev, image_url: data.image_url, image_version: data.version, ...placement }
     );
     onRefresh();
   };
@@ -567,6 +578,18 @@ export default function GeneratedDraftEditor({
               >
                 Move Logo
               </Button>
+            )}
+            {!activeLogoPlacement && (
+              // Move Logo only exists when Uri placed the brand's logo on this
+              // picture. Live-reported on staging: testers looked for it on a
+              // brand with no logo uploaded — say why it isn't there.
+              <Typography fontSize="11.5px" color="#6B7280" sx={{ width: '100%', mt: 0.25 }}>
+                No logo on this picture to move. Add your logo in{' '}
+                <a href="/workspace?tab=playbook" style={{ color: '#C2185B', fontWeight: 600 }}>
+                  Brand Playbook
+                </a>
+                , then create the post again.
+              </Typography>
             )}
           </Box>
         )}

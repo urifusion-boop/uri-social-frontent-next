@@ -14,7 +14,10 @@ interface ImageEditResult {
   image_url: string;
   version: number;
   slide_index?: number | null;
+  logo_placement?: Record<string, unknown> | null;
 }
+
+type EditCategory = 'text_edit' | 'style_edit' | 'content_edit' | 'full_redesign';
 
 interface DescribeImageEditControlsProps {
   draftId: string;
@@ -51,28 +54,34 @@ export default function DescribeImageEditControls({
   const [creditWarningData, setCreditWarningData] = useState<{
     message?: string;
     credits_required?: number;
+    needs_confirmation?: boolean;
+    edit_category?: string;
   } | null>(null);
   const [undoLoading, setUndoLoading] = useState(false);
 
-  const runEdit = async (fb: string, category?: typeof forceCategory) => {
+  const runEdit = async (fb: string, category?: typeof forceCategory, confirmed?: boolean) => {
     setEditLoading(true);
     EventBus.emit(EVENTS.IMAGE_EDIT_STARTED, { draftId });
     try {
-      const response = await SocialMediaAgentService.editDraftImage(draftId, fb, category, slideIndex);
+      const response = await SocialMediaAgentService.editDraftImage(draftId, fb, category, slideIndex, confirmed);
       if (response.status) {
         const data = response.responseData;
-        if (
-          response.responseCode === 'credit_warning' ||
-          response.responseCode === 'confirm_redesign' ||
-          response.responseCode === 'content_edit_warning' ||
-          response.responseCode === 'suggest_edit_first'
-        ) {
+        // A warning comes back as a normal 200 with no new picture — the old
+        // responseCode check never matched (it's always 200), so the warning
+        // was treated as a finished edit with no image and the edit controls
+        // disappeared. Recognise it by its `warning` field.
+        if (data?.warning || !data?.image_url) {
           setCreditWarningData(data ?? null);
           setCreditWarningOpen(true);
           return;
         }
         if (data) {
-          onUpdated({ image_url: data.image_url, version: data.version, slide_index: data.slide_index });
+          onUpdated({
+            image_url: data.image_url,
+            version: data.version,
+            slide_index: data.slide_index,
+            ...(data.logo_placement !== undefined ? { logo_placement: data.logo_placement } : {}),
+          });
           setEditOpen(false);
           setFeedback('');
           EventBus.emit(EVENTS.IMAGE_EDIT_COMPLETED, { draftId, imageUrl: data.image_url, version: data.version });
@@ -239,18 +248,23 @@ export default function DescribeImageEditControls({
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreditWarningOpen(false)} sx={{ textTransform: 'none' }}>
-            Cancel
+            {creditWarningData?.needs_confirmation === false ? 'Close' : 'Cancel'}
           </Button>
-          <Button
-            variant="contained"
-            onClick={() => {
-              setCreditWarningOpen(false);
-              runEdit(feedback, forceCategory);
-            }}
-            sx={{ textTransform: 'none', background: '#CD1B78', '&:hover': { background: '#A01560' } }}
-          >
-            Proceed
-          </Button>
+          {creditWarningData?.needs_confirmation !== false && (
+            <Button
+              variant="contained"
+              onClick={() => {
+                setCreditWarningOpen(false);
+                // Same edit, same category the backend picked, marked as agreed —
+                // so it runs instead of showing this warning again.
+                const cat = (creditWarningData?.edit_category as EditCategory | undefined) ?? forceCategory;
+                runEdit(feedback, cat, true);
+              }}
+              sx={{ textTransform: 'none', background: '#CD1B78', '&:hover': { background: '#A01560' } }}
+            >
+              Proceed
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </>
