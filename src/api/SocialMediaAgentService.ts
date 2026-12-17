@@ -876,7 +876,10 @@ export class SocialMediaAgentService {
     forceCategory?: 'text_edit' | 'style_edit' | 'content_edit' | 'full_redesign',
     // 0-based slide to edit, for a carousel draft. Omitted for a regular
     // single-image draft.
-    slideIndex?: number
+    slideIndex?: number,
+    // The user already saw the credit/redesign warning for this edit and
+    // pressed Proceed — the backend runs it instead of warning again.
+    confirmed?: boolean
   ): Promise<
     UriResponse<{
       image_url: string;
@@ -886,6 +889,12 @@ export class SocialMediaAgentService {
       message: string;
       credit_charged: boolean;
       credits_consumed?: number;
+      logo_placement?: Record<string, unknown> | null;
+      // Set instead of a new picture when the edit needs the user's OK first
+      // (it costs a credit) or can't run (no credits left).
+      warning?: 'credit_warning' | 'confirm_redesign' | 'content_edit_warning' | 'suggest_edit_first';
+      needs_confirmation?: boolean;
+      credits_required?: number;
     }>
   > {
     const response = await UriHttpClient.getClient().post(
@@ -894,6 +903,7 @@ export class SocialMediaAgentService {
         feedback,
         force_category: forceCategory,
         slide_index: slideIndex,
+        confirmed: confirmed || undefined,
       }
     );
     return response.data;

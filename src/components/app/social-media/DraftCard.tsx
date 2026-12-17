@@ -133,9 +133,12 @@ const DraftCard = ({ draft: initialDraft, onRefresh, selectable, selected, onSel
   >(undefined);
   const [editLoading, setEditLoading] = useState(false);
   const [creditWarningOpen, setCreditWarningOpen] = useState(false);
-  const [creditWarningData, setCreditWarningData] = useState<{ message?: string; credits_required?: number } | null>(
-    null
-  );
+  const [creditWarningData, setCreditWarningData] = useState<{
+    message?: string;
+    credits_required?: number;
+    needs_confirmation?: boolean;
+    edit_category?: string;
+  } | null>(null);
 
   // Canvas Editor state
   const [canvasEditorOpen, setCanvasEditorOpen] = useState(false);
@@ -626,7 +629,8 @@ const DraftCard = ({ draft: initialDraft, onRefresh, selectable, selected, onSel
 
   const handleEditImage = async (
     feedback: string,
-    forceCategory?: 'text_edit' | 'style_edit' | 'content_edit' | 'full_redesign'
+    forceCategory?: 'text_edit' | 'style_edit' | 'content_edit' | 'full_redesign',
+    confirmed?: boolean
   ) => {
     setEditLoading(true);
     setEditImageOpen(false);
@@ -641,19 +645,17 @@ const DraftCard = ({ draft: initialDraft, onRefresh, selectable, selected, onSel
         draftId,
         feedback,
         forceCategory,
-        isCarousel ? slideIndex : undefined
+        isCarousel ? slideIndex : undefined,
+        confirmed
       );
 
       if (response.status) {
         const data = response.responseData;
 
         // Check if this is a credit warning/confirmation or suggestion
-        if (
-          response.responseCode === 'credit_warning' ||
-          response.responseCode === 'confirm_redesign' ||
-          response.responseCode === 'content_edit_warning' ||
-          response.responseCode === 'suggest_edit_first'
-        ) {
+        // Warnings come back as a normal 200 (responseCode is always 200), so
+        // recognise them by the `warning` field / missing picture instead.
+        if (data?.warning || !data?.image_url) {
           setCreditWarningData(data ?? null);
           setCreditWarningOpen(true);
           setEditLoading(false);
@@ -2180,23 +2182,35 @@ const DraftCard = ({ draft: initialDraft, onRefresh, selectable, selected, onSel
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreditWarningOpen(false)} sx={{ textTransform: 'none' }}>
-            Cancel
+            {creditWarningData?.needs_confirmation === false ? 'Close' : 'Cancel'}
           </Button>
-          <Button
-            variant="contained"
-            onClick={() => {
-              setCreditWarningOpen(false);
-              // User confirmed, proceed with edit (re-send request)
-              handleEditImage(editFeedback);
-            }}
-            sx={{
-              textTransform: 'none',
-              background: '#CD1B78',
-              '&:hover': { background: '#A01560' },
-            }}
-          >
-            Proceed
-          </Button>
+          {creditWarningData?.needs_confirmation !== false && (
+            <Button
+              variant="contained"
+              onClick={() => {
+                setCreditWarningOpen(false);
+                // User confirmed: re-send the same edit, in the category the
+                // backend picked, marked as agreed so it runs this time.
+                handleEditImage(
+                  editFeedback,
+                  creditWarningData?.edit_category as
+                    | 'text_edit'
+                    | 'style_edit'
+                    | 'content_edit'
+                    | 'full_redesign'
+                    | undefined,
+                  true
+                );
+              }}
+              sx={{
+                textTransform: 'none',
+                background: '#CD1B78',
+                '&:hover': { background: '#A01560' },
+              }}
+            >
+              Proceed
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 
