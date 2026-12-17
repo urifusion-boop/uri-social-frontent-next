@@ -18,6 +18,7 @@ import LogoToggle from './LogoToggle';
 import { useSceneRetry } from './useSceneRetry';
 import { describePublishJob, resumeTimeMs } from '@/src/utils/publishJobMessage.util';
 import { VIDEO_STYLES, DEFAULT_STYLE_SLUG } from '@/src/data/videoStyles';
+import { mergeErrorMessage } from '@/src/utils/mergeError';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   NigerianVoiceManifest,
@@ -661,8 +662,8 @@ export default function VideoStoryboardGenerator({
       } else {
         setMergeError(res.responseMessage || 'Merge failed. Please try again.');
       }
-    } catch {
-      setMergeError('Something went wrong during merge.');
+    } catch (e) {
+      setMergeError(mergeErrorMessage(e));
     } finally {
       setMerging(false);
     }
