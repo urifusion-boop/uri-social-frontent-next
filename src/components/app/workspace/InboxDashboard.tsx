@@ -26,6 +26,7 @@ import type { Notification } from '@/src/api/NotificationService';
 import EmptyState from '@/src/components/app/atoms/EmptyState';
 import MessagingHeader, { MSG_BG, QUICK_REPLIES_ENABLED, type MessagingSection } from './messaging/MessagingHeader';
 import SettingsPage, { type SettingsSection } from './messaging/SettingsPage';
+import JaneReady from './messaging/JaneReady';
 import AutomationsPage from './messaging/AutomationsPage';
 import QuickRepliesPage, { replyWithButtons } from './messaging/QuickRepliesPage';
 import AudiencePage from './messaging/AudiencePage';
@@ -786,6 +787,8 @@ export function resolveView(view: string): { section: MessagingSection; settings
       return { section: 'settings', settings: 'usage' };
     case 'tags':
       return { section: 'settings', settings: 'tags' };
+    case 'business':
+      return { section: 'settings', settings: 'business' };
     case 'settings':
       return { section: 'settings' };
     case 'inbox-settings':
@@ -1496,6 +1499,7 @@ export default function InboxDashboard({
           compact={isMobile}
         />
         <div style={{ height: 16, flex: '0 0 16px' }} />
+        <JaneReady isMobile={isMobile} onOpen={(v) => setSubView(v)} />
         <div style={{ padding: isMobile ? '0 14px 14px' : '0 28px 24px' }}>
           <div style={{ background: '#fff', borderRadius: 14, border: '1px solid #F4E9EE' }}>
             <div
@@ -4389,6 +4393,8 @@ export default function InboxDashboard({
               extra={notificationBell}
               compact
             />
+            <div style={{ height: 10 }} />
+            <JaneReady isMobile onOpen={(v) => setSubView(v)} />
             {/* Quick filters: the design's views, scrolling sideways; everything else is in
                 the filter drawer below. */}
             <div style={{ flex: '0 0 auto', display: 'flex', flexWrap: 'wrap', gap: 6, padding: '10px 12px 0' }}>
@@ -5487,6 +5493,7 @@ export default function InboxDashboard({
         extra={notificationBell}
       />
       <div style={{ height: 14, flex: '0 0 14px' }} />
+      <JaneReady isMobile={false} onOpen={(v) => setSubView(v)} />
       {view === 'board' && (
         <div
           style={{
