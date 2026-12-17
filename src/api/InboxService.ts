@@ -405,6 +405,48 @@ const getHoursNow = async (): Promise<{ hoursNow: InboxHoursNow | null; autoRepl
   return { hoursNow: r.data.hours_now ?? null, autoReply: Boolean(r.data.settings?.auto_reply_enabled) };
 };
 
+export type BusinessSection = 'payments' | 'delivery' | 'orders' | 'returns' | 'contact';
+export type BusinessDetails = Record<BusinessSection, Record<string, string>>;
+export interface BusinessDetailsResponse {
+  details: BusinessDetails;
+  fields: Record<BusinessSection, Record<string, string>>;
+  titles: Record<BusinessSection, string>;
+}
+export interface SetupItem {
+  key: string;
+  title: string;
+  done: boolean;
+  why: string;
+  important: boolean;
+  detail: string;
+  where: string;
+  asked: number;
+}
+export interface SetupChecklist {
+  items: SetupItem[];
+  done: number;
+  total: number;
+  important_missing: string[];
+  asked: { section: string; title: string; chats: number }[];
+}
+
+/** Payments, delivery, returns, location: what Jane tells customers without asking anyone. */
+const getBusinessDetails = async (): Promise<BusinessDetailsResponse> => {
+  const r = await UriHttpClient.getClient().get('/inbox/business-details');
+  return r.data;
+};
+
+const saveBusinessDetails = async (details: Partial<BusinessDetails>): Promise<BusinessDetails> => {
+  const r = await UriHttpClient.getClient().put('/inbox/business-details', details);
+  return r.data.details;
+};
+
+/** The "Get Jane ready" checklist, and what customers asked this week that isn't set up. */
+const getSetup = async (): Promise<SetupChecklist> => {
+  const r = await UriHttpClient.getClient().get('/inbox/setup');
+  return r.data;
+};
+
 const getAgentSettings = async (): Promise<InboxAgentSettings> => {
   const r = await UriHttpClient.getClient().get('/inbox/agent/settings');
   return r.data.settings;
@@ -782,6 +824,9 @@ export const InboxService = {
   deleteConversationRule,
   previewConversationRules,
   getAgentSettings,
+  getBusinessDetails,
+  saveBusinessDetails,
+  getSetup,
   getHoursNow,
   saveAgentSettings,
   listKnowledge,
