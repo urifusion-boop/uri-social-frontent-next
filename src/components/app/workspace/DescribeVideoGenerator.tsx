@@ -31,6 +31,7 @@ import {
 import { useBrandLogo, useLogoChoice } from '@/src/components/app/workspace/useBrandLogo';
 import LogoToggle from '@/src/components/app/workspace/LogoToggle';
 import { useRouter } from 'next/navigation';
+import { mergeErrorMessage } from '@/src/utils/mergeError';
 import { useEffect, useRef, useState } from 'react';
 import ConfirmDialog from '@/src/components/app/workspace/ConfirmDialog';
 import { useAuth } from '@/src/providers/AuthProvider';
@@ -382,8 +383,8 @@ export default function DescribeVideoGenerator({ onGoToDrafts }: { onGoToDrafts?
       } else {
         setMergeError(res.responseMessage || 'Merge failed. Please try again.');
       }
-    } catch {
-      setMergeError('Something went wrong during merge.');
+    } catch (e) {
+      setMergeError(mergeErrorMessage(e));
     } finally {
       setMerging(false);
     }
