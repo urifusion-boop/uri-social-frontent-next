@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CreditCard, MapPin, Package, RotateCcw, Truck } from 'lucide-react';
+import { CreditCard, MapPin, Package, Plus, RotateCcw, Star, Truck, X } from 'lucide-react';
 import {
   InboxService,
   type BusinessDetails as Details,
   type BusinessDetailsResponse,
   type BusinessSection,
+  type PaymentMethod,
+  type PaymentMethodType,
 } from '@/src/api/InboxService';
 import { MSG_MUTED, MSG_PINK } from './MessagingHeader';
 import { Box, Btn, Field, Label, Muted, Title, apiError } from './ui';
@@ -25,7 +27,8 @@ const ICONS: Record<BusinessSection, ReactNode> = {
 };
 
 const INTRO: Record<BusinessSection, string> = {
-  payments: 'Jane sends these the moment a customer asks how to pay.',
+  payments:
+    'Every way you take money, in any country or currency. Jane sends the right one the moment a customer asks how to pay.',
   delivery: 'Where you deliver, what it costs and how long it takes.',
   orders: 'How an order is confirmed, and any deposit or minimum.',
   returns: 'What you do when a customer wants to return or swap something.',
@@ -33,10 +36,6 @@ const INTRO: Record<BusinessSection, string> = {
 };
 
 const PLACEHOLDERS: Record<string, string> = {
-  'payments.bank_name': 'e.g. GTBank',
-  'payments.account_name': 'e.g. Naomi’s Prestige Ltd',
-  'payments.account_number': 'e.g. 0123456789',
-  'payments.payment_link': 'Optional, e.g. paystack.com/pay/yourshop',
   'payments.note': 'Optional, e.g. Send your proof of payment in this chat',
   'delivery.areas': 'e.g. Lagos, Abuja and nationwide by waybill',
   'delivery.fees': 'e.g. Lagos mainland ₦3,000, island ₦4,500, other states from ₦6,000',
@@ -51,6 +50,40 @@ const PLACEHOLDERS: Record<string, string> = {
   'contact.social': 'Optional, e.g. instagram.com/yourshop',
 };
 
+const METHOD_ORDER: PaymentMethodType[] = ['bank', 'link', 'mobile', 'cash', 'other'];
+const METHOD_PLACEHOLDERS: Record<string, string> = {
+  'bank.bank_name': 'e.g. GTBank, Barclays, Chase',
+  'bank.account_name': 'e.g. Naomi’s Prestige Ltd',
+  'bank.account_number': 'e.g. 0123456789, or an IBAN',
+  'bank.currency': 'e.g. NGN, USD, GBP',
+  'bank.extra': 'Optional, e.g. Sort code 60-16-13, SWIFT GTBINGLA',
+  'link.provider': 'e.g. Paystack, Flutterwave, PayPal, Stripe',
+  'link.url': 'e.g. paystack.com/pay/yourshop',
+  'link.currency': 'Optional, e.g. NGN',
+  'mobile.provider': 'e.g. M-Pesa, MTN MoMo, OPay, PalmPay',
+  'mobile.number': 'e.g. +254 712 345678',
+  'mobile.account_name': 'e.g. Naomi Okafor',
+  'mobile.currency': 'Optional, e.g. KES, GHS',
+  'cash.when': 'e.g. On delivery in Lagos, or at pickup',
+  'cash.details': 'Optional, e.g. POS available. Exact change, please.',
+  'other.name': 'e.g. Instalments, USDT, Cheque',
+  'other.details': 'e.g. Pay 50% now and 50% on delivery',
+};
+const METHOD_NEEDS: Record<PaymentMethodType, string | null> = {
+  bank: 'account_number',
+  link: 'url',
+  mobile: 'number',
+  cash: null,
+  other: 'details',
+};
+const SHORT = new Set(['currency']);
+const LONG_METHOD = new Set(['other.details', 'cash.details', 'bank.extra']);
+
+function methodReady(m: PaymentMethod): boolean {
+  const need = METHOD_NEEDS[m.type];
+  return need === null || !!m[need];
+}
+
 const LONG = new Set([
   'payments.note',
   'delivery.fees',
@@ -60,8 +93,12 @@ const LONG = new Set([
   'returns.policy',
 ]);
 
-function sectionDone(section: BusinessSection, v: Record<string, string>): boolean {
-  if (section === 'payments') return !!(v.account_number || v.payment_link);
+function sectionDone(section: BusinessSection, details: Details): boolean {
+  if (section === 'payments') {
+    const p = details.payments;
+    return (p?.methods || []).some(methodReady) || !!p?.note;
+  }
+  const v = (details[section] || {}) as Record<string, string>;
   if (section === 'delivery') return !!(v.areas || v.fees || v.pickup);
   if (section === 'returns') return !!v.policy;
   if (section === 'contact') return !!(v.address || v.social);
@@ -122,7 +159,24 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
   if (!meta || !draft) return <Muted>{status || 'Loading…'}</Muted>;
 
   const set = (section: BusinessSection, key: string, value: string) =>
-    setDraft((d) => (d ? { ...d, [section]: { ...d[section], [key]: value } } : d));
+    setDraft((d) => (d ? ({ ...d, [section]: { ...d[section], [key]: value } } as Details) : d));
+  const methods = draft.payments?.methods || [];
+  const setMethods = (next: PaymentMethod[]) =>
+    setDraft((d) => (d ? { ...d, payments: { ...d.payments, methods: next } } : d));
+  const addMethod = (type: PaymentMethodType) => setMethods([...methods, { type, preferred: methods.length === 0 }]);
+  const editMethod = (i: number, key: string, value: string) =>
+    setMethods(methods.map((m, j) => (j === i ? { ...m, [key]: value } : m)));
+  const removeMethod = (i: number) => {
+    const next = methods.filter((_, j) => j !== i);
+    if (next.length && !next.some((m) => m.preferred)) next[0] = { ...next[0], preferred: true };
+    setMethods(next);
+  };
+  const preferMethod = (i: number) => setMethods(methods.map((m, j) => ({ ...m, preferred: j === i })));
+  const fieldLabel = (htmlFor: string, text: string) => (
+    <label htmlFor={htmlFor} style={{ fontSize: 12, color: MSG_MUTED, display: 'block', marginBottom: 4 }}>
+      {text}
+    </label>
+  );
 
   return (
     <div>
@@ -131,8 +185,10 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
       </Title>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
         {ORDER.map((section) => {
-          const values = draft[section] || {};
-          const done = sectionDone(section, values);
+          const values = (
+            section === 'payments' ? { note: draft.payments?.note || '' } : draft[section] || {}
+          ) as Record<string, string>;
+          const done = sectionDone(section, draft);
           return (
             <div
               key={section}
@@ -162,6 +218,129 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
                   {done && <span style={{ fontSize: 11.5, color: '#2E7D32', fontWeight: 600 }}>✓ Set</span>}
                 </div>
                 <Muted style={{ marginTop: 3 }}>{INTRO[section]}</Muted>
+                {section === 'payments' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
+                    {methods.map((m, i) => {
+                      const type = meta.method_types[m.type];
+                      if (!type) return null;
+                      const missing = !methodReady(m);
+                      return (
+                        <div
+                          key={i}
+                          style={{
+                            border: `1px solid ${m.preferred && methods.length > 1 ? '#F2B8CF' : '#EFE8EC'}`,
+                            borderRadius: 10,
+                            padding: isMobile ? 10 : 12,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <Label style={{ fontSize: 12.5 }}>{type.title}</Label>
+                            {methods.length > 1 &&
+                              (m.preferred ? (
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    color: MSG_PINK,
+                                    background: '#FDEAF2',
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                  }}
+                                >
+                                  <Star size={11} /> Preferred
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => preferMethod(i)}
+                                  style={{
+                                    fontSize: 11.5,
+                                    color: MSG_MUTED,
+                                    background: 'none',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    padding: 0,
+                                    textDecoration: 'underline',
+                                  }}
+                                >
+                                  Make preferred
+                                </button>
+                              ))}
+                            {missing && (
+                              <span style={{ fontSize: 11.5, color: '#B26A00' }}>
+                                Add the {type.fields[METHOD_NEEDS[m.type] || '']?.toLowerCase()} so Jane can send it
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Remove ${type.title}`}
+                              onClick={() => removeMethod(i)}
+                              style={{
+                                marginLeft: 'auto',
+                                background: 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: MSG_MUTED,
+                                display: 'flex',
+                                padding: 2,
+                              }}
+                            >
+                              <X size={15} />
+                            </button>
+                          </div>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                              gap: 10,
+                              marginTop: 8,
+                            }}
+                          >
+                            {Object.entries(type.fields).map(([key, label]) => {
+                              const id = `pm-${i}-${key}`;
+                              return (
+                                <div
+                                  key={key}
+                                  style={{
+                                    gridColumn: LONG_METHOD.has(`${m.type}.${key}`) && !isMobile ? '1 / -1' : undefined,
+                                    maxWidth: SHORT.has(key) && !isMobile ? 160 : undefined,
+                                  }}
+                                >
+                                  {fieldLabel(id, label)}
+                                  <Field
+                                    id={id}
+                                    value={String(m[key] ?? '')}
+                                    onChange={(v) => editMethod(i, key, v)}
+                                    placeholder={METHOD_PLACEHOLDERS[`${m.type}.${key}`]}
+                                    multiline={LONG_METHOD.has(`${m.type}.${key}`)}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {methods.length < 10 && (
+                      <div>
+                        <Muted style={{ marginBottom: 6 }}>
+                          {methods.length ? 'Add another way to pay:' : 'Add a way customers can pay you:'}
+                        </Muted>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {METHOD_ORDER.map((t) => (
+                            <Btn key={t} kind="outline" onClick={() => addMethod(t)} style={{ fontSize: 12 }}>
+                              <Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
+                              {meta.method_types[t]?.title || t}
+                            </Btn>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div
                   style={{
                     display: 'grid',
