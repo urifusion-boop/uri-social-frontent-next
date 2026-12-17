@@ -406,11 +406,26 @@ const getHoursNow = async (): Promise<{ hoursNow: InboxHoursNow | null; autoRepl
 };
 
 export type BusinessSection = 'payments' | 'delivery' | 'orders' | 'returns' | 'contact';
-export type BusinessDetails = Record<BusinessSection, Record<string, string>>;
+export type PaymentMethodType = 'bank' | 'link' | 'mobile' | 'cash' | 'other';
+/** One way the business takes money. Fields depend on the type (see method_types). */
+export interface PaymentMethod {
+  type: PaymentMethodType;
+  preferred?: boolean;
+  [field: string]: string | boolean | undefined;
+}
+export interface BusinessPayments {
+  methods: PaymentMethod[];
+  note: string;
+}
+export type BusinessDetails = { payments: BusinessPayments } & Record<
+  Exclude<BusinessSection, 'payments'>,
+  Record<string, string>
+>;
 export interface BusinessDetailsResponse {
   details: BusinessDetails;
   fields: Record<BusinessSection, Record<string, string>>;
   titles: Record<BusinessSection, string>;
+  method_types: Record<PaymentMethodType, { title: string; fields: Record<string, string> }>;
 }
 export interface SetupItem {
   key: string;
