@@ -1,7 +1,7 @@
 'use client';
 
 import { logoMoveTarget } from './DraftLogoMover';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Button,
@@ -53,9 +53,34 @@ export function firstSlideImage(draft: ContentDraft): string | undefined {
 
 // Matches DraftCard's own aspect-ratio resolution exactly, plus a readable
 // "1:1 Post (1080 × 1080)" label built from the same real fields.
-export function mediaMeta(draft: ContentDraft): { aspect: string; label: string } {
+// The size the picture really is, read from the image file once it loads. Older carousels saved a
+// 1080 × 1080 placeholder for every slide whatever the picture's real shape, so the saved size can't be
+// trusted on its own; the real one wins whenever it's known.
+export function usePictureSize(url?: string): { width: number; height: number } | undefined {
+  const [size, setSize] = useState<{ url: string; width: number; height: number }>();
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      if (live && img.naturalWidth && img.naturalHeight) {
+        setSize({ url, width: img.naturalWidth, height: img.naturalHeight });
+      }
+    };
+    img.src = url;
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return size && size.url === url ? { width: size.width, height: size.height } : undefined;
+}
+
+export function mediaMeta(
+  draft: ContentDraft,
+  real?: { width: number; height: number },
+): { aspect: string; label: string } {
   const isCarousel = draft.post_type === 'carousel';
-  const specs = isCarousel ? draft.slides?.find((s) => s.image_specs)?.image_specs : draft.image_specs;
+  const specs = real ?? (isCarousel ? draft.slides?.find((s) => s.image_specs)?.image_specs : draft.image_specs);
   const isStory = draft.post_type === 'story';
   const isVideo = !!draft.video_url;
   const w = specs?.width;
@@ -142,7 +167,6 @@ export default function GeneratedContentCard({
   const id = draft.draft_id ?? draft.id ?? '';
   const platformKey = (draft.platform || '').toLowerCase();
   const meta = PLATFORM_META[platformKey];
-  const { aspect, label } = mediaMeta(draft);
   const isCarousel = draft.post_type === 'carousel';
   const slides = draft.slides ?? [];
   const totalSlides = slides.length;
@@ -150,6 +174,8 @@ export default function GeneratedContentCard({
   const safeSlideIndex = Math.min(slideIndex, Math.max(totalSlides - 1, 0));
   const currentSlide = isCarousel ? slides[safeSlideIndex] : undefined;
   const previewImage = isCarousel ? currentSlide?.image_url : (draft.image_url ?? firstSlideImage(draft));
+  const pictureSize = usePictureSize(draft.video_url ? undefined : previewImage);
+  const { aspect, label } = mediaMeta(draft, pictureSize);
   // Mid-generation / failed state for whichever slide is actually on screen
   // — not the carousel as a whole, so flipping to an already-finished slide
   // shows it immediately instead of the generic "some slide is pending" state.
