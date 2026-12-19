@@ -32,7 +32,7 @@ import {
 } from '@/src/utils/publishJobMessage.util';
 import TikTokPostDialog from '../workspace/TikTokPostDialog';
 import InstagramMusicPicker from '../workspace/InstagramMusicPicker';
-import { PLATFORM_META, firstSlideImage, isImagePending, mediaMeta } from './GeneratedContentCard';
+import { PLATFORM_META, firstSlideImage, isImagePending, mediaMeta, usePictureSize } from './GeneratedContentCard';
 import GenerateImageButton, { canGenerateImage, useImageArrival } from './GenerateImageButton';
 import LogoRepositionModal from './LogoRepositionModal';
 import DescribeImageEditControls from './DescribeImageEditControls';
@@ -86,7 +86,6 @@ export default function GeneratedDraftEditor({
   const id = draft.draft_id ?? draft.id ?? '';
   const platformKey = (draft.platform || '').toLowerCase();
   const meta = PLATFORM_META[platformKey];
-  const { aspect, label } = mediaMeta(draft);
   const isCarousel = draft.post_type === 'carousel';
   const slides = draft.slides ?? [];
   const totalSlides = slides.length;
@@ -94,6 +93,8 @@ export default function GeneratedDraftEditor({
   const safeSlideIndex = Math.min(slideIndex, Math.max(totalSlides - 1, 0));
   const currentSlide = isCarousel ? slides[safeSlideIndex] : undefined;
   const previewImage = isCarousel ? currentSlide?.image_url : (draft.image_url ?? firstSlideImage(draft));
+  const pictureSize = usePictureSize(draft.video_url ? undefined : previewImage);
+  const { aspect, label } = mediaMeta(draft, pictureSize);
   useImageArrival(draft, setDraft, onRefresh);
   const isConnected =
     connectedPlatforms === null || connectedPlatforms.map((p) => p.toLowerCase()).includes(platformKey);

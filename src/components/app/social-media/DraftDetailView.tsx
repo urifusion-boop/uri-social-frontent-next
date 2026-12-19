@@ -14,7 +14,7 @@ import {
   queuedPublish,
 } from '@/src/utils/publishJobMessage.util';
 import { parseApiDate } from '@/src/utils/apiDate.util';
-import { PLATFORM_META, firstSlideImage, mediaMeta, isImagePending } from './GeneratedContentCard';
+import { PLATFORM_META, firstSlideImage, mediaMeta, isImagePending, usePictureSize } from './GeneratedContentCard';
 import GenerateImageButton, { canGenerateImage, useImageArrival } from './GenerateImageButton';
 import CanvasEditor from './canvas-editor/CanvasEditor';
 import InstagramMusicPicker from '../workspace/InstagramMusicPicker';
@@ -72,7 +72,6 @@ export default function DraftDetailView({
   const [draft, setDraft] = useState(initialDraft);
   const platformKey = (draft.platform || '').toLowerCase();
   const meta = PLATFORM_META[platformKey];
-  const { label } = mediaMeta(draft);
   const isCarousel = draft.post_type === 'carousel';
   const slides = draft.slides ?? [];
   const totalSlides = slides.length;
@@ -80,6 +79,8 @@ export default function DraftDetailView({
   const safeSlideIndex = Math.min(slideIndex, Math.max(totalSlides - 1, 0));
   const currentSlide = isCarousel ? slides[safeSlideIndex] : undefined;
   const previewImage = isCarousel ? currentSlide?.image_url : (draft.image_url ?? firstSlideImage(draft));
+  const pictureSize = usePictureSize(draft.video_url ? undefined : previewImage);
+  const { label } = mediaMeta(draft, pictureSize);
   const pending =
     !canGenerateImage(draft) &&
     (isCarousel ? !currentSlide?.image_url && !currentSlide?.image_failed : isImagePending(draft));
