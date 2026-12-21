@@ -1,5 +1,6 @@
 import { Checkout, OnlineMethod, PayMethod, ReturnRequest } from '@/src/api/CheckoutService';
 import { PayOnline } from './PayOnline';
+import { Cancel } from './Cancel';
 import { Returns } from './Returns';
 import { CopyRow, Items, Row, Totals, money, when } from './shared';
 import s from './checkout.module.css';
@@ -52,6 +53,7 @@ export function Placed({
   onPay,
   onTestTransfer,
   onReturn,
+  onCancel,
   errors,
 }: {
   order: Checkout;
@@ -61,6 +63,7 @@ export function Placed({
   onPaid: () => void;
   onPay: (method: OnlineMethod) => void;
   onTestTransfer: () => void;
+  onCancel: (reason: string) => Promise<boolean>;
   onReturn: (body: ReturnRequest) => Promise<boolean>;
   errors: Record<string, string>;
 }) {
@@ -111,6 +114,13 @@ export function Placed({
     <>
       <div className={s.body}>
         <h1>{heading}</h1>
+        {order.cancel_request && (
+          <p className={`${s.note} ${s.warn}`} role="status">
+            {order.cancel_request.status === 'asked'
+              ? `You asked to cancel. ${order.shop.name} will answer here and in your chat.`
+              : `${order.shop.name} couldn’t cancel this order, so it’s still going ahead.${order.cancel_request.note ? ` “${order.cancel_request.note}”` : ''}`}
+          </p>
+        )}
         {order.details_editable && (
           <p className={`${s.note} ${s.warn}`}>
             {order.needs_address ? 'The shop still needs your address.' : 'The shop still needs your phone number.'}
@@ -205,10 +215,11 @@ export function Placed({
         {order.refund_pending > 0 && (
           <Row label="Refund on its way" value={money(order.refund_pending, order.currency)} />
         )}
-        <Returns order={order} busy={busy} errors={errors} onReturn={onReturn} />
+        <Returns order={order} token={token} busy={busy} errors={errors} onReturn={onReturn} />
         <p className={s.mute} style={{ marginTop: 10 }}>
           {ORDER_IN_CHAT}
         </p>
+        <Cancel order={order} busy={busy} onCancel={onCancel} />
       </div>
       {(order.details_editable ||
         (pay?.state === 'ready' && order.due_amount > 0 && (!pay.online || pay.methods.length > 0))) && (

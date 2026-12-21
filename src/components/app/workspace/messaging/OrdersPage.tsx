@@ -282,6 +282,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
   const [text, setText] = useState('');
   const [lineId, setLineId] = useState('');
   const [stepNote, setStepNote] = useState('');
+  const [keepNote, setKeepNote] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -371,6 +372,42 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           </div>
         )}
 
+        {open && order.cancel_request?.status === 'asked' && (
+          <div style={{ background: '#FFF4E5', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+            <b style={{ color: '#8F5400' }}>The customer wants to cancel:</b> {order.cancel_request.reason}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+              <Field
+                value={keepNote}
+                onChange={setKeepNote}
+                placeholder="If you’re keeping it, say why (optional)"
+                style={{ flex: 1, minWidth: 180 }}
+              />
+              <Btn
+                disabled={busy}
+                onClick={() => run(() => OrdersService.cancel(order.id, order.cancel_request!.reason))}
+              >
+                Cancel the order
+              </Btn>
+              <Btn
+                kind="outline"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await OrdersService.keep(order.id, keepNote);
+                    setKeepNote('');
+                  })
+                }
+              >
+                Keep it
+              </Btn>
+            </div>
+            {order.paid_amount > 0 && (
+              <Muted style={{ marginTop: 6 }}>
+                If you cancel, request the refund of {major(order.paid_amount, cur)} below afterwards.
+              </Muted>
+            )}
+          </div>
+        )}
         {open && order.next_step && (
           <div style={{ background: '#FDF5F8', borderRadius: 10, padding: 10 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -447,7 +484,11 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           </Table>
           <div style={{ marginTop: 8 }}>
             <Row label="Subtotal">{major(order.subtotal, cur)}</Row>
-            {order.discount_total > 0 && <Row label="Discount">−{major(order.discount_total, cur)}</Row>}
+            {order.discount_total > 0 && (
+              <Row label={order.code?.amount ? `Discount, code ${order.code.code}` : 'Discount'}>
+                −{major(order.discount_total, cur)}
+              </Row>
+            )}
             {order.fees_total > 0 && <Row label="Fees and delivery">{major(order.fees_total, cur)}</Row>}
             <Row label="Total">
               <b>{major(order.total, cur)}</b>
@@ -687,7 +728,22 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
                     {r.reason}
                     {r.requested_by === 'customer:checkout' && <Muted>Asked by the customer on their order page</Muted>}
                     {r.decision_note && <Muted>You said: {r.decision_note}</Muted>}
+                    {r.wants && <Muted>Wants {r.wants === 'exchange' ? 'an exchange' : 'their money back'}</Muted>}
                   </Row>
+                  {!!r.photos?.length && (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                      {r.photos.map((src, i) => (
+                        <a key={src} href={src} target="_blank" rel="noopener noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={src}
+                            alt={`Photo ${i + 1} from the customer`}
+                            style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, display: 'block' }}
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {r.status === 'requested' && (
                       <>
@@ -848,7 +904,9 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
                   <Tag tone={PAYMENT_TONE[o.payment_status]} />
                 </td>
                 <td style={cell}>
-                  {o.return_asked ? (
+                  {o.cancel_request?.status === 'asked' && ['confirmed', 'in_progress'].includes(o.status) ? (
+                    <Tag tone={{ label: 'Wants to cancel', tone: 'amber' }} />
+                  ) : o.return_asked ? (
                     <Tag tone={{ label: 'Return asked', tone: 'amber' }} />
                   ) : (
                     (FULFILMENT_LABEL[o.fulfilment_status] ?? o.fulfilment_status)

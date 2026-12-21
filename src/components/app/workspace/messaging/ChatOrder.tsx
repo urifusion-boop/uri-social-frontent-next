@@ -10,6 +10,7 @@ const CLOSED = ['completed', 'cancelled', 'expired'];
 
 const stage = (o: Order): string => {
   if (o.status === 'draft' || o.status === 'awaiting_customer') return 'Not placed yet';
+  if (o.cancel_request?.status === 'asked' && !CLOSED.includes(o.status)) return 'Wants to cancel';
   if (o.return_asked) return 'Wants to return something';
   const moving = {
     packed: o.way === 'pickup' ? 'Ready to pick up' : 'Packed',
