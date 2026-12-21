@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Checkout, PayMethod } from '@/src/api/CheckoutService';
-import { Items, Row, Totals, money, when } from './shared';
+import { Checkout, OnlineMethod, PayMethod } from '@/src/api/CheckoutService';
+import { PayOnline } from './PayOnline';
+import { CopyRow, Items, Row, Totals, money, when } from './shared';
 import s from './checkout.module.css';
 
 const ORDER_IN_CHAT = 'You can close this page and go back to your chat. This link keeps showing your order.';
@@ -12,31 +12,6 @@ const TITLE: Record<PayMethod['type'], string> = {
   cash: 'Cash or POS',
   other: 'Other ways to pay',
 };
-
-function CopyRow({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className={s.number}>
-      <b>{value}</b>
-      <button
-        type="button"
-        className={s.copy}
-        aria-label={`Copy ${label}`}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          } catch {
-            /* some in-app browsers block copying; the number is there to select */
-          }
-        }}
-      >
-        <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
-      </button>
-    </div>
-  );
-}
 
 function Method({ m }: { m: PayMethod }) {
   const title = m.type === 'other' && m.name ? m.name : m.type === 'mobile' && m.provider ? m.provider : TITLE[m.type];
@@ -73,12 +48,16 @@ export function Placed({
   busy,
   onAddDetails,
   onPaid,
+  onPay,
+  onTestTransfer,
 }: {
   order: Checkout;
   token: string;
   busy: boolean;
   onAddDetails: () => void;
   onPaid: () => void;
+  onPay: (method: OnlineMethod) => void;
+  onTestTransfer: () => void;
 }) {
   if (order.status === 'cancelled' || order.status === 'expired')
     return (
@@ -154,6 +133,16 @@ export function Placed({
                     {order.shop.name} will send the payment details in the chat.
                   </p>
                 )}
+                {pay.online && (
+                  <PayOnline
+                    pay={pay.online}
+                    currency={order.currency}
+                    busy={busy}
+                    onPay={onPay}
+                    onTestTransfer={onTestTransfer}
+                  />
+                )}
+                {pay.online && pay.methods.length > 0 && <p className={s.mute}>Or pay {order.shop.name} directly:</p>}
                 {pay.methods.map((m, i) => (
                   <Method key={i} m={m} />
                 ))}
@@ -201,15 +190,16 @@ export function Placed({
           {ORDER_IN_CHAT}
         </p>
       </div>
-      {(order.details_editable || (pay?.state === 'ready' && order.due_amount > 0)) && (
+      {(order.details_editable ||
+        (pay?.state === 'ready' && order.due_amount > 0 && (!pay.online || pay.methods.length > 0))) && (
         <div className={s.foot}>
           {order.details_editable ? (
             <button type="button" className={s.cta} onClick={onAddDetails}>
               {order.needs_address ? 'Add my address' : 'Add my details'}
             </button>
           ) : (
-            <button type="button" className={s.cta} disabled={busy} onClick={onPaid}>
-              I’ve sent the payment
+            <button type="button" className={pay?.online ? s.second : s.cta} disabled={busy} onClick={onPaid}>
+              {pay?.online ? `I’ve paid ${order.shop.name} directly` : 'I’ve sent the payment'}
             </button>
           )}
         </div>

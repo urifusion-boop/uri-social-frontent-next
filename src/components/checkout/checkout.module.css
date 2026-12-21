@@ -273,6 +273,19 @@
 .option span {
   flex: 1;
 }
+.option i {
+  align-self: center;
+  color: var(--pink);
+  font-style: normal;
+  font-size: 22px;
+  line-height: 1;
+}
+.ways {
+  margin-top: 8px;
+}
+.ways b {
+  display: block;
+}
 .option small,
 .box small {
   display: block;

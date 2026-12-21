@@ -416,6 +416,8 @@ export interface PaymentMethod {
 export interface BusinessPayments {
   methods: PaymentMethod[];
   note: string;
+  /** customers can pay on the checkout page; switched on separately */
+  online?: boolean;
 }
 export type BusinessDetails = { payments: BusinessPayments } & Record<
   Exclude<BusinessSection, 'payments'>,

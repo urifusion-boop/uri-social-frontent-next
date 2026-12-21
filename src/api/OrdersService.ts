@@ -49,8 +49,26 @@ export interface OrderPayment {
   currency?: string;
   source: string;
   method?: string;
+  /** started on the customer's checkout page */
+  online?: { provider: string; method: string; state: string; test: boolean };
   created_at: string;
   confirmed_at?: string;
+}
+
+/** Where a business's online payments go. Fees are in kobo. */
+export interface Payouts {
+  available: boolean;
+  test: boolean;
+  on: boolean;
+  bank_code: string;
+  account_number: string;
+  account_name: string;
+  linked: boolean;
+  problem: string;
+  can_edit: boolean;
+  banks: { code: string; name: string }[];
+  fee_percent: number;
+  fee_most: number;
 }
 
 export interface OrderRevision {
@@ -95,6 +113,8 @@ export interface Order {
   payments?: OrderPayment[];
   refunds?: OrderRefund[];
   refunded_amount?: number;
+  /** what Uri keeps from the part paid online */
+  uri_fee?: number;
   revisions?: OrderRevision[];
 }
 
@@ -192,6 +212,13 @@ export const OrdersService = {
   cancel: (id: string, reason: string) => post(id, 'cancel', { reason }),
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
+  payouts: async (): Promise<Payouts> => (await http().get('/checkout-settings/payouts')).data,
+  savePayouts: async (body: {
+    on: boolean;
+    bank_code: string;
+    account_number: string;
+    account_name: string;
+  }): Promise<Payouts> => (await http().put('/checkout-settings/payouts', body)).data,
   assign: (id: string, assignee: string) =>
     http()
       .patch(`/orders/${id}`, { assignee })

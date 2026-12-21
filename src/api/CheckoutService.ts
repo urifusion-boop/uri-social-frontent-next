@@ -35,6 +35,25 @@ export interface PayMethod {
   details?: string;
 }
 
+export type OnlineMethod = 'card' | 'transfer' | 'ussd';
+
+export interface OnlinePay {
+  /** no real money moves */
+  test: boolean;
+  methods: OnlineMethod[];
+  /** how the last try ended, when it ended badly */
+  last: '' | 'failed' | 'returned';
+  /** a payment was started and hasn't been settled yet */
+  waiting: boolean;
+  account: {
+    bank_name: string;
+    account_name: string;
+    account_number: string;
+    amount: number;
+    expires_at: string;
+  } | null;
+}
+
 export interface DeliveryOption {
   method: 'delivery' | 'pickup';
   fee: number;
@@ -77,7 +96,11 @@ export interface Checkout {
     methods: PayMethod[];
     note: string;
     reference: string;
+    /** paying by card, transfer or USSD, when the shop takes it */
+    online?: OnlinePay | null;
   } | null;
+  /** the page to open next, right after choosing how to pay */
+  pay_url?: string;
   payment_due_at: string | null;
   newer: string;
 }
@@ -153,4 +176,6 @@ export const CheckoutService = {
   saveDetails: (token: string, details: CheckoutDetails) => call(token, '/details', 'PUT', details),
   place: (token: string, expectedTotal: number) => call(token, '/place', 'POST', { expected_total: expectedTotal }),
   paymentSent: (token: string) => call(token, '/payment-sent', 'POST'),
+  pay: (token: string, method: OnlineMethod) => call(token, '/pay', 'POST', { method }),
+  testTransfer: (token: string) => call(token, '/pay/test-transfer', 'POST'),
 };

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Checkout } from '@/src/api/CheckoutService';
 import s from './checkout.module.css';
 
@@ -9,10 +10,12 @@ export const money = (minor: number, currency: string) =>
     maximumFractionDigits: 2,
   })}`;
 
+/** The server's times are UTC, with or without saying so. */
+export const utc = (iso: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+
 /** Times are stored in UTC; the shop's own clock is the one that matters. */
 export const when = (iso: string, timeZone = 'Africa/Lagos') => {
-  const at = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
-  return at.toLocaleString('en-GB', {
+  return utc(iso).toLocaleString('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -66,5 +69,30 @@ export function Items({ order }: { order: Checkout }) {
         </div>
       ))}
     </>
+  );
+}
+
+export function CopyRow({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className={s.number}>
+      <b>{value}</b>
+      <button
+        type="button"
+        className={s.copy}
+        aria-label={`Copy ${label}`}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          } catch {
+            /* some in-app browsers block copying; the number is there to select */
+          }
+        }}
+      >
+        <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+      </button>
+    </div>
   );
 }
