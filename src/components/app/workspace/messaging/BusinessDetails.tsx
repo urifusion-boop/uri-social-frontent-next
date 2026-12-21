@@ -13,6 +13,7 @@ import {
 import { MSG_MUTED, MSG_PINK } from './MessagingHeader';
 import OnlinePayments from './OnlinePayments';
 import OrderUpdates from './OrderUpdates';
+import Riders from './Riders';
 import Selling from './Selling';
 import { Box, Btn, Field, Label, Muted, Title, apiError } from './ui';
 
@@ -223,6 +224,7 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
                 <Muted style={{ marginTop: 3 }}>{INTRO[section]}</Muted>
                 {section === 'payments' && <OnlinePayments isMobile={isMobile} />}
                 {section === 'orders' && <Selling isMobile={isMobile} />}
+                {section === 'delivery' && <Riders isMobile={isMobile} />}
                 {section === 'delivery' && <OrderUpdates isMobile={isMobile} />}
                 {section === 'payments' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>

@@ -55,12 +55,27 @@ export interface OnlinePay {
 }
 
 export interface DeliveryOption {
-  method: 'delivery' | 'pickup';
+  /** courier: a rider booked for the shop, priced for the address once it's typed (fee is 0 until then) */
+  method: 'courier' | 'delivery' | 'pickup';
   fee: number;
+  company?: string;
+  test?: boolean;
   areas?: string;
   fees?: string;
   time?: string;
   where?: string;
+}
+
+/** The rider bringing the order. The number, link and code are only on the browser that placed it. */
+export interface Rider {
+  state: 'finding' | 'coming' | 'out';
+  company: string;
+  test: boolean;
+  name: string;
+  phone: string;
+  track: string;
+  code: string;
+  has_code: boolean;
 }
 
 export interface ProgressStep {
@@ -119,6 +134,7 @@ export interface Checkout {
   customer: { name: string; phone: string; email: string };
   delivery: { method: string; address: string; landmark: string };
   delivery_options: DeliveryOption[];
+  rider: Rider | null;
   needs_address: boolean;
   returns: string;
   pay: {
