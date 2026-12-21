@@ -73,6 +73,37 @@ export interface Payouts {
   fee_most: number;
 }
 
+export interface DiscountCode {
+  code: string;
+  kind: 'percent' | 'amount';
+  /** a percentage, or kobo */
+  value: number;
+  min_total: number;
+  max_uses: number | null;
+  once: boolean;
+  ends_on: string;
+  currency: string;
+  used: number;
+  state: 'on' | 'off' | 'ended' | 'used_up';
+}
+
+export interface NewCode {
+  code: string;
+  kind: 'percent' | 'amount';
+  value: number | null;
+  min_total: number | null;
+  max_uses: number | null;
+  once: boolean;
+  ends_on: string;
+}
+
+/** Buy buttons in the chat, and the discount codes. */
+export interface Selling {
+  buttons: boolean;
+  codes: DiscountCode[];
+  can_edit: boolean;
+}
+
 /** Updates sent on WhatsApp once 24 hours have passed. Meta approves each message for the business's own number. */
 export interface OrderUpdates {
   connected: boolean;
@@ -126,6 +157,9 @@ export interface Order {
   stage?: string;
   next_step?: '' | 'packed' | 'on_the_way' | 'fulfilled';
   delivery_note?: string;
+  /** the customer asked to cancel from their order page */
+  cancel_request?: { status: 'asked' | 'declined'; reason: string; note?: string; at: string };
+  code?: { code: string; amount: number } | null;
   /** the customer asked to return something and nobody has answered yet */
   return_asked?: boolean;
   lines: OrderLine[];
@@ -154,6 +188,8 @@ export interface OrderReturn {
   disposition?: string;
   requested_by?: string;
   decision_note?: string;
+  wants?: '' | 'exchange' | 'refund';
+  photos?: string[];
   created_at: string;
 }
 
@@ -235,6 +271,15 @@ export const OrdersService = {
   cancel: (id: string, reason: string) => post(id, 'cancel', { reason }),
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
+  keep: (id: string, note: string) => post(id, 'keep', { note }),
+  selling: async (): Promise<Selling> => (await http().get('/checkout-settings/selling')).data,
+  saveSelling: async (buttons: boolean): Promise<Selling> =>
+    (await http().put('/checkout-settings/selling', { buttons })).data,
+  addCode: async (body: NewCode): Promise<Selling> => (await http().post('/checkout-settings/codes', body)).data,
+  turnCode: async (code: string, on: boolean): Promise<Selling> =>
+    (await http().patch(`/checkout-settings/codes/${encodeURIComponent(code)}`, { on })).data,
+  deleteCode: async (code: string): Promise<Selling> =>
+    (await http().delete(`/checkout-settings/codes/${encodeURIComponent(code)}`)).data,
   updates: async (): Promise<OrderUpdates> => (await http().get('/checkout-settings/order-updates')).data,
   switchUpdates: async (on: boolean): Promise<OrderUpdates> =>
     (await http().put('/checkout-settings/order-updates', { on })).data,

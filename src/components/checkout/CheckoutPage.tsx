@@ -179,6 +179,7 @@ export default function CheckoutPage() {
           onPay={(method) => run(() => pay(method))}
           onTestTransfer={() => run(() => CheckoutService.testTransfer(token))}
           onReturn={(body) => run(() => CheckoutService.askReturn(token, body))}
+          onCancel={(reason) => run(() => CheckoutService.cancel(token, reason))}
           errors={problem?.fields ?? NO_ERRORS}
         />
       ) : step === 'review' ? (
@@ -194,6 +195,8 @@ export default function CheckoutPage() {
           busy={busy}
           onChange={(id, change) => run(() => CheckoutService.setLine(token, id, change))}
           onNext={() => go('details')}
+          onCode={(code) => run(() => CheckoutService.setCode(token, code))}
+          errors={problem?.fields ?? NO_ERRORS}
         />
       )}
     </Frame>

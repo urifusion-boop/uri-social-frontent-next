@@ -423,6 +423,82 @@
   border-color: var(--pink);
   background: var(--blush);
 }
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.photos img {
+  display: block;
+  width: 60px;
+  height: 60px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.photos button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.photos i {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-style: normal;
+  font-size: 15px;
+  line-height: 21px;
+}
+.addPhoto {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 60px;
+  height: 60px;
+  padding: 0 14px;
+  border: 1.5px dashed #dcc3cf;
+  border-radius: 10px;
+  color: var(--pink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.addPhoto input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.addPhoto:focus-within {
+  outline: 3px solid #7a2cff;
+  outline-offset: 2px;
+}
+.code {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.code input {
+  flex: 1;
+  height: 44px;
+  padding: 0 13px;
+  border: 1.5px solid #e0d3da;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  text-transform: uppercase;
+}
+.code input::placeholder {
+  text-transform: none;
+}
+
 .centre {
   flex: 1;
   display: grid;
