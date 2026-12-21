@@ -55,6 +55,9 @@ const FILTERS = [
 ];
 
 const major = (minor: number, currency: string) => money(minor / 100, currency);
+/** The customer's own page for this order: checkout first, then payment and progress. */
+export const customerLink = (order: Order) =>
+  typeof window !== 'undefined' ? `${window.location.origin}/order/?t=${order.public_token}` : '';
 const flagText = (reason: string) => {
   if (reason === 'currency_mismatch')
     return 'A payment came in a different currency, so it was not counted. See Payments below and settle it with the customer.';
@@ -103,11 +106,20 @@ interface Draft {
   quantity: string;
 }
 
-function NewOrderModal({ onClose, onCreated }: { onClose: () => void; onCreated: (o: Order) => void }) {
+export function NewOrderModal({
+  chat,
+  onClose,
+  onCreated,
+}: {
+  /** set when the order starts from a chat, so its updates go back there */
+  chat?: { id: string; customer: string; channel: string };
+  onClose: () => void;
+  onCreated: (o: Order) => void;
+}) {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [details, setDetails] = useState<Record<string, CatalogItem>>({});
   const [lines, setLines] = useState<Draft[]>([{ itemId: '', variantId: '', quantity: '1' }]);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(chat?.customer ?? '');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [fee, setFee] = useState('');
@@ -142,8 +154,9 @@ function NewOrderModal({ onClose, onCreated }: { onClose: () => void; onCreated:
       if (!items.length) throw new Error('Add at least one item.');
       onCreated(
         await OrdersService.create({
-          source: 'dashboard',
-          customer: { name, phone },
+          source: chat ? 'onebox' : 'dashboard',
+          source_ref: chat?.id,
+          customer: { name, phone, channel: chat?.channel },
           items,
           delivery: address || fee ? { method: 'delivery', address, fee: fee ? Number(fee) : undefined } : undefined,
         })
@@ -229,7 +242,7 @@ function NewOrderModal({ onClose, onCreated }: { onClose: () => void; onCreated:
 
 type Panel = '' | 'payment' | 'discount' | 'cancel' | 'refund' | 'quote' | 'return';
 
-function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [events, setEvents] = useState<OrderEvent[]>([]);
   const [returns, setReturns] = useState<OrderReturn[]>([]);
@@ -286,7 +299,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const editable = order.status === 'draft' || order.status === 'awaiting_customer';
   const open = order.status === 'confirmed' || order.status === 'in_progress';
   const quoteLine = order.lines.find((l) => l.needs_quote);
-  const publicLink = typeof window !== 'undefined' ? `${window.location.origin}/order/?t=${order.public_token}` : '';
+  const publicLink = customerLink(order);
 
   return (
     <Modal title={order.order_number} onClose={onClose} width={760}>
@@ -307,6 +320,13 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
             {Array.from(new Set(order.exception_flags.map((f) => flagText(f.reason)))).map((t) => (
               <div key={t}>{t}</div>
             ))}
+          </div>
+        ) : null}
+        {order.payment_claimed_at &&
+        order.due_amount > 0 &&
+        (order.status === 'confirmed' || order.status === 'in_progress') ? (
+          <div style={{ background: '#FFF4E5', color: '#8F5400', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+            The customer says they’ve paid. Check your account, then use “Record a payment”.
           </div>
         ) : null}
         {order.refund_due && (
@@ -383,7 +403,10 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
           <Row label="Name">{order.customer.name || '—'}</Row>
           <Row label="Phone">{order.customer.phone || '—'}</Row>
           {order.customer.channel && <Row label="Channel">{order.customer.channel}</Row>}
+          {order.customer.email && <Row label="Email">{order.customer.email}</Row>}
+          {order.delivery.method === 'pickup' && <Row label="Delivery">Customer will pick it up</Row>}
           {order.delivery.address && <Row label="Delivery">{order.delivery.address}</Row>}
+          {order.delivery.instructions && <Row label="Landmark">{order.delivery.instructions}</Row>}
         </Section>
 
         {!!order.payments?.length && (
