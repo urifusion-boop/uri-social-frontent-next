@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Checkout, CheckoutDetails, CheckoutProblem, CheckoutService } from '@/src/api/CheckoutService';
+import { Checkout, CheckoutDetails, CheckoutProblem, CheckoutService, OnlineMethod } from '@/src/api/CheckoutService';
 import { Bag } from './Bag';
 import { Details } from './Details';
 import { Placed } from './Placed';
@@ -15,7 +15,8 @@ const STEPS: Step[] = ['bag', 'details', 'review'];
 
 /** The page a customer opens from the chat: bag, details, confirm, then payment and progress. No account. */
 export default function CheckoutPage() {
-  const token = useSearchParams()?.get('t') ?? '';
+  // Coming back from paying, the payment page can glue its own reference onto the link.
+  const token = (useSearchParams()?.get('t') ?? '').split(/[^\w-]/)[0];
   const [order, setOrder] = useState<Checkout | null>(null);
   const [step, setStep] = useState<Step>('bag');
   const [busy, setBusy] = useState(false);
@@ -47,11 +48,12 @@ export default function CheckoutPage() {
 
   const placed = order && !order.editable;
   const settled = !order || ['completed', 'cancelled', 'expired'].includes(order.status);
+  const paying = !!order?.pay?.online?.waiting;
   useEffect(() => {
     if (!placed || settled) return;
-    const timer = setInterval(() => document.visibilityState === 'visible' && load(), 20000);
+    const timer = setInterval(() => document.visibilityState === 'visible' && load(), paying ? 6000 : 20000);
     return () => clearInterval(timer);
-  }, [placed, settled, load]);
+  }, [placed, settled, paying, load]);
 
   const go = (next: Step) => {
     setProblem(null);
@@ -84,6 +86,12 @@ export default function CheckoutPage() {
       running.current = false;
       setBusy(false);
     }
+  };
+
+  const pay = async (method: OnlineMethod) => {
+    const next = await CheckoutService.pay(token, method);
+    if (next.pay_url) window.location.assign(next.pay_url);
+    return next;
   };
 
   if (!order)
@@ -163,6 +171,8 @@ export default function CheckoutPage() {
           busy={busy}
           onAddDetails={() => go('details')}
           onPaid={() => run(() => CheckoutService.paymentSent(token))}
+          onPay={(method) => run(() => pay(method))}
+          onTestTransfer={() => run(() => CheckoutService.testTransfer(token))}
         />
       ) : step === 'review' ? (
         <Review

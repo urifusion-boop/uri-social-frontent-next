@@ -415,8 +415,16 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
               <Row key={p.id} label={`${p.reference} · ${p.status === 'review' ? 'not counted' : p.status}`}>
                 {major(p.amount, p.currency || cur)}
                 {p.source === 'merchant_recorded' && <Muted>Recorded by you, not verified by the provider</Muted>}
+                {p.online && (
+                  <Muted>
+                    {{ card: 'Card', transfer: 'Bank transfer', ussd: 'USSD' }[p.online.method] ?? p.online.method} on
+                    the checkout page{p.status === 'paid' ? ', confirmed by Squad' : ''}
+                    {p.online.test ? ' (test)' : ''}
+                  </Muted>
+                )}
               </Row>
             ))}
+            {!!order.uri_fee && <Row label="Uri’s fee">{major(order.uri_fee, cur)}</Row>}
           </Section>
         )}
 

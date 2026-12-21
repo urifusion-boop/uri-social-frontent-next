@@ -11,6 +11,7 @@ import {
   type PaymentMethodType,
 } from '@/src/api/InboxService';
 import { MSG_MUTED, MSG_PINK } from './MessagingHeader';
+import OnlinePayments from './OnlinePayments';
 import { Box, Btn, Field, Label, Muted, Title, apiError } from './ui';
 
 /** Where the "Get Jane ready" card asks this page to scroll to. */
@@ -96,7 +97,7 @@ const LONG = new Set([
 function sectionDone(section: BusinessSection, details: Details): boolean {
   if (section === 'payments') {
     const p = details.payments;
-    return (p?.methods || []).some(methodReady) || !!p?.note;
+    return (p?.methods || []).some(methodReady) || !!p?.note || !!p?.online;
   }
   const v = (details[section] || {}) as Record<string, string>;
   if (section === 'delivery') return !!(v.areas || v.fees || v.pickup);
@@ -218,6 +219,7 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
                   {done && <span style={{ fontSize: 11.5, color: '#2E7D32', fontWeight: 600 }}>✓ Set</span>}
                 </div>
                 <Muted style={{ marginTop: 3 }}>{INTRO[section]}</Muted>
+                {section === 'payments' && <OnlinePayments isMobile={isMobile} />}
                 {section === 'payments' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
                     {methods.map((m, i) => {
