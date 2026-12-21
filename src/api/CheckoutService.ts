@@ -63,6 +63,31 @@ export interface DeliveryOption {
   where?: string;
 }
 
+export interface ProgressStep {
+  key: string;
+  label: string;
+  done: boolean;
+  /** what is happening at this moment */
+  now: boolean;
+  at: string | null;
+}
+
+export interface MyReturn {
+  id: string;
+  item: string;
+  reason: string;
+  status: 'requested' | 'approved' | 'rejected' | 'received' | 'resolved';
+  note: string;
+  at: string;
+}
+
+export interface ReturnRequest {
+  line_id: string;
+  quantity: number;
+  reason: string;
+  note: string;
+}
+
 export interface Checkout {
   shop: { name: string; logo: string };
   channel: string;
@@ -103,6 +128,15 @@ export interface Checkout {
   pay_url?: string;
   payment_due_at: string | null;
   newer: string;
+  progress: ProgressStep[];
+  /** what the shop said about the delivery, such as the rider's number */
+  delivery_note: string;
+  delivery_failed: boolean;
+  /** line id to how many of it can still be sent back */
+  returnable: Record<string, number>;
+  return_reasons: { key: string; label: string }[];
+  my_returns: MyReturn[];
+  refund_pending: number;
 }
 
 export interface CheckoutDetails {
@@ -177,5 +211,6 @@ export const CheckoutService = {
   place: (token: string, expectedTotal: number) => call(token, '/place', 'POST', { expected_total: expectedTotal }),
   paymentSent: (token: string) => call(token, '/payment-sent', 'POST'),
   pay: (token: string, method: OnlineMethod) => call(token, '/pay', 'POST', { method }),
+  askReturn: (token: string, body: ReturnRequest) => call(token, '/returns', 'POST', body),
   testTransfer: (token: string) => call(token, '/pay/test-transfer', 'POST'),
 };

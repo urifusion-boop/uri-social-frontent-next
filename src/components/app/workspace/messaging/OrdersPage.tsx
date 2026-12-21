@@ -41,10 +41,39 @@ const FULFILMENT_LABEL: Record<string, string> = {
   not_started: 'Not started',
   queued: 'Queued',
   processing: 'Processing',
+  packed: 'Packed',
+  on_the_way: 'On the way',
   partially_fulfilled: 'Part fulfilled',
   fulfilled: 'Fulfilled',
   delivery_failed: 'Delivery failed',
 };
+
+/** The next thing the team does to an order, in the words for how the customer gets it. */
+const stepLabel = (o: Order) =>
+  o.next_step === 'packed'
+    ? o.way === 'pickup'
+      ? 'Ready to pick up'
+      : 'Mark as packed'
+    : o.next_step === 'on_the_way'
+      ? o.stage === 'delivery_failed'
+        ? 'Send it out again'
+        : 'It’s on the way'
+      : o.way === 'pickup'
+        ? 'Picked up'
+        : o.way === 'service'
+          ? 'Mark as done'
+          : 'Delivered';
+
+const noteResult = (n: OrderNotification) =>
+  n.result === 'sent'
+    ? `Sent on ${n.channel}`
+    : n.result === 'sent:email'
+      ? 'Sent by email'
+      : n.result === 'no_channel'
+        ? 'No chat on file'
+        : n.result === 'not_sent:window_closed'
+          ? 'Not sent: they last wrote over 24 hours ago'
+          : "Couldn't send";
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -252,6 +281,8 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
   const [amount, setAmount] = useState('');
   const [text, setText] = useState('');
   const [lineId, setLineId] = useState('');
+  const [stepNote, setStepNote] = useState('');
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -340,6 +371,48 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           </div>
         )}
 
+        {open && order.next_step && (
+          <div style={{ background: '#FDF5F8', borderRadius: 10, padding: 10 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {order.next_step === 'on_the_way' && (
+                <Field
+                  value={stepNote}
+                  onChange={setStepNote}
+                  placeholder="Rider’s name and number (optional)"
+                  style={{ flex: 1, minWidth: 180 }}
+                />
+              )}
+              <Btn
+                disabled={busy || (order.next_step === 'fulfilled' && order.payment_status !== 'paid')}
+                onClick={() =>
+                  run(async () => {
+                    await OrdersService.nextStep(order.id, order.next_step as LineFulfilment, stepNote);
+                    setStepNote('');
+                  })
+                }
+              >
+                {stepLabel(order)}
+              </Btn>
+              {order.stage === 'on_the_way' && (
+                <Btn
+                  kind="outline"
+                  disabled={busy}
+                  onClick={() => run(() => OrdersService.nextStep(order.id, 'delivery_failed'))}
+                >
+                  Delivery failed
+                </Btn>
+              )}
+            </div>
+            <Muted style={{ marginTop: 6 }}>
+              {order.next_step === 'fulfilled' && order.payment_status !== 'paid'
+                ? 'Record the payment first, then you can finish the order.'
+                : order.next_step === 'on_the_way'
+                  ? 'The customer gets one message, with the rider’s details if you add them.'
+                  : 'The customer gets one message, and their order page updates.'}
+            </Muted>
+          </div>
+        )}
+
         <Section title="Items">
           <Table head={['Item', 'Qty', 'Price', 'Total', 'Fulfilment']}>
             {order.lines.map((l) => (
@@ -359,6 +432,8 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
                       options={[
                         { value: 'queued', label: 'Queued' },
                         { value: 'processing', label: 'Processing' },
+                        { value: 'packed', label: 'Packed' },
+                        { value: 'on_the_way', label: 'On the way' },
                         { value: 'fulfilled', label: 'Fulfilled' },
                         { value: 'delivery_failed', label: 'Delivery failed' },
                       ]}
@@ -608,20 +683,36 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
               const line = order.lines.find((l) => l.id === r.line_id);
               return (
                 <div key={r.id} style={{ padding: '6px 0', borderBottom: '1px solid #F7F2F5' }}>
-                  <Row label={`${r.quantity} × ${line?.snapshot.name ?? 'item'} · ${r.status}`}>{r.reason}</Row>
+                  <Row label={`${r.quantity} × ${line?.snapshot.name ?? 'item'} · ${r.status}`}>
+                    {r.reason}
+                    {r.requested_by === 'customer:checkout' && <Muted>Asked by the customer on their order page</Muted>}
+                    {r.decision_note && <Muted>You said: {r.decision_note}</Muted>}
+                  </Row>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {r.status === 'requested' && (
                       <>
+                        <Field
+                          value={answers[r.id] ?? ''}
+                          onChange={(v) => setAnswers((a) => ({ ...a, [r.id]: v }))}
+                          placeholder="Message to the customer (optional)"
+                          style={{ flex: '1 1 100%', minWidth: 180 }}
+                        />
                         <Btn
                           style={{ height: 28 }}
-                          onClick={() => run(() => OrdersService.returnAction(r.id, 'approve'))}
+                          disabled={busy}
+                          onClick={() =>
+                            run(() => OrdersService.returnAction(r.id, 'approve', { note: answers[r.id] ?? '' }))
+                          }
                         >
                           Approve
                         </Btn>
                         <Btn
                           kind="danger"
                           style={{ height: 28 }}
-                          onClick={() => run(() => OrdersService.returnAction(r.id, 'reject'))}
+                          disabled={busy}
+                          onClick={() =>
+                            run(() => OrdersService.returnAction(r.id, 'reject', { note: answers[r.id] ?? '' }))
+                          }
                         >
                           Reject
                         </Btn>
@@ -658,11 +749,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           <Section title="Messages to the customer">
             {notes.map((n) => (
               <Row key={n.id} label={n.text}>
-                {n.result === 'sent'
-                  ? `Sent on ${n.channel}`
-                  : n.result === 'no_channel'
-                    ? 'No chat on file'
-                    : "Couldn't send"}
+                {noteResult(n)}
               </Row>
             ))}
           </Section>
@@ -760,7 +847,13 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
                 <td style={cell}>
                   <Tag tone={PAYMENT_TONE[o.payment_status]} />
                 </td>
-                <td style={cell}>{FULFILMENT_LABEL[o.fulfilment_status] ?? o.fulfilment_status}</td>
+                <td style={cell}>
+                  {o.return_asked ? (
+                    <Tag tone={{ label: 'Return asked', tone: 'amber' }} />
+                  ) : (
+                    (FULFILMENT_LABEL[o.fulfilment_status] ?? o.fulfilment_status)
+                  )}
+                </td>
                 <td style={cell}>{when(o.created_at)}</td>
               </tr>
             ))}

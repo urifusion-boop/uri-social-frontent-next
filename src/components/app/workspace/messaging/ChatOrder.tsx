@@ -10,6 +10,14 @@ const CLOSED = ['completed', 'cancelled', 'expired'];
 
 const stage = (o: Order): string => {
   if (o.status === 'draft' || o.status === 'awaiting_customer') return 'Not placed yet';
+  if (o.return_asked) return 'Wants to return something';
+  const moving = {
+    packed: o.way === 'pickup' ? 'Ready to pick up' : 'Packed',
+    on_the_way: 'On the way',
+    delivery_failed: 'Delivery failed',
+    partially_fulfilled: 'Part delivered',
+  }[o.fulfilment_status as string];
+  if (moving) return moving;
   if (o.payment_status === 'paid') return o.fulfilment_status === 'queued' ? 'Paid, ready to pack' : 'Paid';
   if (o.payment_claimed_at) return 'Says they’ve paid';
   if (o.payment_status === 'partially_paid') return 'Partly paid';
@@ -41,7 +49,7 @@ export default function ChatOrder({
     let live = true;
     OrdersService.list({ source_ref: conversationId, limit: 5 })
       .then((r) => {
-        const order = r.orders.find((o) => !CLOSED.includes(o.status)) ?? null;
+        const order = r.orders.find((o) => o.return_asked || !CLOSED.includes(o.status)) ?? null;
         if (live) setFound({ chat: conversationId, order });
       })
       .catch(() => {
