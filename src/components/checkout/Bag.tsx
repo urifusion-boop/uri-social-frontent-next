@@ -1,4 +1,5 @@
 import { Checkout, CheckoutLine } from '@/src/api/CheckoutService';
+import { Code } from './Code';
 import { Totals, money, when } from './shared';
 import s from './checkout.module.css';
 
@@ -18,11 +19,15 @@ export function Bag({
   busy,
   onChange,
   onNext,
+  onCode,
+  errors,
 }: {
   order: Checkout;
   busy: boolean;
   onChange: (id: string, change: { quantity?: number; start_at?: string }) => void;
   onNext: () => void;
+  onCode: (code: string) => Promise<boolean>;
+  errors: Record<string, string>;
 }) {
   const repriced = order.lines.some((l) => l.was_amount !== null);
   return (
@@ -96,6 +101,7 @@ export function Bag({
             </div>
           </div>
         ))}
+        {order.lines.length > 0 && <Code order={order} busy={busy} error={errors.code} onCode={onCode} />}
         {order.returns && (
           <>
             <h2>Returns</h2>

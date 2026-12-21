@@ -79,6 +79,9 @@ export interface MyReturn {
   status: 'requested' | 'approved' | 'rejected' | 'received' | 'resolved';
   note: string;
   at: string;
+  wants?: '' | 'exchange' | 'refund';
+  /** only on the browser that placed the order */
+  photos?: string[];
 }
 
 export interface ReturnRequest {
@@ -86,6 +89,8 @@ export interface ReturnRequest {
   quantity: number;
   reason: string;
   note: string;
+  wants: string;
+  photos: string[];
 }
 
 export interface Checkout {
@@ -137,6 +142,11 @@ export interface Checkout {
   return_reasons: { key: string; label: string }[];
   my_returns: MyReturn[];
   refund_pending: number;
+  /** the discount code on the order; amount is 0 while the bag is below its smallest order */
+  code: { code: string; amount: number; min_total: number } | null;
+  /** "now" closes it at once, "ask" lets the shop decide */
+  cancel: '' | 'now' | 'ask';
+  cancel_request: { status: 'asked' | 'declined'; note: string; at: string } | null;
 }
 
 export interface CheckoutDetails {
@@ -203,7 +213,31 @@ async function call(token: string, path = '', method = 'GET', body?: object): Pr
   return data as Checkout;
 }
 
+/** One photo for a return. Gives back its id, to send with the request. */
+async function addPhoto(token: string, file: File): Promise<string> {
+  const body = new FormData();
+  body.append('file', file);
+  let res: Response;
+  try {
+    res = await fetch(
+      `${process.env.NEXT_PUBLIC_URI_API_BASE_URL ?? ''}/checkout/${encodeURIComponent(token)}/photos`,
+      {
+        method: 'POST',
+        body,
+      }
+    );
+  } catch {
+    throw new CheckoutProblem('No internet connection. Try that photo again in a moment.', 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new CheckoutProblem(data?.detail?.message ?? 'That photo didn’t upload. Try again.', res.status);
+  return data.id;
+}
+
 export const CheckoutService = {
+  addPhoto,
+  setCode: (token: string, code: string) => call(token, '/code', 'PUT', { code }),
+  cancel: (token: string, reason: string) => call(token, '/cancel', 'POST', { reason }),
   get: (token: string) => call(token),
   setLine: (token: string, id: string, change: { quantity?: number; start_at?: string }) =>
     call(token, '/lines', 'PATCH', { lines: [{ id, ...change }] }),
