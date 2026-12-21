@@ -73,6 +73,37 @@ export interface Payouts {
   fee_most: number;
 }
 
+export interface FeeLine {
+  id: string;
+  kind: 'sale' | 'payment';
+  order_number: string;
+  sale: number;
+  fee: number;
+  /** kept from an online payment already */
+  taken: number;
+  /** what this line adds to the balance; a payment takes away */
+  amount: number;
+  at: string;
+}
+
+/** What the business owes Uri. Money is in kobo. */
+export interface UriFees {
+  available: boolean;
+  balance: number;
+  limit: number;
+  days: number;
+  /** customers aren't shown the shop's own bank details until it's paid */
+  paused: boolean;
+  /** when that happens if nothing is paid */
+  pause_at: string | null;
+  /** shops may be paid directly at all */
+  direct: boolean;
+  can_pay: boolean;
+  test: boolean;
+  lines: FeeLine[];
+  next: string | null;
+}
+
 export interface DiscountCode {
   code: string;
   kind: 'percent' | 'amount';
@@ -320,6 +351,9 @@ export const OrdersService = {
   saveRiders: async (
     body: Pick<RiderSettings, 'on' | 'address' | 'contact_name' | 'contact_phone'>
   ): Promise<RiderSettings> => (await http().put('/checkout-settings/riders', body)).data,
+  fees: async (before?: string): Promise<UriFees> =>
+    (await http().get('/checkout-settings/fees', { params: before ? { before } : {} })).data,
+  payFees: async (): Promise<string> => (await http().post('/checkout-settings/fees/pay')).data.url,
   selling: async (): Promise<Selling> => (await http().get('/checkout-settings/selling')).data,
   saveSelling: async (buttons: boolean): Promise<Selling> =>
     (await http().put('/checkout-settings/selling', { buttons })).data,
