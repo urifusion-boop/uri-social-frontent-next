@@ -122,6 +122,44 @@ export interface OrderRevision {
   after: { total: number };
 }
 
+export interface OrderRider {
+  /** price: it costs more than the customer paid, so nothing is booked until the shop agrees */
+  state:
+    | 'booking'
+    | 'unsure'
+    | 'finding'
+    | 'coming'
+    | 'out'
+    | 'delivered'
+    | 'cancelled'
+    | 'stopped'
+    | 'failed'
+    | 'price';
+  company: string;
+  /** no real rider moves */
+  test: boolean;
+  name: string;
+  phone: string;
+  track: string;
+  code: string;
+  problem: string;
+  /** what the rider costs, and what the customer paid for delivery that is still unspent */
+  fee: number;
+  paid: number;
+}
+
+/** Riders customers can choose at checkout, and where they collect from. */
+export interface RiderSettings {
+  available: boolean;
+  test: boolean;
+  real_prices: boolean;
+  on: boolean;
+  address: string;
+  contact_name: string;
+  contact_phone: string;
+  can_edit: boolean;
+}
+
 export interface Order {
   id: string;
   order_number: string;
@@ -157,6 +195,9 @@ export interface Order {
   stage?: string;
   next_step?: '' | 'packed' | 'on_the_way' | 'fulfilled';
   delivery_note?: string;
+  /** the customer chose a rider and one can be sent now */
+  can_send_rider?: boolean;
+  rider?: OrderRider | null;
   /** the customer asked to cancel from their order page */
   cancel_request?: { status: 'asked' | 'declined'; reason: string; note?: string; at: string };
   code?: { code: string; amount: number } | null;
@@ -272,6 +313,13 @@ export const OrdersService = {
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
   keep: (id: string, note: string) => post(id, 'keep', { note }),
+  sendRider: (id: string, upTo?: number) => post(id, 'rider', upTo ? { up_to: upTo } : {}),
+  cancelRider: (id: string) => post(id, 'rider/cancel'),
+  practiceRider: (id: string) => post(id, 'rider/practice'),
+  riders: async (): Promise<RiderSettings> => (await http().get('/checkout-settings/riders')).data,
+  saveRiders: async (
+    body: Pick<RiderSettings, 'on' | 'address' | 'contact_name' | 'contact_phone'>
+  ): Promise<RiderSettings> => (await http().put('/checkout-settings/riders', body)).data,
   selling: async (): Promise<Selling> => (await http().get('/checkout-settings/selling')).data,
   saveSelling: async (buttons: boolean): Promise<Selling> =>
     (await http().put('/checkout-settings/selling', { buttons })).data,

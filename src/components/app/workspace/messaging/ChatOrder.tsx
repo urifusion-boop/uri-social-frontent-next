@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Order, OrdersService } from '@/src/api/OrdersService';
+import { riderStage } from './RiderPanel';
 import { NewOrderModal, OrderDetail, customerLink } from './OrdersPage';
 import { Btn } from './ui';
 import { money } from './catalogUi';
@@ -12,6 +13,8 @@ const stage = (o: Order): string => {
   if (o.status === 'draft' || o.status === 'awaiting_customer') return 'Not placed yet';
   if (o.cancel_request?.status === 'asked' && !CLOSED.includes(o.status)) return 'Wants to cancel';
   if (o.return_asked) return 'Wants to return something';
+  const rider = riderStage(o);
+  if (rider) return rider;
   const moving = {
     packed: o.way === 'pickup' ? 'Ready to pick up' : 'Packed',
     on_the_way: 'On the way',
