@@ -83,6 +83,8 @@ export interface Order {
   assignee: string;
   refund_due?: boolean;
   overpaid_amount?: number;
+  /** the customer tapped “I've sent the payment”; nothing is paid until it is recorded or confirmed */
+  payment_claimed_at?: string;
   cancel_reason?: string;
   exception_flags?: { line_id: string; reason: string }[];
   created_at: string;
@@ -132,8 +134,9 @@ export interface OrderEvent {
 }
 
 export interface NewOrder {
-  source: 'dashboard';
-  customer: { name?: string; phone?: string; email?: string };
+  source: 'dashboard' | 'onebox';
+  source_ref?: string;
+  customer: { name?: string; phone?: string; email?: string; channel?: string };
   items: { catalog_item_id: string; variant_id?: string; quantity: number }[];
   delivery?: { method?: string; address?: string; fee?: number };
   internal_notes?: string;
@@ -146,6 +149,7 @@ const list = async (p: {
   status?: string;
   payment_status?: string;
   fulfilment_status?: string;
+  source_ref?: string;
   limit?: number;
   skip?: number;
 }): Promise<{ orders: Order[]; total: number }> => (await http().get('/orders', { params: p })).data;

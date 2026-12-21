@@ -1,0 +1,156 @@
+// The customer's checkout page. Public: no account and no sign-in, so it never uses the workspace's http client.
+// Money is in minor units; the server sets every price.
+
+export type LineProblem = '' | 'gone' | 'sold_out' | 'not_enough' | 'needs_quote' | 'pick_time' | 'no_times';
+
+export interface CheckoutLine {
+  id: string;
+  name: string;
+  variant: string;
+  quantity: number;
+  unit_amount: number | null;
+  was_amount: number | null;
+  line_total: number;
+  image: string;
+  max_quantity: number;
+  problem: LineProblem;
+  needs_time?: boolean;
+  start_at: string | null;
+  timezone?: string;
+  slots?: { start_at: string; remaining: number }[];
+}
+
+export interface PayMethod {
+  type: 'bank' | 'link' | 'mobile' | 'cash' | 'other';
+  preferred?: boolean;
+  bank_name?: string;
+  account_name?: string;
+  account_number?: string;
+  extra?: string;
+  provider?: string;
+  url?: string;
+  number?: string;
+  when?: string;
+  name?: string;
+  details?: string;
+}
+
+export interface DeliveryOption {
+  method: 'delivery' | 'pickup';
+  fee: number;
+  areas?: string;
+  fees?: string;
+  time?: string;
+  where?: string;
+}
+
+export interface Checkout {
+  shop: { name: string; logo: string };
+  channel: string;
+  order_number: string;
+  status: string;
+  payment_status: string;
+  fulfilment_status: string;
+  currency: string;
+  subtotal: number;
+  discount_total: number;
+  fees_total: number;
+  tax_total: number;
+  total: number;
+  paid_amount: number;
+  due_amount: number;
+  refunded_amount: number;
+  lines: CheckoutLine[];
+  editable: boolean;
+  can_place: boolean;
+  details_editable: boolean;
+  has_details: boolean;
+  /** this browser typed the details, so it may see them */
+  mine: boolean;
+  customer: { name: string; phone: string; email: string };
+  delivery: { method: string; address: string; landmark: string };
+  delivery_options: DeliveryOption[];
+  needs_address: boolean;
+  returns: string;
+  pay: {
+    state: 'ready' | 'claimed' | 'shop_sends' | 'shop_first';
+    methods: PayMethod[];
+    note: string;
+    reference: string;
+  } | null;
+  payment_due_at: string | null;
+  newer: string;
+}
+
+export interface CheckoutDetails {
+  name: string;
+  phone: string;
+  email: string;
+  method: string;
+  address: string;
+  landmark: string;
+}
+
+export class CheckoutProblem extends Error {
+  constructor(
+    message: string,
+    /** 0 when the request never reached the server */
+    readonly status: number,
+    readonly reason = '',
+    readonly fields: Record<string, string> = {}
+  ) {
+    super(message);
+  }
+}
+
+const keyName = (token: string) => `uri-checkout-${token}`;
+const savedKey = (token: string) => {
+  try {
+    return localStorage.getItem(keyName(token)) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+async function call(token: string, path = '', method = 'GET', body?: object): Promise<Checkout> {
+  const base = process.env.NEXT_PUBLIC_URI_API_BASE_URL ?? '';
+  const key = savedKey(token);
+  let res: Response;
+  try {
+    res = await fetch(`${base}/checkout/${encodeURIComponent(token)}${path}`, {
+      method,
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Checkout-Key': key } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new CheckoutProblem('No internet connection. Your order is safe, so try again in a moment.', 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = data?.detail;
+    throw new CheckoutProblem(
+      typeof d?.message === 'string' ? d.message : 'That did not work. Try again.',
+      res.status,
+      d?.reason ?? '',
+      d?.fields ?? {}
+    );
+  }
+  if (data.key) {
+    try {
+      localStorage.setItem(keyName(token), data.key);
+    } catch {
+      /* private browsing: the page still works, it just can't show the details again later */
+    }
+  }
+  return data as Checkout;
+}
+
+export const CheckoutService = {
+  get: (token: string) => call(token),
+  setLine: (token: string, id: string, change: { quantity?: number; start_at?: string }) =>
+    call(token, '/lines', 'PATCH', { lines: [{ id, ...change }] }),
+  saveDetails: (token: string, details: CheckoutDetails) => call(token, '/details', 'PUT', details),
+  place: (token: string, expectedTotal: number) => call(token, '/place', 'POST', { expected_total: expectedTotal }),
+  paymentSent: (token: string) => call(token, '/payment-sent', 'POST'),
+};

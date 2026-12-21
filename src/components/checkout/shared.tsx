@@ -1,0 +1,70 @@
+import { Checkout } from '@/src/api/CheckoutService';
+import s from './checkout.module.css';
+
+const SYMBOL: Record<string, string> = { NGN: '₦', USD: '$', GBP: '£', EUR: '€' };
+
+export const money = (minor: number, currency: string) =>
+  `${SYMBOL[currency] ?? `${currency} `}${(minor / 100).toLocaleString('en-NG', {
+    minimumFractionDigits: minor % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+
+/** Times are stored in UTC; the shop's own clock is the one that matters. */
+export const when = (iso: string, timeZone = 'Africa/Lagos') => {
+  const at = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+  return at.toLocaleString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone,
+  });
+};
+
+export function Totals({ order }: { order: Checkout }) {
+  const cur = order.currency;
+  const later = order.needs_address && order.delivery.method !== 'pickup' && !order.fees_total && !order.paid_amount;
+  return (
+    <div>
+      {(order.discount_total > 0 || order.fees_total > 0 || order.tax_total > 0) && (
+        <Row label="Items" value={money(order.subtotal, cur)} />
+      )}
+      {order.discount_total > 0 && <Row label="Discount" value={`−${money(order.discount_total, cur)}`} />}
+      {order.fees_total > 0 && <Row label="Delivery and fees" value={money(order.fees_total, cur)} />}
+      {order.tax_total > 0 && <Row label="Tax" value={money(order.tax_total, cur)} />}
+      <div className={`${s.row} ${s.total}`}>
+        <span>Total</span>
+        <span>{money(order.total, cur)}</span>
+      </div>
+      {later && <p className={s.mute}>Delivery isn’t included yet. The shop will confirm it in the chat.</p>}
+    </div>
+  );
+}
+
+export function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className={s.row}>
+      <span>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+}
+
+export function Items({ order }: { order: Checkout }) {
+  return (
+    <>
+      {order.lines.map((l) => (
+        <div key={l.id} className={s.row}>
+          <span style={{ overflowWrap: 'anywhere' }}>
+            {l.quantity} × {l.name}
+            {l.variant ? `, ${l.variant}` : ''}
+            {l.start_at ? `, ${when(l.start_at, l.timezone)}` : ''}
+          </span>
+          <span>{money(l.line_total, order.currency)}</span>
+        </div>
+      ))}
+    </>
+  );
+}

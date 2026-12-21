@@ -32,6 +32,7 @@ import QuickRepliesPage, { replyWithButtons } from './messaging/QuickRepliesPage
 import AudiencePage from './messaging/AudiencePage';
 import CatalogPage from './messaging/CatalogPage';
 import OrdersPage from './messaging/OrdersPage';
+import ChatOrder from './messaging/ChatOrder';
 import InsightsPage from './messaging/InsightsPage';
 import { NavRow } from './messaging/ui';
 import { PlatformBadge, PLATFORM_LABEL } from './messaging/platform';
@@ -2969,6 +2970,25 @@ export default function InboxDashboard({
     );
   }
 
+  const orderStrip = selectedConv.type === 'dm' && (
+    <ChatOrder
+      conversationId={selectedConv.id}
+      customer={selectedConv.name}
+      channel={selectedConv.channel}
+      refreshKey={selectedConv.lastActivityAt ?? ''}
+      canStart={
+        SALES_INTENTS.includes(selectedConv.agent?.intent ?? '') &&
+        !(selectedConv.tags ?? []).some((t) => QUICK_LABELS.includes(t))
+      }
+      onPutInReply={(text) =>
+        setComposerDrafts((prev) => {
+          const now = prev[selectedConv.id]?.trimEnd() ?? '';
+          return now.includes(text) ? prev : { ...prev, [selectedConv.id]: now ? `${now}\n${text}` : text };
+        })
+      }
+    />
+  );
+
   const sourceStrip = selectedConv.sourceLabel && (
     <div
       style={{
@@ -4884,6 +4904,7 @@ export default function InboxDashboard({
           <>
             {mobileDeskHeader}
             {sourceStrip}
+            {orderStrip}
             {agentStrip}
             {messagesView}
             {threadComposer}
@@ -6045,6 +6066,7 @@ export default function InboxDashboard({
               <div style={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative' }}>
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
                   {sourceStrip}
+                  {orderStrip}
                   {agentStrip}
                   {messagesView}
                   {threadComposer}
