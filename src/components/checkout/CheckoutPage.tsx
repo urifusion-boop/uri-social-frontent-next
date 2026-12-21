@@ -47,7 +47,10 @@ export default function CheckoutPage() {
   }, [load]);
 
   const placed = order && !order.editable;
-  const settled = !order || ['completed', 'cancelled', 'expired'].includes(order.status);
+  // A finished order still has news when something is on its way back.
+  const sendingBack =
+    !!order?.refund_pending || !!order?.my_returns.some((r) => !['rejected', 'resolved'].includes(r.status));
+  const settled = !order || (['completed', 'cancelled', 'expired'].includes(order.status) && !sendingBack);
   const paying = !!order?.pay?.online?.waiting;
   useEffect(() => {
     if (!placed || settled) return;
@@ -63,13 +66,14 @@ export default function CheckoutPage() {
 
   /** One change at a time. When the order moved under the customer, they see the newest version and why. */
   const run = async (action: () => Promise<Checkout>, then?: Step) => {
-    if (running.current) return;
+    if (running.current) return false;
     running.current = true;
     setBusy(true);
     setProblem(null);
     try {
       setOrder(await action());
       if (then) go(then);
+      return true;
     } catch (e) {
       const p = e instanceof CheckoutProblem ? e : new CheckoutProblem('That did not work. Try again.', 500);
       setProblem(p);
@@ -82,6 +86,7 @@ export default function CheckoutPage() {
           /* the message above already says what happened */
         }
       }
+      return false;
     } finally {
       running.current = false;
       setBusy(false);
@@ -173,6 +178,8 @@ export default function CheckoutPage() {
           onPaid={() => run(() => CheckoutService.paymentSent(token))}
           onPay={(method) => run(() => pay(method))}
           onTestTransfer={() => run(() => CheckoutService.testTransfer(token))}
+          onReturn={(body) => run(() => CheckoutService.askReturn(token, body))}
+          errors={problem?.fields ?? NO_ERRORS}
         />
       ) : step === 'review' ? (
         <Review

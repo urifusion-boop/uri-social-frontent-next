@@ -22,10 +22,12 @@ export type FulfilmentStatus =
   | 'not_started'
   | 'queued'
   | 'processing'
+  | 'packed'
+  | 'on_the_way'
   | 'partially_fulfilled'
   | 'fulfilled'
   | 'delivery_failed';
-export type LineFulfilment = 'queued' | 'processing' | 'fulfilled' | 'delivery_failed';
+export type LineFulfilment = 'queued' | 'processing' | 'packed' | 'on_the_way' | 'fulfilled' | 'delivery_failed';
 
 export interface OrderLine {
   id: string;
@@ -71,6 +73,16 @@ export interface Payouts {
   fee_most: number;
 }
 
+/** Updates sent on WhatsApp once 24 hours have passed. Meta approves each message for the business's own number. */
+export interface OrderUpdates {
+  connected: boolean;
+  numbers: string[];
+  on: boolean;
+  updates: { key: string; text: string; state: 'approved' | 'waiting' | 'not_sent' | 'refused'; reason: string }[];
+  problem: string;
+  can_edit: boolean;
+}
+
 export interface OrderRevision {
   number: number;
   reason: string;
@@ -109,6 +121,13 @@ export interface Order {
   confirmed_at?: string;
   payment_due_at?: string | null;
   line_count?: number;
+  way?: 'delivery' | 'pickup' | 'service';
+  /** how far the undelivered part has got, and the step that comes after it; empty when nothing is left */
+  stage?: string;
+  next_step?: '' | 'packed' | 'on_the_way' | 'fulfilled';
+  delivery_note?: string;
+  /** the customer asked to return something and nobody has answered yet */
+  return_asked?: boolean;
   lines: OrderLine[];
   payments?: OrderPayment[];
   refunds?: OrderRefund[];
@@ -133,6 +152,8 @@ export interface OrderReturn {
   reason: string;
   status: 'requested' | 'approved' | 'rejected' | 'received' | 'resolved';
   disposition?: string;
+  requested_by?: string;
+  decision_note?: string;
   created_at: string;
 }
 
@@ -207,11 +228,16 @@ export const OrdersService = {
     post(id, 'payments', { amount, method, note }),
   fulfil: (id: string, lineId: string, status: LineFulfilment, reference = '') =>
     post(id, 'fulfilments', { line_id: lineId, status, reference }),
+  /** the whole order takes one step; the customer gets one message */
+  nextStep: (id: string, status: LineFulfilment, note = '') => post(id, 'next-step', { status, note }),
   adjust: (id: string, kind: 'discount' | 'fee', amount: number, reason: string) =>
     post(id, 'adjustments', { kind, amount, reason }),
   cancel: (id: string, reason: string) => post(id, 'cancel', { reason }),
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
+  updates: async (): Promise<OrderUpdates> => (await http().get('/checkout-settings/order-updates')).data,
+  switchUpdates: async (on: boolean): Promise<OrderUpdates> =>
+    (await http().put('/checkout-settings/order-updates', { on })).data,
   payouts: async (): Promise<Payouts> => (await http().get('/checkout-settings/payouts')).data,
   savePayouts: async (body: {
     on: boolean;
