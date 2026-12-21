@@ -46,6 +46,7 @@ export interface OrderPayment {
   reference: string;
   amount: number;
   status: string;
+  currency?: string;
   source: string;
   method?: string;
   created_at: string;
@@ -81,6 +82,7 @@ export interface Order {
   internal_notes: string;
   assignee: string;
   refund_due?: boolean;
+  overpaid_amount?: number;
   cancel_reason?: string;
   exception_flags?: { line_id: string; reason: string }[];
   created_at: string;

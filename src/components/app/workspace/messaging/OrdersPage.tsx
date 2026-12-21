@@ -55,6 +55,12 @@ const FILTERS = [
 ];
 
 const major = (minor: number, currency: string) => money(minor / 100, currency);
+const flagText = (reason: string) => {
+  if (reason === 'currency_mismatch')
+    return 'A payment came in a different currency, so it was not counted. See Payments below and settle it with the customer.';
+  if (reason === 'needs_approval') return 'A line is paid but still needs your approval before it can be released.';
+  return 'An item is paid for but no longer available. Refund the customer or offer something else.';
+};
 const toMinor = (value: string) => Math.round(Number(value) * 100);
 
 const statusTone = (o: { status: OrderStatus; payment_status: string }) =>
@@ -298,13 +304,19 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
 
         {order.exception_flags?.length ? (
           <div style={{ background: '#FFF4E5', color: '#B26A00', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
-            Needs your attention: a line is paid but still needs your approval before it can be released.
+            {Array.from(new Set(order.exception_flags.map((f) => flagText(f.reason)))).map((t) => (
+              <div key={t}>{t}</div>
+            ))}
           </div>
         ) : null}
         {order.refund_due && (
           <div style={{ background: '#FDECEA', color: '#C62828', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
-            Cancelled after {major(order.paid_amount, cur)} was paid. Request the refund below; it completes when the
-            payment provider confirms it.
+            {order.overpaid_amount
+              ? `The customer paid ${major(order.overpaid_amount, cur)} more than they owed.`
+              : order.status === 'expired'
+                ? `The order ran out of time before ${major(order.paid_amount, cur)} was paid.`
+                : `Cancelled after ${major(order.paid_amount, cur)} was paid.`}{' '}
+            Request the refund below; it completes when the payment provider confirms it.
           </div>
         )}
 
@@ -377,8 +389,8 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
         {!!order.payments?.length && (
           <Section title="Payments">
             {order.payments.map((p) => (
-              <Row key={p.id} label={`${p.reference} · ${p.status}`}>
-                {major(p.amount, cur)}
+              <Row key={p.id} label={`${p.reference} · ${p.status === 'review' ? 'not counted' : p.status}`}>
+                {major(p.amount, p.currency || cur)}
                 {p.source === 'merchant_recorded' && <Muted>Recorded by you, not verified by the provider</Muted>}
               </Row>
             ))}
