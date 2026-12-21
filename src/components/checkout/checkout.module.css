@@ -383,6 +383,46 @@
 .track .done:not(:last-child)::after {
   background: var(--pink);
 }
+.track li small {
+  display: block;
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 500;
+}
+.track .now {
+  color: var(--ink);
+}
+.track .now::before {
+  background: #fff;
+  border: 3px solid var(--pink);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 10px;
+  padding: 0;
+  border: 0;
+}
+.chips legend {
+  margin-bottom: 5px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.chips button {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1.5px solid #ecdfe5;
+  border-radius: 11px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.chips button[aria-pressed='true'] {
+  border-color: var(--pink);
+  background: var(--blush);
+}
 .centre {
   flex: 1;
   display: grid;

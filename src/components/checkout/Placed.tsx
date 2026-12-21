@@ -1,5 +1,6 @@
-import { Checkout, OnlineMethod, PayMethod } from '@/src/api/CheckoutService';
+import { Checkout, OnlineMethod, PayMethod, ReturnRequest } from '@/src/api/CheckoutService';
 import { PayOnline } from './PayOnline';
+import { Returns } from './Returns';
 import { CopyRow, Items, Row, Totals, money, when } from './shared';
 import s from './checkout.module.css';
 
@@ -50,6 +51,8 @@ export function Placed({
   onPaid,
   onPay,
   onTestTransfer,
+  onReturn,
+  errors,
 }: {
   order: Checkout;
   token: string;
@@ -58,6 +61,8 @@ export function Placed({
   onPaid: () => void;
   onPay: (method: OnlineMethod) => void;
   onTestTransfer: () => void;
+  onReturn: (body: ReturnRequest) => Promise<boolean>;
+  errors: Record<string, string>;
 }) {
   if (order.status === 'cancelled' || order.status === 'expired')
     return (
@@ -86,16 +91,21 @@ export function Placed({
 
   const paid = ['paid', 'refunded', 'partially_refunded'].includes(order.payment_status);
   const f = order.fulfilment_status;
-  const started = ['processing', 'partially_fulfilled', 'fulfilled', 'delivery_failed'].includes(f);
   const pay = order.pay;
   const pickup = order.delivery_options.find((o) => o.method === 'pickup');
-  const steps: [string, boolean][] = [
-    ['Order placed', true],
-    ['Payment confirmed', paid],
-    ['Being prepared', started],
-    [order.delivery.method === 'pickup' || !order.needs_address ? 'Done' : 'Delivered', f === 'fulfilled'],
-  ];
-  const heading = f === 'fulfilled' ? 'All done. Enjoy!' : paid ? 'Payment received' : 'Your order is in';
+  const reached = order.progress.filter((x) => x.done).at(-1)?.key;
+  const heading =
+    f === 'fulfilled'
+      ? 'All done. Enjoy!'
+      : order.delivery_failed
+        ? 'We couldn’t deliver it'
+        : reached === 'on_the_way'
+          ? 'It’s on the way'
+          : reached === 'packed' && order.delivery.method === 'pickup'
+            ? 'Ready to pick up'
+            : paid
+              ? 'Payment received'
+              : 'Your order is in';
 
   return (
     <>
@@ -106,7 +116,7 @@ export function Placed({
             {order.needs_address ? 'The shop still needs your address.' : 'The shop still needs your phone number.'}
           </p>
         )}
-        {f === 'delivery_failed' && (
+        {order.delivery_failed && (
           <p className={`${s.note} ${s.error}`}>
             The delivery didn’t go through. {order.shop.name} will message you to sort it out.
           </p>
@@ -161,12 +171,18 @@ export function Placed({
         )}
         <h2>Progress</h2>
         <ol className={s.track}>
-          {steps.map(([label, done]) => (
-            <li key={label} className={done ? s.done : undefined}>
-              {label}
+          {order.progress.map((x) => (
+            <li key={x.key} className={x.done ? s.done : x.now ? s.now : undefined}>
+              {x.label}
+              {x.at && <small>{when(x.at)}</small>}
             </li>
           ))}
         </ol>
+        {order.delivery_note && (
+          <p className={`${s.note} ${s.good}`}>
+            <b>From {order.shop.name}:</b> {order.delivery_note}
+          </p>
+        )}
         {order.has_details && (
           <>
             <h2>{order.delivery.method === 'pickup' ? 'Pick up from' : order.needs_address ? 'Deliver to' : 'For'}</h2>
@@ -186,6 +202,10 @@ export function Placed({
         <Totals order={order} />
         {order.paid_amount > 0 && <Row label="Paid" value={money(order.paid_amount, order.currency)} />}
         {order.refunded_amount > 0 && <Row label="Refunded" value={money(order.refunded_amount, order.currency)} />}
+        {order.refund_pending > 0 && (
+          <Row label="Refund on its way" value={money(order.refund_pending, order.currency)} />
+        )}
+        <Returns order={order} busy={busy} errors={errors} onReturn={onReturn} />
         <p className={s.mute} style={{ marginTop: 10 }}>
           {ORDER_IN_CHAT}
         </p>
