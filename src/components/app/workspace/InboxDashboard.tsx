@@ -758,6 +758,72 @@ const stripButton: CSSProperties = {
   fontSize: 12,
   cursor: 'pointer',
 };
+const slimButton: CSSProperties = {
+  ...stripButton,
+  marginLeft: 0,
+  padding: '2px 9px',
+  fontSize: 11.5,
+  whiteSpace: 'nowrap',
+};
+const NOTICE_AMBER: CSSProperties = { color: '#7A4B00', background: '#FFF7E6', border: '1px solid #F5D9A8' };
+const NOTICE_LILAC: CSSProperties = { color: '#5C5460', background: '#F3F0FA', border: '1px solid #DCD3F0' };
+const NOTICE_SAND: CSSProperties = { color: '#5C5460', background: '#FFF8E6', border: '1px solid #F3DFA6' };
+const NOTICE_GREY: CSSProperties = { color: '#5C5460', background: '#F7F4F6', border: '1px solid #ECE6EA' };
+const NOTICE_PINK: CSSProperties = {
+  color: '#5C1638',
+  background: 'rgba(194,24,91,.06)',
+  border: '1px solid rgba(194,24,91,.25)',
+};
+
+/** One slim line above the chat: the text is cut to one line until clicked, so the messages keep their room. */
+function SlimNotice({
+  tone,
+  open,
+  onToggle,
+  actions,
+  children,
+}: {
+  tone: CSSProperties;
+  open: boolean;
+  onToggle: () => void;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      style={{
+        ...tone,
+        display: 'flex',
+        alignItems: open ? 'flex-start' : 'center',
+        gap: 8,
+        borderRadius: 7,
+        padding: '3px 4px 3px 10px',
+        fontSize: 12,
+        lineHeight: 1.45,
+      }}
+    >
+      <span
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        title={open ? 'Show less' : 'Show the whole note'}
+        onClick={onToggle}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onToggle())}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          cursor: 'pointer',
+          padding: '2px 0',
+          ...(open ? {} : { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }),
+        }}
+      >
+        {children}
+      </span>
+      {actions ? <span style={{ display: 'flex', gap: 6, flexShrink: 0 }}>{actions}</span> : null}
+    </div>
+  );
+}
 const deskMenuLabel: CSSProperties = {
   fontSize: 10.5,
   fontWeight: 700,
@@ -916,6 +982,7 @@ export default function InboxDashboard({
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [agentError, setAgentError] = useState('');
+  const [openNotice, setOpenNotice] = useState<string | null>(null);
   const lastActivityRef = useRef<Map<string, string | null | undefined>>(new Map());
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -3070,13 +3137,13 @@ export default function InboxDashboard({
   const agentStrip = (
     <div
       style={{
-        padding: '8px 20px',
+        padding: '6px 20px',
         borderBottom: '1px solid rgba(0,0,0,.06)',
         fontSize: 12,
         color: '#555',
         display: 'flex',
         flexDirection: 'column',
-        gap: 6,
+        gap: 4,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -3109,6 +3176,14 @@ export default function InboxDashboard({
                 {agentInfo.situationLabel}
               </span>
             )}
+            {agentInfo.exclusions.length > 0 && (
+              <span
+                title={`Always reviewed by a person: ${agentInfo.exclusions.join(', ')}`}
+                style={{ color: '#B26A00', fontWeight: 600 }}
+              >
+                Reviewed by a person: {agentInfo.exclusions.join(', ')}
+              </span>
+            )}
             <select
               aria-label="Correct the label"
               value=""
@@ -3136,55 +3211,33 @@ export default function InboxDashboard({
           <span style={{ color: '#999' }}>Not labelled yet</span>
         )}
       </div>
-      {agentInfo && agentInfo.exclusions.length > 0 && (
-        <div style={{ color: '#B26A00', fontWeight: 600 }}>
-          Always reviewed by a person: {agentInfo.exclusions.join(', ')}
-        </div>
-      )}
       {selectedConv.aiBlocked && (
-        <div
-          role="status"
-          style={{
-            color: '#7A4B00',
-            background: '#FFF7E6',
-            border: '1px solid #F5D9A8',
-            borderRadius: 8,
-            padding: '6px 10px',
-          }}
+        <SlimNotice
+          tone={NOTICE_AMBER}
+          open={openNotice === 'blocked'}
+          onToggle={() => setOpenNotice((v) => (v === 'blocked' ? null : 'blocked'))}
+          actions={
+            selectedConv.aiBlocked.code !== 'message_cap' && (
+              <button type="button" onClick={() => setSubView('usage')} style={slimButton}>
+                See Onebox plans
+              </button>
+            )
+          }
         >
           <strong>Jane isn&apos;t replying:</strong> {selectedConv.aiBlocked.reason}. Reply yourself below
           {selectedConv.aiBlocked.code === 'message_cap' ? '.' : ', or turn AI replies back on.'}
-          {selectedConv.aiBlocked.code !== 'message_cap' && (
-            <button
-              type="button"
-              onClick={() => setSubView('usage')}
-              style={{
-                marginLeft: 8,
-                padding: '3px 10px',
-                borderRadius: 999,
-                border: '1px solid #C2185B',
-                background: '#fff',
-                color: '#C2185B',
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: 'pointer',
-              }}
-            >
-              See Onebox plans
-            </button>
-          )}
-        </div>
+        </SlimNotice>
       )}
       {hoursNow?.autoReply && hoursNow.hoursNow && !hoursNow.hoursNow.open && (
-        <div
-          role="status"
-          style={{
-            color: '#5C5460',
-            background: '#F3F0FA',
-            border: '1px solid #DCD3F0',
-            borderRadius: 8,
-            padding: '6px 10px',
-          }}
+        <SlimNotice
+          tone={NOTICE_LILAC}
+          open={openNotice === 'hours'}
+          onToggle={() => setOpenNotice((v) => (v === 'hours' ? null : 'hours'))}
+          actions={
+            <button type="button" onClick={() => setSubView('automations')} style={slimButton}>
+              Change hours
+            </button>
+          }
         >
           <strong>Closed now.</strong> Outside your business hours Jane doesn&apos;t reply by herself, so new messages
           wait for you
@@ -3192,35 +3245,26 @@ export default function InboxDashboard({
             ? ` until ${fmtClock(hoursNow.hoursNow.changes_at)} ${hoursNow.hoursNow.changes_day === 'today' || hoursNow.hoursNow.changes_day === 'tomorrow' ? hoursNow.hoursNow.changes_day : `on ${hoursNow.hoursNow.changes_day}`}`
             : ''}
           .
-          <button
-            type="button"
-            onClick={() => setSubView('automations')}
-            style={{
-              marginLeft: 8,
-              padding: '3px 10px',
-              borderRadius: 999,
-              border: '1px solid #C2185B',
-              background: '#fff',
-              color: '#C2185B',
-              fontWeight: 700,
-              fontSize: 12,
-              cursor: 'pointer',
-            }}
-          >
-            Change hours
-          </button>
-        </div>
+        </SlimNotice>
       )}
       {selectedConv.channel === 'whatsapp' && (contactsMissing.length > 0 || contactsAsk.message) && (
-        <div
-          role="status"
-          style={{
-            color: '#5C5460',
-            background: '#FFF8E6',
-            border: '1px solid #F3DFA6',
-            borderRadius: 8,
-            padding: '6px 10px',
-          }}
+        <SlimNotice
+          tone={NOTICE_SAND}
+          open={openNotice === 'contacts'}
+          onToggle={() => setOpenNotice((v) => (v === 'contacts' ? null : 'contacts'))}
+          actions={
+            contactsAsk.reconnect ? (
+              <button type="button" onClick={() => setSubView('connections')} style={slimButton}>
+                Reconnect WhatsApp
+              </button>
+            ) : (
+              contactsMissing.length > 0 && (
+                <button type="button" onClick={bringInContacts} disabled={contactsAsk.busy} style={slimButton}>
+                  {contactsAsk.busy ? 'Asking WhatsApp…' : 'Bring in my contacts'}
+                </button>
+              )
+            )
+          }
         >
           {contactsAsk.message ? (
             contactsAsk.message
@@ -3229,115 +3273,85 @@ export default function InboxDashboard({
               <strong>Jane doesn&apos;t know your phone contacts yet,</strong> so she may answer friends and family.
             </>
           )}
-          {contactsMissing.length > 0 && !contactsAsk.reconnect && (
-            <button type="button" onClick={bringInContacts} disabled={contactsAsk.busy} style={stripButton}>
-              {contactsAsk.busy ? 'Asking WhatsApp…' : 'Bring in my contacts'}
-            </button>
-          )}
-          {contactsAsk.reconnect && (
-            <button type="button" onClick={() => setSubView('connections')} style={stripButton}>
-              Reconnect WhatsApp
-            </button>
-          )}
-        </div>
+        </SlimNotice>
       )}
       {!selectedConv.aiBlocked && selectedConv.janeOff && (
-        <div
-          role="status"
-          style={{
-            color: '#5C5460',
-            background: '#F7F4F6',
-            border: '1px solid #ECE6EA',
-            borderRadius: 8,
-            padding: '6px 10px',
-          }}
+        <SlimNotice
+          tone={NOTICE_GREY}
+          open={openNotice === 'off'}
+          onToggle={() => setOpenNotice((v) => (v === 'off' ? null : 'off'))}
+          actions={
+            selectedConv.janeOff.auto && selectedConv.janeOff.label ? (
+              <button type="button" onClick={() => removeTag(selectedConv.janeOff?.label ?? '')} style={slimButton}>
+                They&apos;re a customer
+              </button>
+            ) : selectedConv.janeOff.label ? (
+              <button type="button" onClick={() => setSubView('tags')} style={slimButton}>
+                Label settings
+              </button>
+            ) : (
+              <button type="button" onClick={handBackToJane} style={slimButton}>
+                Let Jane reply here
+              </button>
+            )
+          }
         >
           <strong>Jane is off in this chat:</strong> {selectedConv.janeOff.text}. Your own replies work as normal.
-          {selectedConv.janeOff.auto && selectedConv.janeOff.label ? (
-            <button type="button" onClick={() => removeTag(selectedConv.janeOff?.label ?? '')} style={stripButton}>
-              They&apos;re a customer
-            </button>
-          ) : selectedConv.janeOff.label ? (
-            <button type="button" onClick={() => setSubView('tags')} style={stripButton}>
-              Label settings
-            </button>
-          ) : (
-            <button type="button" onClick={handBackToJane} style={stripButton}>
-              Let Jane reply here
-            </button>
-          )}
-        </div>
+        </SlimNotice>
       )}
       {!selectedConv.aiBlocked && !selectedConv.janeOff && selectedConv.labelSuggestion && (
-        <div
-          role="status"
-          style={{
-            color: '#5C1638',
-            background: 'rgba(194,24,91,.06)',
-            border: '1px solid rgba(194,24,91,.25)',
-            borderRadius: 8,
-            padding: '6px 10px',
-          }}
+        <SlimNotice
+          tone={NOTICE_PINK}
+          open={openNotice === 'suggest'}
+          onToggle={() => setOpenNotice((v) => (v === 'suggest' ? null : 'suggest'))}
+          actions={
+            <>
+              <button
+                type="button"
+                disabled={labelAnswerBusy}
+                onClick={() => answerLabelSuggestion(true)}
+                style={slimButton}
+              >
+                Mark as {selectedConv.labelSuggestion.label}
+              </button>
+              <button
+                type="button"
+                disabled={labelAnswerBusy}
+                onClick={() => answerLabelSuggestion(false)}
+                style={slimButton}
+              >
+                No, it&apos;s a customer
+              </button>
+            </>
+          }
         >
           <strong>
             Jane thinks this is a {selectedConv.labelSuggestion.label === 'Personal' ? 'personal' : 'team'} chat
           </strong>
           {selectedConv.labelSuggestion.why ? ` (${selectedConv.labelSuggestion.why.replace(/\.$/, '')})` : ''}, so she
           held her reply. Nothing was sent to them.
-          <button
-            type="button"
-            disabled={labelAnswerBusy}
-            onClick={() => answerLabelSuggestion(true)}
-            style={stripButton}
-          >
-            Mark as {selectedConv.labelSuggestion.label}
-          </button>
-          <button
-            type="button"
-            disabled={labelAnswerBusy}
-            onClick={() => answerLabelSuggestion(false)}
-            style={stripButton}
-          >
-            No, it&apos;s a customer
-          </button>
-        </div>
+        </SlimNotice>
       )}
       {!selectedConv.aiBlocked &&
         !selectedConv.janeOff &&
         !selectedConv.labelSuggestion &&
         agentInfo?.needsHuman &&
         agentInfo.handoffReason && (
-          <div
-            style={{
-              color: '#7A4B00',
-              background: '#FFF7E6',
-              border: '1px solid #F5D9A8',
-              borderRadius: 8,
-              padding: '6px 10px',
-            }}
+          <SlimNotice
+            tone={NOTICE_AMBER}
+            open={openNotice === 'handoff'}
+            onToggle={() => setOpenNotice((v) => (v === 'handoff' ? null : 'handoff'))}
+            actions={
+              /(team member|assigned)/i.test(agentInfo.handoffReason) && (
+                <button type="button" onClick={handBackToJane} style={slimButton}>
+                  Hand back to Jane
+                </button>
+              )
+            }
           >
             <strong>Not sent automatically:</strong> {agentInfo.handoffReason}. Check the draft below and send it
             yourself. Auto-replies only send when URI is sure the reply is right.
-            {/(team member|assigned)/i.test(agentInfo.handoffReason) && (
-              <button
-                type="button"
-                onClick={handBackToJane}
-                style={{
-                  marginLeft: 8,
-                  padding: '3px 10px',
-                  borderRadius: 999,
-                  border: '1px solid #C2185B',
-                  background: '#fff',
-                  color: '#C2185B',
-                  fontWeight: 700,
-                  fontSize: 12,
-                  cursor: 'pointer',
-                }}
-              >
-                Hand back to Jane
-              </button>
-            )}
-          </div>
+          </SlimNotice>
         )}
       {agentError && <div style={{ color: '#C62828' }}>{agentError}</div>}
     </div>
