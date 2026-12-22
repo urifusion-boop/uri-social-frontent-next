@@ -128,7 +128,7 @@ export default function Selling({ isMobile }: { isMobile: boolean }) {
           {
             key: 'on_delivery',
             title: 'Pay on delivery',
-            note: 'Customers pay your rider, or pay when they pick it up. Not offered with Chowdeck riders.',
+            note: 'Customers pay your own rider, or pay when they pick it up. Chowdeck riders don’t collect money.',
             on: saved.on_delivery,
             set: (on: boolean) => ({ on_delivery: on }),
           },
