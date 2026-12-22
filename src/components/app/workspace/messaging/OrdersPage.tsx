@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CatalogService, type CatalogItem } from '@/src/api/CatalogService';
 import {
   OrdersService,
@@ -286,6 +286,28 @@ export function NewOrderModal({
 
 type Panel = '' | 'payment' | 'discount' | 'cancel' | 'refund' | 'quote' | 'return';
 
+/** Re-runs `fn` every `ms` while the tab is visible, and as soon as the tab comes back, so a change the customer
+ * makes on their phone (a cancel request, a payment) shows without a reload. */
+function useLiveRefresh(fn: () => void, ms = 20000) {
+  const latest = useRef(fn);
+  useEffect(() => {
+    latest.current = fn;
+  }, [fn]);
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') latest.current();
+    };
+    const timer = window.setInterval(tick, ms);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('focus', tick);
+    };
+  }, [ms]);
+}
+
 export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [events, setEvents] = useState<OrderEvent[]>([]);
@@ -324,6 +346,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
       .catch(() => undefined);
   }, [id]);
   useEffect(load, [load]);
+  useLiveRefresh(load);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -936,6 +959,7 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
       .catch((e) => setError(apiError(e, 'Could not load orders.')));
   }, [status, q]);
   useEffect(load, [load]);
+  useLiveRefresh(load);
 
   const download = async () => {
     const csv = await OrdersService.exportCsv();
