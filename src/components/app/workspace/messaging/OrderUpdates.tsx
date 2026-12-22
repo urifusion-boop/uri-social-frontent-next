@@ -59,7 +59,8 @@ export default function OrderUpdates({ isMobile }: { isMobile: boolean }) {
       </div>
       <Muted style={{ marginTop: 3 }}>
         Updates always go out while the chat is active. Once a customer hasn’t written for 24 hours, WhatsApp only
-        delivers messages Meta has approved. Turn this on to keep customers updated then too.
+        delivers messages Meta has approved. Turn this on to keep customers updated then too. Instagram and Messenger
+        buyers can ask for these on WhatsApp instead.
         {saved.connected ? ' Meta may charge your WhatsApp account for these messages.' : ' Connect WhatsApp first.'}
       </Muted>
       {saved.connected && (saved.on || open) && (

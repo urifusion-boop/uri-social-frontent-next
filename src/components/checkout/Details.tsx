@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Checkout, CheckoutDetails } from '@/src/api/CheckoutService';
+import { Checkout, CheckoutDetails, UpdateWay } from '@/src/api/CheckoutService';
 import { money } from './shared';
 import s from './checkout.module.css';
 
@@ -27,19 +27,26 @@ export function Details({
     address: order.mine ? order.delivery.address : '',
     landmark: order.mine ? order.delivery.landmark : '',
     pickup_at: order.mine ? (order.delivery.pickup_at ?? '') : '',
+    ...(order.updates ? { updates: order.updates.chosen } : {}),
   });
+  const updates = order.updates;
+  const way: Record<UpdateWay, string> = {
+    chat: 'This chat',
+    whatsapp: 'WhatsApp',
+    email: 'Email',
+  };
   const times = options.find((o) => o.method === 'pickup')?.times ?? [];
 
   // A warning goes as soon as its box is being fixed; saving again checks it afresh.
   const [errors, setErrors] = useState(found);
   useEffect(() => setErrors(found), [found]);
-  const set = (key: keyof CheckoutDetails, value: string) => {
+  const set = (key: Exclude<keyof CheckoutDetails, 'updates'>, value: string) => {
     setD((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: '' }));
   };
 
   const box = (
-    key: Exclude<keyof CheckoutDetails, 'method'>,
+    key: Exclude<keyof CheckoutDetails, 'method' | 'updates'>,
     label: string,
     more: React.InputHTMLAttributes<HTMLInputElement> = {}
   ) => (
@@ -143,7 +150,42 @@ export function Details({
             )}
           </>
         )}
-        {box('email', 'Email (optional)', { type: 'email', inputMode: 'email', autoComplete: 'email', maxLength: 120 })}
+        {updates && updates.options.length > 1 && (
+          <div role="radiogroup" aria-label="Where should we send updates?">
+            <b className={s.label}>Where should we send updates?</b>
+            {updates.channel === 'instagram' && (
+              <p className={s.mute}>
+                Instagram only lets us message you for a day after you write. Later updates go here:
+              </p>
+            )}
+            <div className={s.times}>
+              {updates.options.map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  role="radio"
+                  aria-checked={d.updates === o}
+                  className={s.time}
+                  onClick={() => {
+                    setD((prev) => ({ ...prev, updates: o }));
+                    setErrors((prev) => ({ ...prev, email: '' }));
+                  }}
+                >
+                  {way[o]}
+                </button>
+              ))}
+            </div>
+            {d.updates === 'whatsapp' && updates.channel === 'instagram' && (
+              <p className={s.mute}>To the phone number above, from {order.shop.name}’s WhatsApp.</p>
+            )}
+          </div>
+        )}
+        {box('email', d.updates === 'email' ? 'Email' : 'Email (optional)', {
+          type: 'email',
+          inputMode: 'email',
+          autoComplete: 'email',
+          maxLength: 120,
+        })}
         <p className={s.mute}>Only {order.shop.name} sees this, to get your order to you.</p>
       </div>
       <div className={s.foot}>

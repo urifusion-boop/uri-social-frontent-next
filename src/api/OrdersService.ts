@@ -238,7 +238,15 @@ export interface Order {
   total: number;
   paid_amount: number;
   due_amount: number;
-  customer: { name?: string; phone?: string; email?: string; handle?: string; channel?: string };
+  customer: {
+    name?: string;
+    phone?: string;
+    email?: string;
+    handle?: string;
+    channel?: string;
+    /** Instagram and Messenger buyers: where updates go once the chat's day is over */
+    updates_via?: 'chat' | 'whatsapp' | 'email';
+  };
   delivery: {
     method?: string;
     address?: string;

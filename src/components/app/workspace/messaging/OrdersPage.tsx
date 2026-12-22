@@ -73,11 +73,13 @@ const noteResult = (n: OrderNotification) =>
     ? `Sent on ${n.channel}`
     : n.result === 'sent:email'
       ? 'Sent by email'
-      : n.result === 'no_channel'
-        ? 'No chat on file'
-        : n.result === 'not_sent:window_closed'
-          ? 'Not sent: they last wrote over 24 hours ago'
-          : "Couldn't send";
+      : n.result === 'sent:whatsapp'
+        ? 'Sent on WhatsApp, as they asked'
+        : n.result === 'no_channel'
+          ? 'No chat on file'
+          : n.result === 'not_sent:window_closed'
+            ? 'Not sent: they last wrote over 24 hours ago'
+            : "Couldn't send";
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -559,6 +561,13 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           <Row label="Phone">{order.customer.phone || '—'}</Row>
           {order.customer.channel && <Row label="Channel">{order.customer.channel}</Row>}
           {order.customer.email && <Row label="Email">{order.customer.email}</Row>}
+          {order.customer.updates_via && order.customer.updates_via !== 'chat' && (
+            <Row label="Updates">
+              {order.customer.updates_via === 'whatsapp'
+                ? 'WhatsApp, after the chat goes quiet'
+                : 'Email, after the chat goes quiet'}
+            </Row>
+          )}
           {order.delivery.method === 'pickup' && (
             <Row label="Delivery">
               {order.delivery.pickup_at
