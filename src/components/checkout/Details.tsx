@@ -94,21 +94,9 @@ export function Details({
                 onClick={() => set('method', o.method)}
               >
                 <span>
-                  <b>
-                    {o.method === 'pickup'
-                      ? 'Pick it up'
-                      : o.method === 'courier'
-                        ? `${o.company} rider`
-                        : options.some((x) => x.method === 'courier')
-                          ? `${order.shop.name} delivers it`
-                          : 'Deliver it'}
-                  </b>
+                  <b>{o.method === 'pickup' ? 'Pick it up' : 'Deliver it'}</b>
                   <small>
-                    {o.method === 'pickup'
-                      ? o.where
-                      : o.method === 'courier'
-                        ? `The price for your address shows before you order.${o.test ? '\nTest mode: no real rider comes.' : ''}`
-                        : [o.time, o.fees].filter(Boolean).join('\n') || o.areas}
+                    {o.method === 'pickup' ? o.where : [o.time, o.fees].filter(Boolean).join('\n') || o.areas}
                   </small>
                 </span>
                 <b>{o.method === 'pickup' ? 'Free' : o.fee ? money(o.fee, order.currency) : ''}</b>
@@ -117,12 +105,12 @@ export function Details({
             {errors.method && <span className={s.bad}>{errors.method}</span>}
           </div>
         )}
-        {['delivery', 'courier'].includes(d.method) && options.length > 0 && (
+        {d.method === 'delivery' && options.length > 0 && (
           <>
             {box('address', 'Delivery address', {
               autoComplete: 'street-address',
               maxLength: 300,
-              ...(d.method === 'courier' ? { placeholder: 'House number, street, area and city' } : {}),
+              placeholder: 'House number, street, area and city',
             })}
             {box('landmark', 'Landmark (optional)', { maxLength: 300, placeholder: 'Beside the blue gate' })}
             {options.length === 1 && (options[0].areas || options[0].fees || options[0].time) && (
@@ -138,7 +126,7 @@ export function Details({
       </div>
       <div className={s.foot}>
         <button type="submit" className={s.cta} disabled={busy}>
-          {busy ? (d.method === 'courier' ? 'Getting the price…' : 'Saving…') : 'Continue'}
+          {busy ? 'Saving…' : 'Continue'}
         </button>
         <button type="button" className={s.second} onClick={onBack}>
           Back

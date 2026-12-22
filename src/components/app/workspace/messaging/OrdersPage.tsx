@@ -12,7 +12,7 @@ import {
   type OrderStatus,
   type PaymentStatus,
 } from '@/src/api/OrdersService';
-import RiderPanel, { riderLive } from './RiderPanel';
+import RiderPanel from './RiderPanel';
 import { Btn, Field, Muted, Pane, Pill, Title, apiError } from './ui';
 import { Modal, NumberInput, Select, TONE, Table, cell, money, when } from './catalogUi';
 
@@ -284,7 +284,6 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
   const [lineId, setLineId] = useState('');
   const [stepNote, setStepNote] = useState('');
   const [keepNote, setKeepNote] = useState('');
-  const [ownRider, setOwnRider] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -304,12 +303,6 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
       .catch(() => undefined);
   }, [id]);
   useEffect(load, [load]);
-  const following = !!order && riderLive(order);
-  useEffect(() => {
-    if (!following) return;
-    const timer = setInterval(() => document.visibilityState === 'visible' && load(), 15000);
-    return () => clearInterval(timer);
-  }, [following, load]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -425,10 +418,8 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
             )}
           </div>
         )}
-        {open && (order.can_send_rider || order.rider) && (
-          <RiderPanel order={order} busy={busy} run={run} ownRider={ownRider} onOwnRider={setOwnRider} />
-        )}
-        {open && order.next_step && (ownRider || (!order.can_send_rider && !following)) && (
+        {open && order.way === 'delivery' && <RiderPanel order={order} onChanged={load} />}
+        {open && order.next_step && (
           <div style={{ background: '#FDF5F8', borderRadius: 10, padding: 10 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {order.next_step === 'on_the_way' && (
