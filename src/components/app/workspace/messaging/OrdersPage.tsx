@@ -95,6 +95,8 @@ const flagText = (reason: string) => {
   if (reason === 'currency_mismatch')
     return 'A payment came in a different currency, so it was not counted. See Payments below and settle it with the customer.';
   if (reason === 'needs_approval') return 'A line is paid but still needs your approval before it can be released.';
+  if (reason === 'paid_late_sold_out')
+    return 'Paid after the time to pay ran out, and it has sold out since. The customer has been told their money is coming back. Request the refund below, or offer something similar in the chat.';
   return 'An item is paid for but no longer available. Refund the customer or offer something else.';
 };
 const toMinor = (value: string) => Math.round(Number(value) * 100);
@@ -394,12 +396,15 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
             before marking it delivered.
           </div>
         ) : null}
+        {order.late_payment?.outcome === 'reopened' && order.status !== 'expired' && (
+          <Muted>Paid after the time to pay ran out. Everything was still in stock, so the order went ahead.</Muted>
+        )}
         {order.refund_due && (
           <div style={{ background: '#FDECEA', color: '#C62828', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
             {order.overpaid_amount
               ? `The customer paid ${major(order.overpaid_amount, cur)} more than they owed.`
               : order.status === 'expired'
-                ? `The order ran out of time before ${major(order.paid_amount, cur)} was paid.`
+                ? `${major(order.paid_amount, cur)} was paid after the order ran out of time.`
                 : `Cancelled after ${major(order.paid_amount, cur)} was paid.`}{' '}
             Request the refund below; it completes when the payment provider confirms it.
           </div>
