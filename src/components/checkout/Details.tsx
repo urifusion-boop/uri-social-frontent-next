@@ -26,7 +26,9 @@ export function Details({
     method: order.delivery.method || (options.length === 1 ? options[0].method : ''),
     address: order.mine ? order.delivery.address : '',
     landmark: order.mine ? order.delivery.landmark : '',
+    pickup_at: order.mine ? (order.delivery.pickup_at ?? '') : '',
   });
+  const times = options.find((o) => o.method === 'pickup')?.times ?? [];
 
   // A warning goes as soon as its box is being fixed; saving again checks it afresh.
   const [errors, setErrors] = useState(found);
@@ -103,6 +105,26 @@ export function Details({
               </button>
             ))}
             {errors.method && <span className={s.bad}>{errors.method}</span>}
+          </div>
+        )}
+        {d.method === 'pickup' && times.length > 0 && (
+          <div role="radiogroup" aria-label="When will you come?">
+            <b className={s.label}>When will you come?</b>
+            <div className={s.times}>
+              {times.map((t) => (
+                <button
+                  key={t.at}
+                  type="button"
+                  role="radio"
+                  aria-checked={d.pickup_at === t.at}
+                  className={s.time}
+                  onClick={() => set('pickup_at', t.at)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {errors.pickup_at && <span className={s.bad}>{errors.pickup_at}</span>}
           </div>
         )}
         {d.method === 'delivery' && options.length > 0 && (

@@ -57,6 +57,8 @@ export interface OnlinePay {
 export interface DeliveryOption {
   method: 'delivery' | 'pickup';
   fee: number;
+  /** pickup: the times a customer can choose, soonest first; absent or empty when the shop set no hours */
+  times?: { at: string; label: string }[];
   areas?: string;
   fees?: string;
   time?: string;
@@ -126,13 +128,15 @@ export interface Checkout {
   /** this browser typed the details, so it may see them */
   mine: boolean;
   customer: { name: string; phone: string; email: string };
-  delivery: { method: string; address: string; landmark: string };
+  delivery: { method: string; address: string; landmark: string; pickup_at?: string | null; pickup_label?: string };
+  /** the shop's own test order: nothing real happens */
+  test?: boolean;
   delivery_options: DeliveryOption[];
   rider: Rider | null;
   needs_address: boolean;
   returns: string;
   pay: {
-    state: 'ready' | 'claimed' | 'shop_sends' | 'shop_first' | 'on_delivery';
+    state: 'ready' | 'claimed' | 'shop_sends' | 'shop_first' | 'on_delivery' | 'test';
     /** may be paid when it's handed over: "delivery" or "pickup", empty when not */
     on_delivery?: '' | 'delivery' | 'pickup';
     methods: PayMethod[];
@@ -168,6 +172,8 @@ export interface CheckoutDetails {
   method: string;
   address: string;
   landmark: string;
+  /** pickup: one of the option's times */
+  pickup_at: string;
 }
 
 export class CheckoutProblem extends Error {
@@ -257,6 +263,7 @@ export const CheckoutService = {
   place: (token: string, expectedTotal: number) => call(token, '/place', 'POST', { expected_total: expectedTotal }),
   paymentSent: (token: string) => call(token, '/payment-sent', 'POST'),
   payOnDelivery: (token: string) => call(token, '/pay-on-delivery', 'POST'),
+  testPay: (token: string) => call(token, '/test-pay', 'POST'),
   pay: (token: string, method: OnlineMethod) => call(token, '/pay', 'POST', { method }),
   askReturn: (token: string, body: ReturnRequest) => call(token, '/returns', 'POST', body),
   testTransfer: (token: string) => call(token, '/pay/test-transfer', 'POST'),

@@ -531,7 +531,21 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           <Row label="Phone">{order.customer.phone || '—'}</Row>
           {order.customer.channel && <Row label="Channel">{order.customer.channel}</Row>}
           {order.customer.email && <Row label="Email">{order.customer.email}</Row>}
-          {order.delivery.method === 'pickup' && <Row label="Delivery">Customer will pick it up</Row>}
+          {order.delivery.method === 'pickup' && (
+            <Row label="Delivery">
+              {order.delivery.pickup_at
+                ? `Customer will pick it up ${new Date(order.delivery.pickup_at).toLocaleString('en-GB', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    timeZone: 'Africa/Lagos',
+                  })}`
+                : 'Customer will pick it up'}
+            </Row>
+          )}
+          {order.test && <Row label="Test">A test order: no stock was held and no money moved</Row>}
           {order.delivery.address && <Row label="Delivery">{order.delivery.address}</Row>}
           {order.delivery.instructions && <Row label="Landmark">{order.delivery.instructions}</Row>}
         </Section>
@@ -910,6 +924,7 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
                 <td style={cell}>{major(o.total, o.currency)}</td>
                 <td style={cell}>
                   <Tag tone={statusTone(o)} />
+                  {o.test && <Tag tone={{ label: 'Test', tone: 'blue' }} />}
                 </td>
                 <td style={cell}>
                   <Tag

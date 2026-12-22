@@ -161,6 +161,11 @@ export default function CheckoutPage() {
           {problem.message}
         </p>
       )}
+      {order.test && (
+        <p className={`${s.note} ${s.warn}`} style={{ margin: '10px 16px 0' }} role="status">
+          Test order. This is what your customers see. No real money moves, no stock is held and nobody is messaged.
+        </p>
+      )}
       {order.editable && order.stopped && (
         <p className={`${s.note} ${s.warn}`} style={{ margin: '10px 16px 0' }} role="status">
           {order.shop.name} isn’t taking orders here right now. Your bag is saved, so you can come back to it.
@@ -182,6 +187,7 @@ export default function CheckoutPage() {
           onAddDetails={() => go('details')}
           onPaid={() => run(() => CheckoutService.paymentSent(token))}
           onOnDelivery={() => run(() => CheckoutService.payOnDelivery(token))}
+          onTestPay={() => run(() => CheckoutService.testPay(token))}
           onPay={(method) => run(() => pay(method))}
           onTestTransfer={() => run(() => CheckoutService.testTransfer(token))}
           onReturn={(body) => run(() => CheckoutService.askReturn(token, body))}
