@@ -35,7 +35,7 @@ const rules = (c: DiscountCode) =>
     .filter(Boolean)
     .join(' · ');
 
-/** Buy buttons under product photos in the chat, and the discount codes customers can type at checkout. */
+/** Buy buttons under product photos in the chat, the switches for checkout, and the discount codes customers can type. */
 export default function Selling({ isMobile }: { isMobile: boolean }) {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [adding, setAdding] = useState(false);
@@ -82,6 +82,15 @@ export default function Selling({ isMobile }: { isMobile: boolean }) {
   };
   const card = { border: '1px solid #EFE8EC', borderRadius: 10, padding: isMobile ? 10 : 12, marginTop: 10 };
   const small = { height: 26, padding: '0 8px', fontSize: 12 };
+  const paused = saved.paused;
+  const line = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 8,
+    marginTop: 8,
+    borderTop: '1px solid #F7F2F5',
+  };
   const caption = (text: string) => <div style={{ fontSize: 12, color: MSG_MUTED, marginBottom: 4 }}>{text}</div>;
 
   return (
@@ -92,7 +101,9 @@ export default function Selling({ isMobile }: { isMobile: boolean }) {
           <span style={{ marginLeft: 'auto', display: 'flex' }}>
             <Toggle
               on={saved.buttons}
-              onChange={saved.can_edit && !busy ? (on) => run(() => OrdersService.saveSelling(on)) : undefined}
+              onChange={
+                saved.can_edit && !busy ? (on) => run(() => OrdersService.saveSelling({ buttons: on })) : undefined
+              }
               label="Buy buttons in the chat"
             />
           </span>
@@ -101,6 +112,68 @@ export default function Selling({ isMobile }: { isMobile: boolean }) {
           Product photos sent on WhatsApp, Instagram and Messenger come with “Buy now” and “Add to bag”. Tapping one
           opens the customer’s bag.
         </Muted>
+      </div>
+      <div style={card}>
+        <Label>Checkout</Label>
+        {[
+          {
+            key: 'paused',
+            title: 'Pause checkout',
+            note: paused
+              ? 'Paused. Customers can still chat and keep a bag, and you’re told when someone is ready to pay.'
+              : 'Customers can still chat and keep a bag. You’re told when someone is ready to pay.',
+            on: paused,
+            set: (on: boolean) => ({ paused: on }),
+          },
+          {
+            key: 'on_delivery',
+            title: 'Pay on delivery',
+            note: 'Customers pay your rider, or pay when they pick it up. Not offered with Chowdeck riders.',
+            on: saved.on_delivery,
+            set: (on: boolean) => ({ on_delivery: on }),
+          },
+        ].map((row) => (
+          <div key={row.key} style={line}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>{row.title}</div>
+              <Muted style={{ marginTop: 1 }}>{row.note}</Muted>
+            </div>
+            <Toggle
+              on={row.on}
+              onChange={saved.can_edit && !busy ? (on) => run(() => OrdersService.saveSelling(row.set(on))) : undefined}
+              label={row.title}
+            />
+          </div>
+        ))}
+        <div style={line}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 600 }}>Buying in each chat app</div>
+            <Muted style={{ marginTop: 1 }}>Off: Jane still chats there, but customers can’t place an order.</Muted>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: isMobile ? 12 : 18, flexWrap: 'wrap', marginTop: 6 }}>
+          {saved.channels.map((c) => (
+            <span key={c.key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+              <Toggle
+                on={c.on && !paused}
+                onChange={
+                  saved.can_edit && !busy && !paused
+                    ? (on) =>
+                        run(() =>
+                          OrdersService.saveSelling({
+                            channels_off: on
+                              ? saved.channels_off.filter((k) => k !== c.key)
+                              : [...saved.channels_off, c.key],
+                          })
+                        )
+                    : undefined
+                }
+                label={`Buying on ${c.name}`}
+              />
+              {c.name}
+            </span>
+          ))}
+        </div>
       </div>
       <div style={card}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

@@ -127,6 +127,8 @@ export interface Checkout {
   lines: CheckoutLine[];
   editable: boolean;
   can_place: boolean;
+  /** why an order can't be placed right now: the shop paused checkout, or turned buying off on this chat app */
+  stopped?: '' | 'paused' | 'channel_off';
   details_editable: boolean;
   has_details: boolean;
   /** this browser typed the details, so it may see them */
@@ -138,7 +140,9 @@ export interface Checkout {
   needs_address: boolean;
   returns: string;
   pay: {
-    state: 'ready' | 'claimed' | 'shop_sends' | 'shop_first';
+    state: 'ready' | 'claimed' | 'shop_sends' | 'shop_first' | 'on_delivery';
+    /** may be paid when it's handed over: "delivery" or "pickup", empty when not */
+    on_delivery?: '' | 'delivery' | 'pickup';
     methods: PayMethod[];
     note: string;
     reference: string;
@@ -260,6 +264,7 @@ export const CheckoutService = {
   saveDetails: (token: string, details: CheckoutDetails) => call(token, '/details', 'PUT', details),
   place: (token: string, expectedTotal: number) => call(token, '/place', 'POST', { expected_total: expectedTotal }),
   paymentSent: (token: string) => call(token, '/payment-sent', 'POST'),
+  payOnDelivery: (token: string) => call(token, '/pay-on-delivery', 'POST'),
   pay: (token: string, method: OnlineMethod) => call(token, '/pay', 'POST', { method }),
   askReturn: (token: string, body: ReturnRequest) => call(token, '/returns', 'POST', body),
   testTransfer: (token: string) => call(token, '/pay/test-transfer', 'POST'),

@@ -24,6 +24,7 @@ const stage = (o: Order): string => {
   if (moving) return moving;
   if (o.payment_status === 'paid') return o.fulfilment_status === 'queued' ? 'Paid, ready to pack' : 'Paid';
   if (o.payment_claimed_at) return 'Says they’ve paid';
+  if (o.pay_on_delivery) return o.way === 'pickup' ? 'Pays at pickup' : 'Pays on delivery';
   if (o.payment_status === 'partially_paid') return 'Partly paid';
   return 'Awaiting payment';
 };

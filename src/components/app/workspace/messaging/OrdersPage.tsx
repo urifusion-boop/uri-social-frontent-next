@@ -369,6 +369,15 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
             The customer says they’ve paid. Check your account, then use “Record a payment”.
           </div>
         ) : null}
+        {order.pay_on_delivery &&
+        order.due_amount > 0 &&
+        (order.status === 'confirmed' || order.status === 'in_progress') ? (
+          <div style={{ background: '#FFF4E5', color: '#8F5400', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+            Pay on delivery: collect {major(order.due_amount, cur)}
+            {order.way === 'pickup' ? ' when they pick it up' : ' when it’s handed over'}, then use “Record a payment”
+            before marking it delivered.
+          </div>
+        ) : null}
         {order.refund_due && (
           <div style={{ background: '#FDECEA', color: '#C62828', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
             {order.overpaid_amount
@@ -912,7 +921,13 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
                   <Tag tone={statusTone(o)} />
                 </td>
                 <td style={cell}>
-                  <Tag tone={PAYMENT_TONE[o.payment_status]} />
+                  <Tag
+                    tone={
+                      o.pay_on_delivery && o.payment_status !== 'paid'
+                        ? { label: 'On delivery', tone: 'amber' }
+                        : PAYMENT_TONE[o.payment_status]
+                    }
+                  />
                 </td>
                 <td style={cell}>
                   {o.cancel_request?.status === 'asked' && ['confirmed', 'in_progress'].includes(o.status) ? (
