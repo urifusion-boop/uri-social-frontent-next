@@ -126,6 +126,13 @@ export default function Selling({ isMobile }: { isMobile: boolean }) {
             set: (on: boolean) => ({ paused: on }),
           },
           {
+            key: 'bag_reminder',
+            title: 'Bag reminder',
+            note: 'One message, 3 hours after someone leaves a bag without checking out. Never more than once.',
+            on: saved.bag_reminder,
+            set: (on: boolean) => ({ bag_reminder: on }),
+          },
+          {
             key: 'on_delivery',
             title: 'Pay on delivery',
             note: 'Customers pay your own rider, or pay when they pick it up. Chowdeck riders don’t collect money.',

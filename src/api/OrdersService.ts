@@ -133,13 +133,24 @@ export interface Selling {
   buttons: boolean;
   paused: boolean;
   on_delivery: boolean;
+  bag_reminder: boolean;
   channels_off: string[];
   channels: { key: string; name: string; on: boolean }[];
   codes: DiscountCode[];
   can_edit: boolean;
 }
 
-export type SellingSwitches = Partial<Pick<Selling, 'buttons' | 'paused' | 'on_delivery' | 'channels_off'>>;
+export type SellingSwitches = Partial<
+  Pick<Selling, 'buttons' | 'paused' | 'on_delivery' | 'channels_off' | 'bag_reminder'>
+>;
+
+/** The days (Monday is 0) and hours customers can come for a pickup. No days: customers aren't asked for a time. */
+export interface PickupHours {
+  days: number[];
+  from: string;
+  to: string;
+  can_edit?: boolean;
+}
 
 /** Updates sent on WhatsApp once 24 hours have passed. Meta approves each message for the business's own number. */
 export interface OrderUpdates {
@@ -182,6 +193,8 @@ export interface Order {
     recipient?: string;
     phone?: string;
     instructions?: string;
+    /** pickup: when the customer said they'd come */
+    pickup_at?: string;
     /** a Chowdeck rider booked for it */
     tracking_url?: string;
     pin?: string;
@@ -192,6 +205,8 @@ export interface Order {
   overpaid_amount?: number;
   /** the customer tapped “I've sent the payment”; nothing is paid until it is recorded or confirmed */
   payment_claimed_at?: string;
+  /** the shop's own test order: nothing real happens */
+  test?: boolean;
   /** the customer pays when it is handed over */
   pay_on_delivery?: boolean;
   cancel_reason?: string;
@@ -324,6 +339,12 @@ export const OrdersService = {
     (await http().get('/checkout-settings/fees', { params: before ? { before } : {} })).data,
   payFees: async (): Promise<string> => (await http().post('/checkout-settings/fees/pay')).data.url,
   selling: async (): Promise<Selling> => (await http().get('/checkout-settings/selling')).data,
+  pickupHours: async (): Promise<PickupHours> => (await http().get('/checkout-settings/pickup-hours')).data,
+  savePickupHours: async (body: PickupHours): Promise<PickupHours> =>
+    (await http().put('/checkout-settings/pickup-hours', body)).data,
+  /** a real order page for one of the shop's products, where nothing real happens */
+  testOrder: async (): Promise<{ id: string; url: string }> =>
+    (await http().post('/checkout-settings/test-order')).data,
   /** Only the switches sent change. */
   saveSelling: async (switches: SellingSwitches): Promise<Selling> =>
     (await http().put('/checkout-settings/selling', switches)).data,
