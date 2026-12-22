@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Order } from '@/src/api/OrdersService';
 import { DeliveryService, LIVE_JOB, type DeliveryJob } from '@/src/api/DeliveryService';
 import { money } from './catalogUi';
@@ -13,6 +13,9 @@ export const riderStage = (o: Order): string =>
   !['on_the_way', 'fulfilled', 'delivery_failed'].includes(o.fulfilment_status)
     ? 'Rider booked'
     : '';
+
+/** the smallest top-up Uri takes (DELIVERY_MIN_TOPUP_NGN on the server) */
+const MIN_TOPUP_NGN = 2000;
 
 const WHERE: Record<string, string> = {
   booking: 'Booking the rider…',
@@ -28,6 +31,8 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [on, setOn] = useState(false);
+  const [balance, setBalance] = useState<number | null>(null);
+  const paying = useRef('');
   const address = order.delivery?.address ?? '';
 
   const load = useCallback(() => {
@@ -41,6 +46,21 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
       .then((s) => setOn(s.enabled))
       .catch(() => setOn(false));
   }, []);
+  const loadBalance = useCallback(async () => {
+    if (paying.current) {
+      const got = await DeliveryService.verifyTopUp(paying.current).catch(() => null);
+      if (got && got.status !== 'pending') paying.current = '';
+    }
+    DeliveryService.balance()
+      .then((w) => setBalance(w.balance))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    loadBalance();
+    // Back from Squad's page in another tab: the balance may have gone up.
+    window.addEventListener('focus', loadBalance);
+    return () => window.removeEventListener('focus', loadBalance);
+  }, [loadBalance]);
   const live = !!job && LIVE_JOB.includes(job.status);
   useEffect(() => {
     if (!live) return;
@@ -48,6 +68,12 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
     return () => clearInterval(timer);
   }, [live, load]);
   if (job === undefined || !address || job?.status === 'success' || (!on && !job)) return null;
+  if (order.test && !job)
+    return (
+      <div style={{ background: '#FDF5F8', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+        <Muted>This is a test order, so no rider is booked for it.</Muted>
+      </div>
+    );
 
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -61,6 +87,22 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
     }
   };
   const naira = (kobo: number) => money(kobo / 100, 'NGN');
+  const short = price !== null && balance !== null && balance < price ? price - balance : 0;
+  const topUpNgn = Math.max(MIN_TOPUP_NGN, Math.ceil(short / 100));
+  const topUp = () => {
+    const tab = window.open('', '_blank');
+    act(async () => {
+      try {
+        const got = await DeliveryService.topUp(topUpNgn);
+        paying.current = got.reference;
+        if (tab) tab.location.href = got.checkout_url;
+        else window.location.href = got.checkout_url;
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+    });
+  };
   const unpaid = order.pay_on_delivery && order.payment_status !== 'paid';
   const last = !live && job && ['failed', 'cancelled', 'rejected'].includes(job.status) ? job : null;
 
@@ -131,21 +173,38 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
               >
                 {busy ? 'Getting the price…' : 'Get a Chowdeck rider price'}
               </Btn>
+            ) : short ? (
+              <>
+                <Btn disabled={busy} onClick={topUp}>
+                  {`Top up ${naira(topUpNgn * 100)}`}
+                </Btn>
+                <Muted>
+                  The rider costs {naira(price)}. Your delivery balance is {naira(balance!)}, {naira(short)} short. Come
+                  back to this tab once you’ve paid.
+                </Muted>
+              </>
             ) : (
               <>
                 <Btn
                   disabled={busy}
                   onClick={() =>
                     act(async () => {
-                      setJob(await DeliveryService.book(order.id));
-                      setPrice(null);
-                      onChanged();
+                      try {
+                        setJob(await DeliveryService.book(order.id));
+                        setPrice(null);
+                        onChanged();
+                      } finally {
+                        loadBalance();
+                      }
                     })
                   }
                 >
                   {busy ? 'Booking…' : `Book the rider, ${naira(price)}`}
                 </Btn>
-                <Muted>Paid from your delivery balance. The customer gets the tracking link and code.</Muted>
+                <Muted>
+                  {balance !== null && `Your delivery balance is ${naira(balance)}. `}
+                  The customer gets the tracking link and code.
+                </Muted>
               </>
             )}
           </div>
