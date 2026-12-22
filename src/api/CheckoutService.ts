@@ -132,6 +132,7 @@ export interface Checkout {
   /** the shop's own test order: nothing real happens */
   test?: boolean;
   delivery_options: DeliveryOption[];
+  updates?: UpdateChoice | null;
   rider: Rider | null;
   needs_address: boolean;
   returns: string;
@@ -174,6 +175,18 @@ export interface CheckoutDetails {
   landmark: string;
   /** pickup: one of the option's times */
   pickup_at: string;
+  /** Instagram and Messenger buyers: where later updates go */
+  updates?: UpdateWay;
+}
+
+export type UpdateWay = 'chat' | 'whatsapp' | 'email';
+
+/** Instagram and Messenger only let a shop write for a day, so the buyer picks where later updates go. */
+export interface UpdateChoice {
+  options: UpdateWay[];
+  default: UpdateWay;
+  chosen: UpdateWay;
+  channel: 'instagram' | 'messenger';
 }
 
 export class CheckoutProblem extends Error {
