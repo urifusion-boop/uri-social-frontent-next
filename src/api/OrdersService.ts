@@ -104,6 +104,38 @@ export interface UriFees {
   next: string | null;
 }
 
+/** One order's money in one month. Money is in minor units (kobo). */
+export interface MoneyInRow {
+  order_id: string;
+  order_number: string;
+  customer: string;
+  currency: string;
+  at: string | null;
+  /** which way the money came: "Squad, card", "cash", "Recorded by you"… */
+  how: string[];
+  paid: number;
+  refunded: number;
+  payment_fee: number;
+  /** the payment company didn't say what it kept */
+  fee_unknown: boolean;
+  uri_fee: number;
+  you_get: number;
+}
+
+/** A month of money in: what customers paid, what came off, what the shop keeps. */
+export interface MoneyIn {
+  month: string;
+  /** months there is anything to show for, newest first */
+  months: string[];
+  currency: string;
+  total: { paid: number; refunded: number; payment_fees: number; uri_fees: number; you_get: number };
+  fee_unknown: boolean;
+  /** Uri fees owed right now; null where they aren't charged */
+  fees_owed: number | null;
+  rows: MoneyInRow[];
+  more: boolean;
+}
+
 export interface DiscountCode {
   code: string;
   kind: 'percent' | 'amount';
@@ -337,6 +369,8 @@ export const OrdersService = {
   keep: (id: string, note: string) => post(id, 'keep', { note }),
   fees: async (before?: string): Promise<UriFees> =>
     (await http().get('/checkout-settings/fees', { params: before ? { before } : {} })).data,
+  moneyIn: async (month?: string): Promise<MoneyIn> =>
+    (await http().get('/checkout-settings/money-in', { params: month ? { month } : {} })).data,
   payFees: async (): Promise<string> => (await http().post('/checkout-settings/fees/pay')).data.url,
   selling: async (): Promise<Selling> => (await http().get('/checkout-settings/selling')).data,
   pickupHours: async (): Promise<PickupHours> => (await http().get('/checkout-settings/pickup-hours')).data,

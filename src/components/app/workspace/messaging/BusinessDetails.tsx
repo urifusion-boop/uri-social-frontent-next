@@ -11,6 +11,7 @@ import {
   type PaymentMethodType,
 } from '@/src/api/InboxService';
 import { MSG_MUTED, MSG_PINK } from './MessagingHeader';
+import MoneyIn from './MoneyIn';
 import OnlinePayments from './OnlinePayments';
 import OrderUpdates from './OrderUpdates';
 import PickupHours from './PickupHours';
@@ -226,6 +227,7 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
                 <Muted style={{ marginTop: 3 }}>{INTRO[section]}</Muted>
                 {section === 'payments' && <OnlinePayments isMobile={isMobile} />}
                 {section === 'payments' && <UriFees isMobile={isMobile} />}
+                {section === 'payments' && <MoneyIn isMobile={isMobile} />}
                 {section === 'orders' && <Selling isMobile={isMobile} />}
                 {section === 'delivery' && <PickupHours isMobile={isMobile} />}
                 {section === 'delivery' && <Riders isMobile={isMobile} />}
