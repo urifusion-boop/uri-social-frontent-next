@@ -70,7 +70,7 @@ const stepLabel = (o: Order) =>
 
 const noteResult = (n: OrderNotification) =>
   n.result === 'sent'
-    ? `Sent on ${n.channel}`
+    ? `Sent on ${channelName(n.channel)}`
     : n.result === 'sent:email'
       ? 'Sent by email'
       : n.result === 'sent:whatsapp'
@@ -80,6 +80,82 @@ const noteResult = (n: OrderNotification) =>
           : n.result === 'not_sent:window_closed'
             ? 'Not sent: they last wrote over 24 hours ago'
             : "Couldn't send";
+
+const CHANNEL_NAME: Record<string, string> = {
+  whatsapp: 'WhatsApp',
+  facebook: 'Messenger',
+  messenger: 'Messenger',
+  instagram: 'Instagram',
+  email: 'Email',
+  sms: 'SMS',
+};
+const channelName = (c?: string) =>
+  c ? (CHANNEL_NAME[c.toLowerCase()] ?? c.charAt(0).toUpperCase() + c.slice(1)) : '';
+
+const PAYMENT_STATE: Record<string, string> = {
+  paid: 'Paid',
+  pending: 'Waiting for payment',
+  closed: 'Replaced by a newer link',
+  review: 'Not counted',
+  failed: 'Failed',
+  refunded: 'Refunded',
+};
+
+const EVENT_LABEL: Record<string, string> = {
+  created: 'Order started',
+  updated: 'Order details updated',
+  awaiting_customer: 'Sent to the customer',
+  confirmed: 'Order confirmed',
+  completed: 'Order completed',
+  cancelled: 'Order cancelled',
+  cancel_asked: 'Customer asked to cancel',
+  cancel_declined: 'You kept the order',
+  payment_requested: 'Payment link created',
+  payment_status_changed: 'Payment status changed',
+  payment_claimed: 'Customer said they paid',
+  payment_failed: 'A payment failed',
+  payment_overpaid: 'Customer paid too much',
+  payment_mismatch: 'Payment in a different currency',
+  payment_after_cancel: 'Paid after it was cancelled',
+  paid_late: 'Paid after the time ran out',
+  pay_on_delivery: 'Pay on delivery chosen',
+  fulfilment_updated: 'Delivery step changed',
+  delivery_booked: 'Rider booked',
+  delivery_status: 'Rider update',
+  refund_status_changed: 'Refund update',
+  return_status_changed: 'Return update',
+  needs_attention: 'Needs your attention',
+  quote_priced: 'Price quoted',
+  adjusted: 'Order changed',
+  assigned: 'Assigned',
+};
+const eventLabel = (type: string) => {
+  const plain = type.replace(/_/g, ' ');
+  return EVENT_LABEL[type] ?? plain.charAt(0).toUpperCase() + plain.slice(1);
+};
+/** Repeats in a row (two "payment link created" in the same minute) show once, with a count. */
+const groupEvents = (events: OrderEvent[]) =>
+  events.reduce<{ e: OrderEvent; n: number }[]>((acc, e) => {
+    const last = acc[acc.length - 1];
+    if (last && last.e.type === e.type && last.e.created_at.slice(0, 16) === e.created_at.slice(0, 16)) last.n += 1;
+    else acc.push({ e, n: 1 });
+    return acc;
+  }, []);
+
+/** A refund already asked for and not finished yet: waiting for approval, or to be paid out. */
+const refundUnderway = (o: Order) => o.refunds?.find((r) => r.status === 'asking' || r.status === 'requested');
+
+/** Something on this order is waiting for the shop: a cancel or return request, money owed back, or a claimed payment. */
+const needsYou = (o: Order) => {
+  const open = o.status === 'confirmed' || o.status === 'in_progress';
+  return (
+    (open && o.cancel_request?.status === 'asked') ||
+    !!o.return_asked ||
+    !!o.refund_due ||
+    (open && !!o.payment_claimed_at && o.due_amount > 0) ||
+    !!o.exception_flags?.length
+  );
+};
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -98,7 +174,7 @@ const flagText = (reason: string) => {
     return 'A payment came in a different currency, so it was not counted. See Payments below and settle it with the customer.';
   if (reason === 'needs_approval') return 'A line is paid but still needs your approval before it can be released.';
   if (reason === 'paid_late_sold_out')
-    return 'Paid after the time to pay ran out, and it has sold out since. The customer has been told their money is coming back. Request the refund below, or offer something similar in the chat.';
+    return 'Paid after the time to pay ran out, and it has sold out since. The customer has been told their money is coming back. Request the refund in the red note, or offer something similar in the chat.';
   return 'An item is paid for but no longer available. Refund the customer or offer something else.';
 };
 const toMinor = (value: string) => Math.round(Number(value) * 100);
@@ -124,7 +200,7 @@ function Tag({ tone }: { tone: { label: string; tone: Tone } }) {
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '4px 0', fontSize: 12.5 }}>
       <span style={{ color: '#6D6572' }}>{label}</span>
@@ -425,13 +501,41 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           <Muted>Paid after the time to pay ran out. Everything was still in stock, so the order went ahead.</Muted>
         )}
         {order.refund_due && (
-          <div style={{ background: '#FDECEA', color: '#C62828', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
-            {order.overpaid_amount
-              ? `The customer paid ${major(order.overpaid_amount, cur)} more than they owed.`
-              : order.status === 'expired'
-                ? `${major(order.paid_amount, cur)} was paid after the order ran out of time.`
-                : `Cancelled after ${major(order.paid_amount, cur)} was paid.`}{' '}
-            Request the refund below; it completes when the payment provider confirms it.
+          <div
+            style={{
+              background: '#FDECEA',
+              color: '#C62828',
+              borderRadius: 10,
+              padding: 10,
+              fontSize: 12.5,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ flex: '1 1 260px' }}>
+              {order.overpaid_amount
+                ? `The customer paid ${major(order.overpaid_amount, cur)} more than they owed.`
+                : order.status === 'expired'
+                  ? `${major(order.paid_amount, cur)} was paid after the order ran out of time.`
+                  : `Cancelled after ${major(order.paid_amount, cur)} was paid.`}{' '}
+              {refundUnderway(order)
+                ? `A refund of ${major(refundUnderway(order)!.amount, cur)} is under way: ${(REFUND_STATE[refundUnderway(order)!.status] ?? '').toLowerCase()}. See Refunds below.`
+                : 'Request the refund here; it completes when the payment provider confirms it.'}
+            </span>
+            {!refundUnderway(order) && panel !== 'refund' && (
+              <Btn
+                style={{ height: 28, flexShrink: 0 }}
+                onClick={() => {
+                  setAmount(String((order.overpaid_amount || order.paid_amount) / 100));
+                  setText(order.overpaid_amount ? 'Paid more than they owed' : 'Order cancelled');
+                  setPanel('refund');
+                }}
+              >
+                Request the refund
+              </Btn>
+            )}
           </div>
         )}
 
@@ -466,7 +570,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
             </div>
             {order.paid_amount > 0 && (
               <Muted style={{ marginTop: 6 }}>
-                If you cancel, request the refund of {major(order.paid_amount, cur)} below afterwards.
+                If you cancel, a button to refund {major(order.paid_amount, cur)} shows here straight after.
               </Muted>
             )}
           </div>
@@ -512,131 +616,6 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
                   : 'The customer gets one message, and their order page updates.'}
             </Muted>
           </div>
-        )}
-
-        <Section title="Items">
-          <Table head={['Item', 'Qty', 'Price', 'Total', 'Fulfilment']}>
-            {order.lines.map((l) => (
-              <tr key={l.id}>
-                <td style={cell}>
-                  {l.snapshot.name}
-                  {l.snapshot.variant && <Muted>{l.snapshot.variant}</Muted>}
-                </td>
-                <td style={cell}>{l.quantity}</td>
-                <td style={cell}>{l.unit_amount === null ? 'Quote needed' : major(l.unit_amount, cur)}</td>
-                <td style={cell}>{major(l.line_total, cur)}</td>
-                <td style={cell}>
-                  {open && order.payment_status === 'paid' && l.fulfilment_status !== 'fulfilled' ? (
-                    <Select
-                      value={l.fulfilment_status as LineFulfilment}
-                      onChange={(v) => run(() => OrdersService.fulfil(order.id, l.id, v))}
-                      options={[
-                        { value: 'queued', label: 'Queued' },
-                        { value: 'processing', label: 'Processing' },
-                        { value: 'packed', label: 'Packed' },
-                        { value: 'on_the_way', label: 'On the way' },
-                        { value: 'fulfilled', label: 'Fulfilled' },
-                        { value: 'delivery_failed', label: 'Delivery failed' },
-                      ]}
-                    />
-                  ) : (
-                    (FULFILMENT_LABEL[l.fulfilment_status] ?? l.fulfilment_status)
-                  )}
-                </td>
-              </tr>
-            ))}
-          </Table>
-          <div style={{ marginTop: 8 }}>
-            <Row label="Subtotal">{major(order.subtotal, cur)}</Row>
-            {order.discount_total > 0 && (
-              <Row label={order.code?.amount ? `Discount, code ${order.code.code}` : 'Discount'}>
-                −{major(order.discount_total, cur)}
-              </Row>
-            )}
-            {order.fees_total > 0 && <Row label="Fees and delivery">{major(order.fees_total, cur)}</Row>}
-            <Row label="Total">
-              <b>{major(order.total, cur)}</b>
-            </Row>
-            <Row label="Paid">{major(order.paid_amount, cur)}</Row>
-            <Row label="Still due">
-              <b>{major(order.due_amount, cur)}</b>
-            </Row>
-          </div>
-        </Section>
-
-        <Section title="Customer">
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-            <Field
-              value={assignee || order.assignee}
-              onChange={setAssignee}
-              placeholder="Assigned to"
-              style={{ maxWidth: 200 }}
-            />
-            <Btn
-              kind="outline"
-              style={{ height: 30 }}
-              onClick={() => run(() => OrdersService.assign(order.id, assignee))}
-            >
-              Assign
-            </Btn>
-          </div>
-          <Row label="Name">{order.customer.name || '—'}</Row>
-          <Row label="Phone">{order.customer.phone || '—'}</Row>
-          {order.customer.channel && <Row label="Channel">{order.customer.channel}</Row>}
-          {order.customer.email && <Row label="Email">{order.customer.email}</Row>}
-          {order.customer.updates_via && order.customer.updates_via !== 'chat' && (
-            <Row label="Updates">
-              {order.customer.updates_via === 'whatsapp'
-                ? 'WhatsApp, after the chat goes quiet'
-                : 'Email, after the chat goes quiet'}
-            </Row>
-          )}
-          {order.delivery.method === 'pickup' && (
-            <Row label="Delivery">
-              {order.delivery.pickup_at
-                ? `Customer will pick it up ${new Date(order.delivery.pickup_at).toLocaleString('en-GB', {
-                    weekday: 'short',
-                    day: 'numeric',
-                    month: 'short',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    timeZone: 'Africa/Lagos',
-                  })}`
-                : 'Customer will pick it up'}
-            </Row>
-          )}
-          {order.test && <Row label="Test">A test order: no stock was held and no money moved</Row>}
-          {order.delivery.address && <Row label="Delivery">{order.delivery.address}</Row>}
-          {order.delivery.instructions && <Row label="Landmark">{order.delivery.instructions}</Row>}
-        </Section>
-
-        {!!order.payments?.length && (
-          <Section title="Payments">
-            {order.payments.map((p) => (
-              <Row key={p.id} label={`${p.reference} · ${p.status === 'review' ? 'not counted' : p.status}`}>
-                {major(p.amount, p.currency || cur)}
-                {p.source === 'merchant_recorded' && <Muted>Recorded by you, not verified by the provider</Muted>}
-                {p.online && (
-                  <Muted>
-                    {{ card: 'Card', transfer: 'Bank transfer', ussd: 'USSD' }[p.online.method] ?? p.online.method} on
-                    the checkout page{p.status === 'paid' ? ', confirmed by Squad' : ''}
-                    {p.online.test ? ' (test)' : ''}
-                  </Muted>
-                )}
-              </Row>
-            ))}
-            {!!order.uri_fee && <Row label="Uri’s fee">{major(order.uri_fee, cur)}</Row>}
-          </Section>
-        )}
-
-        {!!order.revisions?.length && (
-          <Section title="Changes after confirmation">
-            {order.revisions.map((r) => (
-              <Row key={r.number} label={`#${r.number} ${r.reason}`}>
-                {major(r.before.total, cur)} → {major(r.after.total, cur)}
-              </Row>
-            ))}
-          </Section>
         )}
 
         {panel && (
@@ -759,7 +738,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
               Mark all fulfilled
             </Btn>
           )}
-          {(order.refund_due || (order.paid_amount > 0 && order.payment_status !== 'refunded')) && (
+          {!order.refund_due && order.paid_amount > 0 && order.payment_status !== 'refunded' && (
             <Btn kind="outline" onClick={() => setPanel('refund')}>
               Request refund
             </Btn>
@@ -789,6 +768,139 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
             Copy customer link
           </Btn>
         </div>
+
+        <Section title="Items">
+          <Table head={['Item', 'Qty', 'Price', 'Total', 'Fulfilment']}>
+            {order.lines.map((l) => (
+              <tr key={l.id}>
+                <td style={cell}>
+                  {l.snapshot.name}
+                  {l.snapshot.variant && <Muted>{l.snapshot.variant}</Muted>}
+                </td>
+                <td style={cell}>{l.quantity}</td>
+                <td style={cell}>{l.unit_amount === null ? 'Quote needed' : major(l.unit_amount, cur)}</td>
+                <td style={cell}>{major(l.line_total, cur)}</td>
+                <td style={cell}>
+                  {open && order.payment_status === 'paid' && l.fulfilment_status !== 'fulfilled' ? (
+                    <Select
+                      value={l.fulfilment_status as LineFulfilment}
+                      onChange={(v) => run(() => OrdersService.fulfil(order.id, l.id, v))}
+                      options={[
+                        { value: 'queued', label: 'Queued' },
+                        { value: 'processing', label: 'Processing' },
+                        { value: 'packed', label: 'Packed' },
+                        { value: 'on_the_way', label: 'On the way' },
+                        { value: 'fulfilled', label: 'Fulfilled' },
+                        { value: 'delivery_failed', label: 'Delivery failed' },
+                      ]}
+                    />
+                  ) : (
+                    (FULFILMENT_LABEL[l.fulfilment_status] ?? l.fulfilment_status)
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Table>
+          <div style={{ marginTop: 8 }}>
+            <Row label="Subtotal">{major(order.subtotal, cur)}</Row>
+            {order.discount_total > 0 && (
+              <Row label={order.code?.amount ? `Discount, code ${order.code.code}` : 'Discount'}>
+                −{major(order.discount_total, cur)}
+              </Row>
+            )}
+            {order.fees_total > 0 && <Row label="Fees and delivery">{major(order.fees_total, cur)}</Row>}
+            <Row label="Total">
+              <b>{major(order.total, cur)}</b>
+            </Row>
+            <Row label="Paid">{major(order.paid_amount, cur)}</Row>
+            <Row label="Still due">
+              <b>{major(order.due_amount, cur)}</b>
+            </Row>
+          </div>
+        </Section>
+
+        <Section title="Customer">
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+            <Field
+              value={assignee || order.assignee}
+              onChange={setAssignee}
+              placeholder="Assigned to"
+              style={{ maxWidth: 200 }}
+            />
+            <Btn
+              kind="outline"
+              style={{ height: 30 }}
+              onClick={() => run(() => OrdersService.assign(order.id, assignee))}
+            >
+              Assign
+            </Btn>
+          </div>
+          <Row label="Name">{order.customer.name || '—'}</Row>
+          <Row label="Phone">{order.customer.phone || '—'}</Row>
+          {order.customer.channel && <Row label="Channel">{channelName(order.customer.channel)}</Row>}
+          {order.customer.email && <Row label="Email">{order.customer.email}</Row>}
+          {order.customer.updates_via && order.customer.updates_via !== 'chat' && (
+            <Row label="Updates">
+              {order.customer.updates_via === 'whatsapp'
+                ? 'WhatsApp, after the chat goes quiet'
+                : 'Email, after the chat goes quiet'}
+            </Row>
+          )}
+          {order.delivery.method === 'pickup' && (
+            <Row label="Delivery">
+              {order.delivery.pickup_at
+                ? `Customer will pick it up ${new Date(order.delivery.pickup_at).toLocaleString('en-GB', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    timeZone: 'Africa/Lagos',
+                  })}`
+                : 'Customer will pick it up'}
+            </Row>
+          )}
+          {order.test && <Row label="Test">A test order: no stock was held and no money moved</Row>}
+          {order.delivery.address && <Row label="Delivery">{order.delivery.address}</Row>}
+          {order.delivery.instructions && <Row label="Landmark">{order.delivery.instructions}</Row>}
+        </Section>
+
+        {!!order.payments?.length && (
+          <Section title="Payments">
+            {order.payments.map((p) => (
+              <Row
+                key={p.id}
+                label={
+                  <>
+                    {PAYMENT_STATE[p.status] ?? p.status}
+                    <span style={{ color: '#A39BA8', fontSize: 11, marginLeft: 6 }}>{p.reference}</span>
+                  </>
+                }
+              >
+                {major(p.amount, p.currency || cur)}
+                {p.source === 'merchant_recorded' && <Muted>Recorded by you, not verified by the provider</Muted>}
+                {p.online && (
+                  <Muted>
+                    {{ card: 'Card', transfer: 'Bank transfer', ussd: 'USSD' }[p.online.method] ?? p.online.method} on
+                    the checkout page{p.status === 'paid' ? ', confirmed by Squad' : ''}
+                    {p.online.test ? ' (test)' : ''}
+                  </Muted>
+                )}
+              </Row>
+            ))}
+            {!!order.uri_fee && <Row label="Uri’s fee">{major(order.uri_fee, cur)}</Row>}
+          </Section>
+        )}
+
+        {!!order.revisions?.length && (
+          <Section title="Changes after confirmation">
+            {order.revisions.map((r) => (
+              <Row key={r.number} label={`#${r.number} ${r.reason}`}>
+                {major(r.before.total, cur)} → {major(r.after.total, cur)}
+              </Row>
+            ))}
+          </Section>
+        )}
 
         {!!order.refunds?.length && (
           <Section title="Refunds">
@@ -928,8 +1040,8 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
         )}
 
         <Section title="Timeline">
-          {events.map((e) => (
-            <Row key={e.id} label={e.type.replace(/_/g, ' ')}>
+          {groupEvents(events).map(({ e, n }) => (
+            <Row key={e.id} label={n > 1 ? `${eventLabel(e.type)} (×${n})` : eventLabel(e.type)}>
               {when(e.created_at)}
             </Row>
           ))}
@@ -1002,10 +1114,39 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
         <Muted>No orders yet. When a customer tells Jane they want something, the order appears here.</Muted>
       ) : (
         <>
+          <style>{`.uri-order-row:hover td { background: #FDF5F8; }`}</style>
+          {rows.some(needsYou) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#8F5400' }}>
+              <span style={{ width: 7, height: 7, borderRadius: 99, background: '#E08A00', display: 'inline-block' }} />
+              {rows.filter(needsYou).length === 1
+                ? '1 order needs you. Open it to see what to do.'
+                : `${rows.filter(needsYou).length} orders need you. Open them to see what to do.`}
+            </div>
+          )}
           <Table head={['Order', 'Customer', 'Total', 'Status', 'Payment', 'Fulfilment', 'Created']}>
             {rows.map((o) => (
-              <tr key={o.id} onClick={() => setOpenId(o.id)} style={{ cursor: 'pointer' }}>
+              <tr
+                key={o.id}
+                onClick={() => setOpenId(o.id)}
+                title="Open this order"
+                className="uri-order-row"
+                style={{ cursor: 'pointer', background: needsYou(o) ? '#FFFBF3' : undefined }}
+              >
                 <td style={{ ...cell, whiteSpace: 'nowrap' }}>
+                  {needsYou(o) && (
+                    <span
+                      aria-label="Needs you"
+                      style={{
+                        display: 'inline-block',
+                        width: 7,
+                        height: 7,
+                        borderRadius: 99,
+                        background: '#E08A00',
+                        marginRight: 6,
+                        verticalAlign: 'middle',
+                      }}
+                    />
+                  )}
                   <b>{o.order_number}</b>
                   {o.source === 'onebox' && <Muted>Jane</Muted>}
                 </td>
@@ -1026,6 +1167,15 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
                         : PAYMENT_TONE[o.payment_status]
                     }
                   />
+                  {o.refund_due && (
+                    <Tag
+                      tone={
+                        refundUnderway(o)
+                          ? { label: 'Refund under way', tone: 'amber' }
+                          : { label: 'Refund due', tone: 'red' }
+                      }
+                    />
+                  )}
                 </td>
                 <td style={cell}>
                   {o.cancel_request?.status === 'asked' && ['confirmed', 'in_progress'].includes(o.status) ? (
