@@ -254,6 +254,8 @@ export interface Order {
   internal_notes: string;
   assignee: string;
   refund_due?: boolean;
+  /** money that came in after the order closed: reopened (still in stock), sold_out, or closed (owed back) */
+  late_payment?: { outcome: 'reopened' | 'sold_out' | 'closed'; amount: number; at: string };
   overpaid_amount?: number;
   /** the customer tapped “I've sent the payment”; nothing is paid until it is recorded or confirmed */
   payment_claimed_at?: string;
