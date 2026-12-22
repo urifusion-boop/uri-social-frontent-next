@@ -92,6 +92,7 @@ export function Placed({
   busy,
   onAddDetails,
   onPaid,
+  onOnDelivery,
   onPay,
   onTestTransfer,
   onReturn,
@@ -103,6 +104,7 @@ export function Placed({
   busy: boolean;
   onAddDetails: () => void;
   onPaid: () => void;
+  onOnDelivery: () => void;
   onPay: (method: OnlineMethod) => void;
   onTestTransfer: () => void;
   onCancel: (reason: string) => Promise<boolean>;
@@ -190,6 +192,13 @@ export function Placed({
                     {order.shop.name} is checking for your payment. This page updates once it’s confirmed.
                   </p>
                 )}
+                {pay.state === 'on_delivery' && (
+                  <p className={`${s.note} ${s.good}`} role="status">
+                    You’ll pay {money(order.due_amount, order.currency)}{' '}
+                    {order.delivery.method === 'pickup' ? 'when you pick it up' : 'when it arrives'}, in cash or by
+                    transfer.
+                  </p>
+                )}
                 {pay.state === 'shop_sends' && (
                   <p className={s.note} style={{ background: '#fdf5f8' }}>
                     {order.shop.name} will send the payment details in the chat.
@@ -213,6 +222,14 @@ export function Placed({
                   <p className={s.mute}>
                     Put <b>{pay.reference}</b> in the transfer note so the shop can find it.
                   </p>
+                )}
+                {pay.state === 'ready' && pay.on_delivery && (
+                  <>
+                    {(pay.online || pay.methods.length > 0 || pay.note) && <p className={s.mute}>Or:</p>}
+                    <button type="button" className={s.second} disabled={busy} onClick={onOnDelivery}>
+                      {pay.on_delivery === 'pickup' ? 'Pay when I pick it up' : 'Pay when it arrives'}
+                    </button>
+                  </>
                 )}
                 {order.payment_due_at && pay.state !== 'claimed' && (
                   <p className={s.mute}>Pay by {when(order.payment_due_at)} or the order closes.</p>
@@ -265,7 +282,9 @@ export function Placed({
         <Cancel order={order} busy={busy} onCancel={onCancel} />
       </div>
       {(order.details_editable ||
-        (pay?.state === 'ready' && order.due_amount > 0 && (!pay.online || pay.methods.length > 0))) && (
+        (pay?.state === 'ready' &&
+          order.due_amount > 0 &&
+          (pay.methods.length > 0 || (!pay.online && !!pay.note)))) && (
         <div className={s.foot}>
           {order.details_editable ? (
             <button type="button" className={s.cta} onClick={onAddDetails}>

@@ -128,12 +128,18 @@ export interface NewCode {
   ends_on: string;
 }
 
-/** Buy buttons in the chat, and the discount codes. */
+/** Buy buttons in the chat, pausing checkout, buying on each chat app, pay on delivery, and the discount codes. */
 export interface Selling {
   buttons: boolean;
+  paused: boolean;
+  on_delivery: boolean;
+  channels_off: string[];
+  channels: { key: string; name: string; on: boolean }[];
   codes: DiscountCode[];
   can_edit: boolean;
 }
+
+export type SellingSwitches = Partial<Pick<Selling, 'buttons' | 'paused' | 'on_delivery' | 'channels_off'>>;
 
 /** Updates sent on WhatsApp once 24 hours have passed. Meta approves each message for the business's own number. */
 export interface OrderUpdates {
@@ -215,6 +221,8 @@ export interface Order {
   overpaid_amount?: number;
   /** the customer tapped “I've sent the payment”; nothing is paid until it is recorded or confirmed */
   payment_claimed_at?: string;
+  /** the customer pays when it is handed over */
+  pay_on_delivery?: boolean;
   cancel_reason?: string;
   exception_flags?: { line_id: string; reason: string }[];
   created_at: string;
@@ -355,8 +363,9 @@ export const OrdersService = {
     (await http().get('/checkout-settings/fees', { params: before ? { before } : {} })).data,
   payFees: async (): Promise<string> => (await http().post('/checkout-settings/fees/pay')).data.url,
   selling: async (): Promise<Selling> => (await http().get('/checkout-settings/selling')).data,
-  saveSelling: async (buttons: boolean): Promise<Selling> =>
-    (await http().put('/checkout-settings/selling', { buttons })).data,
+  /** Only the switches sent change. */
+  saveSelling: async (switches: SellingSwitches): Promise<Selling> =>
+    (await http().put('/checkout-settings/selling', switches)).data,
   addCode: async (body: NewCode): Promise<Selling> => (await http().post('/checkout-settings/codes', body)).data,
   turnCode: async (code: string, on: boolean): Promise<Selling> =>
     (await http().patch(`/checkout-settings/codes/${encodeURIComponent(code)}`, { on })).data,

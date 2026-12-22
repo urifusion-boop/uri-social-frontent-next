@@ -46,7 +46,7 @@ export function Review({
           type="button"
           className={s.cta}
           style={{ marginTop: 8 }}
-          disabled={busy || !order.can_place}
+          disabled={busy || !order.can_place || !!order.stopped}
           onClick={onPlace}
         >
           {busy ? 'Placing your order…' : `Place order, ${money(order.total, order.currency)}`}
