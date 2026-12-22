@@ -8,11 +8,14 @@ import {
   type Order,
   type OrderEvent,
   type OrderNotification,
+  type OrderRefund,
   type OrderReturn,
   type OrderStatus,
   type PaymentStatus,
+  type TeamRules,
 } from '@/src/api/OrdersService';
 import RiderPanel from './RiderPanel';
+import { canRefundAlone } from './TeamRules';
 import { Btn, Field, Muted, Pane, Pill, Title, apiError } from './ui';
 import { Modal, NumberInput, Select, TONE, Table, cell, money, when } from './catalogUi';
 
@@ -95,6 +98,13 @@ const flagText = (reason: string) => {
   return 'An item is paid for but no longer available. Refund the customer or offer something else.';
 };
 const toMinor = (value: string) => Math.round(Number(value) * 100);
+
+const REFUND_STATE: Record<string, string> = {
+  asking: 'Waiting for approval',
+  requested: 'To pay out',
+  completed: 'Paid out',
+  declined: 'Declined',
+};
 
 const statusTone = (o: { status: OrderStatus; payment_status: string }) =>
   (o.status === 'confirmed' || o.status === 'in_progress') && o.payment_status === 'paid'
@@ -287,6 +297,13 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [rules, setRules] = useState<TeamRules | null>(null);
+
+  useEffect(() => {
+    OrdersService.teamRules()
+      .then(setRules)
+      .catch(() => undefined);
+  }, []);
 
   const load = useCallback(() => {
     OrdersService.get(id)
@@ -329,6 +346,12 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
     );
 
   const cur = order.currency;
+  const refundedSoFar = (order.refunds ?? [])
+    .filter((r) => r.status === 'asking' || r.status === 'requested' || r.status === 'completed')
+    .reduce((n, r) => n + r.amount, 0);
+  /** Only someone who could have sent it alone answers, and never the person who asked, unless they own the shop. */
+  const canAnswer = (r: OrderRefund) =>
+    !!rules && (rules.role === 'owner' || r.requested_by !== rules.user_id) && canRefundAlone(rules, refundedSoFar);
   const editable = order.status === 'draft' || order.status === 'awaiting_customer';
   const open = order.status === 'confirmed' || order.status === 'in_progress';
   const quoteLine = order.lines.find((l) => l.needs_quote);
@@ -636,6 +659,15 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
                 Never mind
               </Btn>
             </div>
+            {panel === 'refund' &&
+              rules &&
+              rules.role !== 'owner' &&
+              amount &&
+              !canRefundAlone(rules, refundedSoFar + toMinor(amount)) && (
+                <Muted style={{ marginTop: 6 }}>
+                  This is above what you can refund alone, so it goes to the owner to approve first.
+                </Muted>
+              )}
           </Section>
         )}
         {error && <div style={{ color: '#C62828', fontSize: 12.5 }}>{error}</div>}
@@ -724,12 +756,9 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
         {!!order.refunds?.length && (
           <Section title="Refunds">
             {order.refunds.map((r) => (
-              <Row
-                key={r.id}
-                label={`${r.status === 'completed' ? 'Completed' : 'Requested'} · ${r.reason || 'no reason'}`}
-              >
+              <Row key={r.id} label={`${REFUND_STATE[r.status] ?? r.status} · ${r.reason || 'no reason'}`}>
                 {major(r.amount, cur)}
-                {r.status === 'requested' && (
+                {r.status === 'requested' && rules && rules.role !== 'staff' && (
                   <Btn
                     kind="outline"
                     style={{ marginLeft: 8, height: 26 }}
@@ -738,6 +767,31 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
                     I paid this out
                   </Btn>
                 )}
+                {r.status === 'asking' && canAnswer(r) && (
+                  <>
+                    <Btn
+                      style={{ marginLeft: 8, height: 26 }}
+                      disabled={busy}
+                      onClick={() => run(() => OrdersService.decideRefund(order.id, r.id, 'approve'))}
+                    >
+                      Approve
+                    </Btn>
+                    <Btn
+                      kind="outline"
+                      style={{ marginLeft: 6, height: 26 }}
+                      disabled={busy}
+                      onClick={() => run(() => OrdersService.decideRefund(order.id, r.id, 'decline'))}
+                    >
+                      Decline
+                    </Btn>
+                  </>
+                )}
+                {r.status === 'asking' && !canAnswer(r) && (
+                  <Muted>
+                    {rules?.user_id === r.requested_by ? 'Waiting for the owner' : 'The owner can approve this'}
+                  </Muted>
+                )}
+                {r.decision_note && <Muted>{r.decision_note}</Muted>}
               </Row>
             ))}
           </Section>
