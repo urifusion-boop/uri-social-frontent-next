@@ -24,6 +24,7 @@ export function Review({
             {[
               `${order.customer.name}, ${order.customer.phone}`,
               order.delivery.method === 'pickup' ? pickup?.where : order.delivery.address,
+              order.delivery.method === 'pickup' && order.delivery.pickup_label,
               order.delivery.landmark,
             ]
               .filter(Boolean)

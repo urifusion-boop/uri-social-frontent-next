@@ -76,6 +76,7 @@ export function Placed({
   onAddDetails,
   onPaid,
   onOnDelivery,
+  onTestPay,
   onPay,
   onTestTransfer,
   onReturn,
@@ -88,6 +89,7 @@ export function Placed({
   onAddDetails: () => void;
   onPaid: () => void;
   onOnDelivery: () => void;
+  onTestPay: () => void;
   onPay: (method: OnlineMethod) => void;
   onTestTransfer: () => void;
   onCancel: (reason: string) => Promise<boolean>;
@@ -175,6 +177,11 @@ export function Placed({
                     {order.shop.name} is checking for your payment. This page updates once it’s confirmed.
                   </p>
                 )}
+                {pay.state === 'test' && (
+                  <button type="button" className={s.cta} disabled={busy} onClick={onTestPay}>
+                    Pay (test)
+                  </button>
+                )}
                 {pay.state === 'on_delivery' && (
                   <p className={`${s.note} ${s.good}`} role="status">
                     You’ll pay {money(order.due_amount, order.currency)}{' '}
@@ -214,7 +221,7 @@ export function Placed({
                     </button>
                   </>
                 )}
-                {order.payment_due_at && pay.state !== 'claimed' && (
+                {order.payment_due_at && pay.state !== 'claimed' && pay.state !== 'test' && (
                   <p className={s.mute}>Pay by {when(order.payment_due_at)} or the order closes.</p>
                 )}
               </>
@@ -242,6 +249,7 @@ export function Placed({
             <p className={s.mute} style={{ whiteSpace: 'pre-line' }}>
               {[
                 order.delivery.method === 'pickup' ? pickup?.where : `${order.customer.name}, ${order.customer.phone}`,
+                order.delivery.method === 'pickup' && order.delivery.pickup_label,
                 order.delivery.address,
                 order.delivery.landmark,
               ]
