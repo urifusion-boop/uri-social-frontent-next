@@ -790,6 +790,8 @@ export function resolveView(view: string): { section: MessagingSection; settings
       return { section: 'settings', settings: 'tags' };
     case 'business':
       return { section: 'settings', settings: 'business' };
+    case 'team':
+      return { section: 'settings', settings: 'team' };
     case 'settings':
       return { section: 'settings' };
     case 'inbox-settings':

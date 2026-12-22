@@ -113,6 +113,8 @@ function sectionDone(section: BusinessSection, details: Details): boolean {
 }
 
 /** Messaging › Settings › Business details. */
+const LOCK = { border: 0, padding: 0, margin: 0, minWidth: 0 } as const;
+
 export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
   const [meta, setMeta] = useState<BusinessDetailsResponse | null>(null);
   const [draft, setDraft] = useState<Details | null>(null);
@@ -164,6 +166,8 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
   };
 
   if (!meta || !draft) return <Muted>{status || 'Loading…'}</Muted>;
+  // Bank details customers are given are a payment setting: only for those allowed to change where money goes.
+  const canPay = meta.can_change_payments !== false;
 
   const set = (section: BusinessSection, key: string, value: string) =>
     setDraft((d) => (d ? ({ ...d, [section]: { ...d[section], [key]: value } } as Details) : d));
@@ -232,158 +236,168 @@ export default function BusinessDetails({ isMobile }: { isMobile: boolean }) {
                 {section === 'delivery' && <PickupHours isMobile={isMobile} />}
                 {section === 'delivery' && <Riders isMobile={isMobile} />}
                 {section === 'delivery' && <OrderUpdates isMobile={isMobile} />}
+                {section === 'payments' && !canPay && (
+                  <Muted style={{ marginTop: 10 }}>
+                    Only the owner can change how customers pay you. See Settings, Who can do what.
+                  </Muted>
+                )}
                 {section === 'payments' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-                    {methods.map((m, i) => {
-                      const type = meta.method_types[m.type];
-                      if (!type) return null;
-                      const missing = !methodReady(m);
-                      return (
-                        <div
-                          key={i}
-                          style={{
-                            border: `1px solid ${m.preferred && methods.length > 1 ? '#F2B8CF' : '#EFE8EC'}`,
-                            borderRadius: 10,
-                            padding: isMobile ? 10 : 12,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <Label style={{ fontSize: 12.5 }}>{type.title}</Label>
-                            {methods.length > 1 &&
-                              (m.preferred ? (
-                                <span
-                                  style={{
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    color: MSG_PINK,
-                                    background: '#FDEAF2',
-                                    padding: '2px 8px',
-                                    borderRadius: 999,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                  }}
-                                >
-                                  <Star size={11} /> Preferred
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => preferMethod(i)}
-                                  style={{
-                                    fontSize: 11.5,
-                                    color: MSG_MUTED,
-                                    background: 'none',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    padding: 0,
-                                    textDecoration: 'underline',
-                                  }}
-                                >
-                                  Make preferred
-                                </button>
-                              ))}
-                            {missing && (
-                              <span style={{ fontSize: 11.5, color: '#B26A00' }}>
-                                Add the {type.fields[METHOD_NEEDS[m.type] || '']?.toLowerCase()} so Jane can send it
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              aria-label={`Remove ${type.title}`}
-                              onClick={() => removeMethod(i)}
-                              style={{
-                                marginLeft: 'auto',
-                                background: 'none',
-                                border: 'none',
-                                cursor: 'pointer',
-                                color: MSG_MUTED,
-                                display: 'flex',
-                                padding: 2,
-                              }}
-                            >
-                              <X size={15} />
-                            </button>
-                          </div>
+                  <fieldset disabled={!canPay} style={LOCK}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
+                      {methods.map((m, i) => {
+                        const type = meta.method_types[m.type];
+                        if (!type) return null;
+                        const missing = !methodReady(m);
+                        return (
                           <div
+                            key={i}
                             style={{
-                              display: 'grid',
-                              gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
-                              gap: 10,
-                              marginTop: 8,
+                              border: `1px solid ${m.preferred && methods.length > 1 ? '#F2B8CF' : '#EFE8EC'}`,
+                              borderRadius: 10,
+                              padding: isMobile ? 10 : 12,
                             }}
                           >
-                            {Object.entries(type.fields).map(([key, label]) => {
-                              const id = `pm-${i}-${key}`;
-                              return (
-                                <div
-                                  key={key}
-                                  style={{
-                                    gridColumn: LONG_METHOD.has(`${m.type}.${key}`) && !isMobile ? '1 / -1' : undefined,
-                                    maxWidth: SHORT.has(key) && !isMobile ? 160 : undefined,
-                                  }}
-                                >
-                                  {fieldLabel(id, label)}
-                                  <Field
-                                    id={id}
-                                    value={String(m[key] ?? '')}
-                                    onChange={(v) => editMethod(i, key, v)}
-                                    placeholder={METHOD_PLACEHOLDERS[`${m.type}.${key}`]}
-                                    multiline={LONG_METHOD.has(`${m.type}.${key}`)}
-                                  />
-                                </div>
-                              );
-                            })}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <Label style={{ fontSize: 12.5 }}>{type.title}</Label>
+                              {methods.length > 1 &&
+                                (m.preferred ? (
+                                  <span
+                                    style={{
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      color: MSG_PINK,
+                                      background: '#FDEAF2',
+                                      padding: '2px 8px',
+                                      borderRadius: 999,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                    }}
+                                  >
+                                    <Star size={11} /> Preferred
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => preferMethod(i)}
+                                    style={{
+                                      fontSize: 11.5,
+                                      color: MSG_MUTED,
+                                      background: 'none',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                      padding: 0,
+                                      textDecoration: 'underline',
+                                    }}
+                                  >
+                                    Make preferred
+                                  </button>
+                                ))}
+                              {missing && (
+                                <span style={{ fontSize: 11.5, color: '#B26A00' }}>
+                                  Add the {type.fields[METHOD_NEEDS[m.type] || '']?.toLowerCase()} so Jane can send it
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${type.title}`}
+                                onClick={() => removeMethod(i)}
+                                style={{
+                                  marginLeft: 'auto',
+                                  background: 'none',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  color: MSG_MUTED,
+                                  display: 'flex',
+                                  padding: 2,
+                                }}
+                              >
+                                <X size={15} />
+                              </button>
+                            </div>
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                                gap: 10,
+                                marginTop: 8,
+                              }}
+                            >
+                              {Object.entries(type.fields).map(([key, label]) => {
+                                const id = `pm-${i}-${key}`;
+                                return (
+                                  <div
+                                    key={key}
+                                    style={{
+                                      gridColumn:
+                                        LONG_METHOD.has(`${m.type}.${key}`) && !isMobile ? '1 / -1' : undefined,
+                                      maxWidth: SHORT.has(key) && !isMobile ? 160 : undefined,
+                                    }}
+                                  >
+                                    {fieldLabel(id, label)}
+                                    <Field
+                                      id={id}
+                                      value={String(m[key] ?? '')}
+                                      onChange={(v) => editMethod(i, key, v)}
+                                      placeholder={METHOD_PLACEHOLDERS[`${m.type}.${key}`]}
+                                      multiline={LONG_METHOD.has(`${m.type}.${key}`)}
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
+                        );
+                      })}
+                      {methods.length < 10 && (
+                        <div>
+                          <Muted style={{ marginBottom: 6 }}>
+                            {methods.length ? 'Add another way to pay:' : 'Add a way customers can pay you:'}
+                          </Muted>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {METHOD_ORDER.map((t) => (
+                              <Btn key={t} kind="outline" onClick={() => addMethod(t)} style={{ fontSize: 12 }}>
+                                <Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
+                                {meta.method_types[t]?.title || t}
+                              </Btn>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </fieldset>
+                )}
+                <fieldset disabled={section === 'payments' && !canPay} style={LOCK}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                      gap: 10,
+                      marginTop: 10,
+                    }}
+                  >
+                    {Object.entries(meta.fields[section]).map(([key, label]) => {
+                      const id = `${section}.${key}`;
+                      return (
+                        <div key={key} style={{ gridColumn: LONG.has(id) && !isMobile ? '1 / -1' : undefined }}>
+                          <label
+                            htmlFor={`bd-${id}`}
+                            style={{ fontSize: 12, color: MSG_MUTED, display: 'block', marginBottom: 4 }}
+                          >
+                            {label}
+                          </label>
+                          <Field
+                            id={`bd-${id}`}
+                            value={values[key] || ''}
+                            onChange={(v) => set(section, key, v)}
+                            placeholder={PLACEHOLDERS[id]}
+                            multiline={LONG.has(id)}
+                          />
                         </div>
                       );
                     })}
-                    {methods.length < 10 && (
-                      <div>
-                        <Muted style={{ marginBottom: 6 }}>
-                          {methods.length ? 'Add another way to pay:' : 'Add a way customers can pay you:'}
-                        </Muted>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {METHOD_ORDER.map((t) => (
-                            <Btn key={t} kind="outline" onClick={() => addMethod(t)} style={{ fontSize: 12 }}>
-                              <Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
-                              {meta.method_types[t]?.title || t}
-                            </Btn>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </div>
-                )}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
-                    gap: 10,
-                    marginTop: 10,
-                  }}
-                >
-                  {Object.entries(meta.fields[section]).map(([key, label]) => {
-                    const id = `${section}.${key}`;
-                    return (
-                      <div key={key} style={{ gridColumn: LONG.has(id) && !isMobile ? '1 / -1' : undefined }}>
-                        <label
-                          htmlFor={`bd-${id}`}
-                          style={{ fontSize: 12, color: MSG_MUTED, display: 'block', marginBottom: 4 }}
-                        >
-                          {label}
-                        </label>
-                        <Field
-                          id={`bd-${id}`}
-                          value={values[key] || ''}
-                          onChange={(v) => set(section, key, v)}
-                          placeholder={PLACEHOLDERS[id]}
-                          multiline={LONG.has(id)}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
+                </fieldset>
               </Box>
             </div>
           );

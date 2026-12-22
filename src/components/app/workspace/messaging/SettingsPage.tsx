@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { BellRing, Briefcase, Gauge, Mail, Plug, Tag, X } from 'lucide-react';
+import { BellRing, Briefcase, Gauge, KeyRound, Mail, Plug, Tag, X } from 'lucide-react';
 import { InboxService, type InboxAgentSettings, type OneboxUsage } from '@/src/api/InboxService';
 import InboxConnectionsPage, { type ChannelConnection } from '../InboxConnectionsPage';
 import { OneboxUsagePanel } from '../OneboxUsage';
@@ -9,8 +9,9 @@ import { MSG_MUTED, MSG_PINK } from './MessagingHeader';
 import { Bar, Btn, Col, Field, Label, Muted, NavRow, Pane, Title, apiError } from './ui';
 import JaneAccess from './JaneAccess';
 import BusinessDetails from './BusinessDetails';
+import TeamRules from './TeamRules';
 
-export type SettingsSection = 'channels' | 'business' | 'usage' | 'tags' | 'alerts';
+export type SettingsSection = 'channels' | 'business' | 'team' | 'usage' | 'tags' | 'alerts';
 
 const TAG_LOOKS = [
   ['#FFF4E5', '#B26A00'],
@@ -228,6 +229,7 @@ export default function SettingsPage({
   const nav: { id: SettingsSection; label: string; icon: ReactNode }[] = [
     { id: 'channels', label: 'Channels', icon: <Plug size={15} /> },
     { id: 'business', label: 'Business details', icon: <Briefcase size={15} /> },
+    { id: 'team', label: 'Who can do what', icon: <KeyRound size={15} /> },
     { id: 'usage', label: 'AI usage & plan', icon: <Gauge size={15} /> },
     { id: 'tags', label: 'Tags', icon: <Tag size={15} /> },
     { id: 'alerts', label: 'Escalation alerts', icon: <BellRing size={15} /> },
@@ -269,6 +271,8 @@ export default function SettingsPage({
       channels
     ) : section === 'business' ? (
       <BusinessDetails isMobile={isMobile} />
+    ) : section === 'team' ? (
+      <TeamRules isMobile={isMobile} />
     ) : section === 'usage' ? (
       <>
         <Title sub="Your AI conversations this period, and your plan.">AI usage &amp; plan</Title>

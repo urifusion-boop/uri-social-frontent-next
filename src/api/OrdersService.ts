@@ -290,8 +290,29 @@ export interface OrderRefund {
   id: string;
   amount: number;
   reason: string;
-  status: 'requested' | 'completed';
+  /** asking: above the limit of whoever asked, waiting for someone allowed to approve it */
+  status: 'asking' | 'requested' | 'completed' | 'declined';
+  requested_by?: string;
+  decision_note?: string;
   created_at: string;
+}
+
+export type RefundMode = 'any' | 'upto' | 'ask';
+export interface RefundRule {
+  mode: RefundMode;
+  /** kobo, when mode is upto */
+  limit: number;
+}
+
+/** Who can do what. Everyone can read it; only the owner changes it. */
+export interface TeamRules {
+  manager_refund: RefundRule;
+  staff_refund: RefundRule;
+  /** managers may change where money goes */
+  manager_payments: boolean;
+  role: 'owner' | 'manager' | 'staff';
+  user_id: string;
+  can_edit: boolean;
 }
 
 export interface OrderReturn {
@@ -387,6 +408,12 @@ export const OrdersService = {
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
   keep: (id: string, note: string) => post(id, 'keep', { note }),
+  decideRefund: async (id: string, refundId: string, decision: 'approve' | 'decline', note = '') =>
+    (await http().post(`/orders/${id}/refunds/${refundId}/${decision}`, { note })).data,
+  teamRules: async (): Promise<TeamRules> => (await http().get('/checkout-settings/team-rules')).data,
+  saveTeamRules: async (
+    body: Partial<Pick<TeamRules, 'manager_refund' | 'staff_refund' | 'manager_payments'>>
+  ): Promise<TeamRules> => (await http().put('/checkout-settings/team-rules', body)).data,
   fees: async (before?: string): Promise<UriFees> =>
     (await http().get('/checkout-settings/fees', { params: before ? { before } : {} })).data,
   salesInsights: async (days: number): Promise<SalesInsights> =>

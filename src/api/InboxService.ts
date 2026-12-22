@@ -428,6 +428,8 @@ export interface BusinessDetailsResponse {
   fields: Record<BusinessSection, Record<string, string>>;
   titles: Record<BusinessSection, string>;
   method_types: Record<PaymentMethodType, { title: string; fields: Record<string, string> }>;
+  /** false: this person may not change how customers pay (Who can do what) */
+  can_change_payments?: boolean;
 }
 export interface SetupItem {
   key: string;
