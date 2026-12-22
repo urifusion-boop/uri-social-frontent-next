@@ -758,6 +758,7 @@ const stripButton: CSSProperties = {
   fontSize: 12,
   cursor: 'pointer',
 };
+const CLOSED_NOTICES_KEY = 'onebox.closedNotices';
 const slimButton: CSSProperties = {
   ...stripButton,
   marginLeft: 0,
@@ -781,12 +782,14 @@ function SlimNotice({
   open,
   onToggle,
   actions,
+  onClose,
   children,
 }: {
   tone: CSSProperties;
   open: boolean;
   onToggle: () => void;
   actions?: ReactNode;
+  onClose?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -821,6 +824,30 @@ function SlimNotice({
         {children}
       </span>
       {actions ? <span style={{ display: 'flex', gap: 6, flexShrink: 0 }}>{actions}</span> : null}
+      {onClose ? (
+        <button
+          type="button"
+          aria-label="Close this note"
+          title="Close"
+          onClick={onClose}
+          style={{
+            flexShrink: 0,
+            width: 20,
+            height: 20,
+            border: 'none',
+            background: 'transparent',
+            color: 'inherit',
+            opacity: 0.6,
+            fontSize: 15,
+            lineHeight: 1,
+            cursor: 'pointer',
+            borderRadius: 4,
+            padding: 0,
+          }}
+        >
+          ×
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -983,6 +1010,26 @@ export default function InboxDashboard({
   const [drafting, setDrafting] = useState(false);
   const [agentError, setAgentError] = useState('');
   const [openNotice, setOpenNotice] = useState<string | null>(null);
+  const [closedNotices, setClosedNotices] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(CLOSED_NOTICES_KEY) || '[]');
+      if (Array.isArray(saved)) setClosedNotices(saved.filter((v) => typeof v === 'string'));
+    } catch {
+      /* nothing saved */
+    }
+  }, []);
+  const closeNotice = useCallback((id: string) => {
+    setClosedNotices((prev) => {
+      const next = [...prev.filter((v) => v !== id), id].slice(-300);
+      try {
+        window.localStorage.setItem(CLOSED_NOTICES_KEY, JSON.stringify(next));
+      } catch {
+        /* storage full or blocked: closed for this visit only */
+      }
+      return next;
+    });
+  }, []);
   const lastActivityRef = useRef<Map<string, string | null | undefined>>(new Map());
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -3134,6 +3181,16 @@ export default function InboxDashboard({
   );
 
   const agentInfo = selectedConv.agent;
+  const cid = selectedConv.id;
+  const noticeIds = {
+    blocked: `blocked:${cid}:${selectedConv.aiBlocked?.code ?? ''}:${selectedConv.aiBlocked?.reason ?? ''}`,
+    hours: `hours:${hoursNow?.hoursNow?.changes_at ?? ''}`,
+    contacts: `contacts:${contactsAsk.message || 'missing'}`,
+    off: `off:${cid}:${selectedConv.janeOff?.text ?? ''}`,
+    suggest: `suggest:${cid}:${selectedConv.labelSuggestion?.label ?? ''}:${selectedConv.labelSuggestion?.why ?? ''}`,
+    handoff: `handoff:${cid}:${agentInfo?.handoffReason ?? ''}`,
+  };
+  const shown = (k: keyof typeof noticeIds) => !closedNotices.includes(noticeIds[k]);
   const agentStrip = (
     <div
       style={{
@@ -3211,10 +3268,11 @@ export default function InboxDashboard({
           <span style={{ color: '#999' }}>Not labelled yet</span>
         )}
       </div>
-      {selectedConv.aiBlocked && (
+      {selectedConv.aiBlocked && shown('blocked') && (
         <SlimNotice
           tone={NOTICE_AMBER}
           open={openNotice === 'blocked'}
+          onClose={() => closeNotice(noticeIds.blocked)}
           onToggle={() => setOpenNotice((v) => (v === 'blocked' ? null : 'blocked'))}
           actions={
             selectedConv.aiBlocked.code !== 'message_cap' && (
@@ -3228,10 +3286,11 @@ export default function InboxDashboard({
           {selectedConv.aiBlocked.code === 'message_cap' ? '.' : ', or turn AI replies back on.'}
         </SlimNotice>
       )}
-      {hoursNow?.autoReply && hoursNow.hoursNow && !hoursNow.hoursNow.open && (
+      {hoursNow?.autoReply && hoursNow.hoursNow && !hoursNow.hoursNow.open && shown('hours') && (
         <SlimNotice
           tone={NOTICE_LILAC}
           open={openNotice === 'hours'}
+          onClose={() => closeNotice(noticeIds.hours)}
           onToggle={() => setOpenNotice((v) => (v === 'hours' ? null : 'hours'))}
           actions={
             <button type="button" onClick={() => setSubView('automations')} style={slimButton}>
@@ -3247,38 +3306,42 @@ export default function InboxDashboard({
           .
         </SlimNotice>
       )}
-      {selectedConv.channel === 'whatsapp' && (contactsMissing.length > 0 || contactsAsk.message) && (
-        <SlimNotice
-          tone={NOTICE_SAND}
-          open={openNotice === 'contacts'}
-          onToggle={() => setOpenNotice((v) => (v === 'contacts' ? null : 'contacts'))}
-          actions={
-            contactsAsk.reconnect ? (
-              <button type="button" onClick={() => setSubView('connections')} style={slimButton}>
-                Reconnect WhatsApp
-              </button>
-            ) : (
-              contactsMissing.length > 0 && (
-                <button type="button" onClick={bringInContacts} disabled={contactsAsk.busy} style={slimButton}>
-                  {contactsAsk.busy ? 'Asking WhatsApp…' : 'Bring in my contacts'}
+      {selectedConv.channel === 'whatsapp' &&
+        (contactsMissing.length > 0 || contactsAsk.message) &&
+        shown('contacts') && (
+          <SlimNotice
+            tone={NOTICE_SAND}
+            open={openNotice === 'contacts'}
+            onClose={() => closeNotice(noticeIds.contacts)}
+            onToggle={() => setOpenNotice((v) => (v === 'contacts' ? null : 'contacts'))}
+            actions={
+              contactsAsk.reconnect ? (
+                <button type="button" onClick={() => setSubView('connections')} style={slimButton}>
+                  Reconnect WhatsApp
                 </button>
+              ) : (
+                contactsMissing.length > 0 && (
+                  <button type="button" onClick={bringInContacts} disabled={contactsAsk.busy} style={slimButton}>
+                    {contactsAsk.busy ? 'Asking WhatsApp…' : 'Bring in my contacts'}
+                  </button>
+                )
               )
-            )
-          }
-        >
-          {contactsAsk.message ? (
-            contactsAsk.message
-          ) : (
-            <>
-              <strong>Jane doesn&apos;t know your phone contacts yet,</strong> so she may answer friends and family.
-            </>
-          )}
-        </SlimNotice>
-      )}
-      {!selectedConv.aiBlocked && selectedConv.janeOff && (
+            }
+          >
+            {contactsAsk.message ? (
+              contactsAsk.message
+            ) : (
+              <>
+                <strong>Jane doesn&apos;t know your phone contacts yet,</strong> so she may answer friends and family.
+              </>
+            )}
+          </SlimNotice>
+        )}
+      {!selectedConv.aiBlocked && selectedConv.janeOff && shown('off') && (
         <SlimNotice
           tone={NOTICE_GREY}
           open={openNotice === 'off'}
+          onClose={() => closeNotice(noticeIds.off)}
           onToggle={() => setOpenNotice((v) => (v === 'off' ? null : 'off'))}
           actions={
             selectedConv.janeOff.auto && selectedConv.janeOff.label ? (
@@ -3299,10 +3362,11 @@ export default function InboxDashboard({
           <strong>Jane is off in this chat:</strong> {selectedConv.janeOff.text}. Your own replies work as normal.
         </SlimNotice>
       )}
-      {!selectedConv.aiBlocked && !selectedConv.janeOff && selectedConv.labelSuggestion && (
+      {!selectedConv.aiBlocked && !selectedConv.janeOff && selectedConv.labelSuggestion && shown('suggest') && (
         <SlimNotice
           tone={NOTICE_PINK}
           open={openNotice === 'suggest'}
+          onClose={() => closeNotice(noticeIds.suggest)}
           onToggle={() => setOpenNotice((v) => (v === 'suggest' ? null : 'suggest'))}
           actions={
             <>
@@ -3336,10 +3400,12 @@ export default function InboxDashboard({
         !selectedConv.janeOff &&
         !selectedConv.labelSuggestion &&
         agentInfo?.needsHuman &&
-        agentInfo.handoffReason && (
+        agentInfo.handoffReason &&
+        shown('handoff') && (
           <SlimNotice
             tone={NOTICE_AMBER}
             open={openNotice === 'handoff'}
+            onClose={() => closeNotice(noticeIds.handoff)}
             onToggle={() => setOpenNotice((v) => (v === 'handoff' ? null : 'handoff'))}
             actions={
               /(team member|assigned)/i.test(agentInfo.handoffReason) && (
