@@ -5,6 +5,7 @@ import { Lightbulb } from 'lucide-react';
 import { InboxService, type InboxConversationDTO } from '@/src/api/InboxService';
 import { MSG_MUTED } from './MessagingHeader';
 import { PLATFORM_LABEL, PlatformIcon } from './platform';
+import SalesInsights from './SalesInsights';
 import { Bar, Box, Muted, Pane, Title } from './ui';
 
 type Range = 7 | 30 | 90;
@@ -260,6 +261,7 @@ export default function InsightsPage({ isMobile }: { isMobile: boolean }) {
             </div>
           </Box>
         </div>
+        <SalesInsights isMobile={isMobile} days={range} />
       </Pane>
     </div>
   );

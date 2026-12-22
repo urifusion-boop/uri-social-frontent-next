@@ -136,6 +136,26 @@ export interface MoneyIn {
   more: boolean;
 }
 
+/** Sales from chats over the last days. Money is in minor units (kobo). */
+export interface SalesInsights {
+  days: 7 | 30 | 90;
+  currency: string;
+  /** more bags than were read; the numbers cover the latest ones */
+  more: boolean;
+  total: {
+    paid_orders: number;
+    sales: number;
+    payment_fees: number;
+    uri_fees: number;
+    you_got: number;
+    refunded_orders: number;
+  };
+  steps: { key: 'asked' | 'bag' | 'opened' | 'paid' | 'delivered'; count: number }[];
+  /** paid orders per chat app; facebook is Messenger */
+  channels: { channel: string; orders: number }[];
+  why: { left: number; failed: number; cancelled: number; paused: number; waiting: number };
+}
+
 export interface DiscountCode {
   code: string;
   kind: 'percent' | 'amount';
@@ -369,6 +389,8 @@ export const OrdersService = {
   keep: (id: string, note: string) => post(id, 'keep', { note }),
   fees: async (before?: string): Promise<UriFees> =>
     (await http().get('/checkout-settings/fees', { params: before ? { before } : {} })).data,
+  salesInsights: async (days: number): Promise<SalesInsights> =>
+    (await http().get('/checkout-settings/insights', { params: { days } })).data,
   moneyIn: async (month?: string): Promise<MoneyIn> =>
     (await http().get('/checkout-settings/money-in', { params: month ? { month } : {} })).data,
   payFees: async (): Promise<string> => (await http().post('/checkout-settings/fees/pay')).data.url,
