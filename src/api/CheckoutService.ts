@@ -55,25 +55,17 @@ export interface OnlinePay {
 }
 
 export interface DeliveryOption {
-  /** courier: a rider booked for the shop, priced for the address once it's typed (fee is 0 until then) */
-  method: 'courier' | 'delivery' | 'pickup';
+  method: 'delivery' | 'pickup';
   fee: number;
-  company?: string;
-  test?: boolean;
   areas?: string;
   fees?: string;
   time?: string;
   where?: string;
 }
 
-/** The rider bringing the order. The number, link and code are only on the browser that placed it. */
+/** The rider the shop booked. The code shows only on the browser that placed the order. */
 export interface Rider {
-  state: 'finding' | 'coming' | 'out';
-  company: string;
-  test: boolean;
-  name: string;
-  phone: string;
-  track: string;
+  tracking_url: string;
   code: string;
   has_code: boolean;
 }

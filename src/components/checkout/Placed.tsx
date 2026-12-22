@@ -44,32 +44,15 @@ function Method({ m }: { m: PayMethod }) {
   );
 }
 
-function RiderCard({ rider: r, shop }: { rider: Rider; shop: string }) {
+function RiderCard({ rider: r }: { rider: Rider }) {
   return (
     <div className={s.box} role="status">
-      <b>
-        {r.state === 'out'
-          ? `${r.name || 'Your rider'} has your order`
-          : r.state === 'coming'
-            ? `${r.name || 'A rider'} is going to ${shop} to collect it`
-            : `Finding a ${r.company} rider`}
-      </b>
-      {r.test && <small>Test mode: no real rider comes.</small>}
-      {(r.phone || r.track) && (
-        <small>
-          {r.phone && (
-            <a className={s.link} href={`tel:${r.phone}`}>
-              Call {r.phone}
-            </a>
-          )}
-          {r.phone && r.track && ' · '}
-          {r.track && (
-            <a className={s.link} href={r.track} target="_blank" rel="noopener noreferrer">
-              Follow the rider
-            </a>
-          )}
-        </small>
-      )}
+      <b>A rider is bringing your order</b>
+      <small>
+        <a className={s.link} href={r.tracking_url} target="_blank" rel="noopener noreferrer">
+          Follow the rider
+        </a>
+      </small>
       {r.has_code && (
         <small>
           {r.code ? (
@@ -78,7 +61,7 @@ function RiderCard({ rider: r, shop }: { rider: Rider; shop: string }) {
               <strong style={{ color: 'var(--ink)', fontSize: 17, letterSpacing: 2 }}>{r.code}</strong>
             </>
           ) : (
-            'The rider will ask for a code. It shows here on the phone that placed the order.'
+            'The rider will ask for a code. It shows here on the phone that placed the order, and in your chat.'
           )}
         </small>
       )}
@@ -247,7 +230,7 @@ export function Placed({
             </li>
           ))}
         </ol>
-        {order.rider && <RiderCard rider={order.rider} shop={order.shop.name} />}
+        {order.rider && <RiderCard rider={order.rider} />}
         {order.delivery_note && !order.rider && (
           <p className={`${s.note} ${s.good}`}>
             <b>From {order.shop.name}:</b> {order.delivery_note}

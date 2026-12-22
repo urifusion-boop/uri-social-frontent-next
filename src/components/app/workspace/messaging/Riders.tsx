@@ -1,84 +1,114 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { OrdersService, type RiderSettings } from '@/src/api/OrdersService';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DeliveryService, type DeliveryBalance, type DeliverySettings } from '@/src/api/DeliveryService';
 import { MSG_MUTED } from './MessagingHeader';
-import { Btn, Field, Label, Muted, Pill, Toggle, apiError } from './ui';
+import { NumberInput, money } from './catalogUi';
+import { Btn, Field, Label, Muted, Toggle, apiError } from './ui';
 
 const BOXES = [
-  ['address', 'Where riders collect from', '5 Allen Avenue, Ikeja, Lagos'],
-  ['contact_name', 'Who they ask for', 'Tolu'],
-  ['contact_phone', 'Number they can call', '0803 555 0142'],
+  ['pickup_address', 'Where riders collect from', '5 Allen Avenue, Ikeja, Lagos'],
+  ['pickup_name', 'Who they ask for', 'Tolu'],
+  ['pickup_phone', 'Number they can call', '0803 555 0142'],
 ] as const;
+type Draft = Record<(typeof BOXES)[number][0], string>;
+const EMPTY: Draft = { pickup_address: '', pickup_name: '', pickup_phone: '' };
+const KIND = { topup: 'Top-up', charge: 'Rider', refund: 'Refund', adjustment: 'Adjustment' };
 
-/** Chowdeck riders customers can choose at checkout. */
+/** Chowdeck riders booked through Uri, paid from the shop's delivery balance. */
 export default function Riders({ isMobile }: { isMobile: boolean }) {
-  const [saved, setSaved] = useState<RiderSettings | null>(null);
-  const [draft, setDraft] = useState({ address: '', contact_name: '', contact_phone: '' });
+  const [saved, setSaved] = useState<DeliverySettings | null>(null);
+  const [wallet, setWallet] = useState<DeliveryBalance | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
   const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const paying = useRef('');
 
-  const show = (r: RiderSettings) => {
-    setSaved(r);
-    setDraft({ address: r.address, contact_name: r.contact_name, contact_phone: r.contact_phone });
+  const show = (s: DeliverySettings) => {
+    setSaved(s);
+    setDraft({
+      pickup_address: s.pickup_address ?? '',
+      pickup_name: s.pickup_name ?? '',
+      pickup_phone: s.pickup_phone ?? '',
+    });
     setOpen(false);
     setError('');
   };
-  useEffect(() => {
-    OrdersService.riders()
-      .then(show)
+  const reload = useCallback(async () => {
+    if (paying.current) {
+      const ref = paying.current;
+      const got = await DeliveryService.verifyTopUp(ref).catch(() => null);
+      if (got && got.status !== 'pending') paying.current = '';
+    }
+    DeliveryService.balance()
+      .then(setWallet)
       .catch(() => {});
   }, []);
-  if (!saved?.available) return null;
+  useEffect(() => {
+    DeliveryService.settings()
+      .then(show)
+      .catch(() => {});
+    reload();
+    // Back from Squad's page in another tab: the balance may have gone up.
+    window.addEventListener('focus', reload);
+    return () => window.removeEventListener('focus', reload);
+  }, [reload]);
+  if (!saved) return null;
 
-  const send = async (on: boolean) => {
+  const act = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError('');
     try {
-      show(await OrdersService.saveRiders({ on, ...draft }));
+      await fn();
     } catch (e) {
       setError(apiError(e, "Couldn't save. Try again."));
     } finally {
       setBusy(false);
     }
   };
+  const send = (enabled: boolean) => act(async () => show(await DeliveryService.saveSettings({ enabled, ...draft })));
   const flip = (on: boolean) =>
-    on ? (saved.address ? send(true) : setOpen(true)) : saved.on ? send(false) : setOpen(false);
+    on ? (saved.pickup_address ? send(true) : setOpen(true)) : saved.enabled ? send(false) : setOpen(false);
+  const topUp = () => {
+    const tab = window.open('', '_blank');
+    act(async () => {
+      try {
+        const got = await DeliveryService.topUp(Number(amount));
+        paying.current = got.reference;
+        if (tab) tab.location.href = got.checkout_url;
+        else window.location.href = got.checkout_url;
+        setAmount('');
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+    });
+  };
+  const naira = (kobo: number) => money(kobo / 100, 'NGN');
 
   return (
     <div style={{ border: '1px solid #EFE8EC', borderRadius: 10, padding: isMobile ? 10 : 12, marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Label>Chowdeck riders</Label>
-        {saved.test && (
-          <Pill fg="#8F5400" bg="#FFF4E5">
-            Practice mode
-          </Pill>
-        )}
         <span style={{ marginLeft: 'auto', display: 'flex' }}>
-          <Toggle
-            on={saved.on || open}
-            onChange={saved.can_edit && !busy ? flip : undefined}
-            label="Offer Chowdeck riders"
-          />
+          <Toggle on={saved.enabled || open} onChange={!busy ? flip : undefined} label="Book Chowdeck riders" />
         </span>
       </div>
       <Muted style={{ marginTop: 3 }}>
-        Customers see the delivery price for their address and pay it with the order. When it’s packed, one button sends
-        the rider.
-        {saved.test &&
-          ` No real rider comes while this is in practice mode${saved.real_prices ? '' : ', and the prices are made up'}.`}
+        When an order is packed, book a rider from the order. It’s paid from your delivery balance
+        {wallet ? `: Chowdeck’s price plus ${wallet.margin_pct}%` : ''}. The customer gets the tracking link and a code.
       </Muted>
-      {saved.on && !open && (
+      {saved.enabled && !open && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 12.5 }}>
           <span>
-            Collects from <b>{saved.address}</b>, {saved.contact_name}, {saved.contact_phone}
+            Collects from <b>{saved.pickup_address}</b>, {saved.pickup_name}, {saved.pickup_phone}
           </span>
-          {saved.can_edit && (
-            <Btn kind="ghost" style={{ height: 26, padding: '0 6px' }} onClick={() => setOpen(true)}>
-              Change
-            </Btn>
-          )}
+          <Btn kind="ghost" style={{ height: 26, padding: '0 6px' }} onClick={() => setOpen(true)}>
+            Change
+          </Btn>
         </div>
       )}
       {open && (
@@ -105,13 +135,52 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
             <Btn onClick={() => send(true)} disabled={busy}>
-              {busy ? 'Saving…' : saved.on ? 'Save' : 'Turn on'}
+              {busy ? 'Saving…' : saved.enabled ? 'Save' : 'Turn on'}
             </Btn>
             <Btn kind="outline" onClick={() => show(saved)} disabled={busy}>
               Cancel
             </Btn>
           </div>
         </>
+      )}
+      {saved.enabled && wallet && (
+        <div style={{ borderTop: '1px solid #F7F2F5', marginTop: 10, paddingTop: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5 }}>
+            <span>
+              Delivery balance <b>{naira(wallet.balance)}</b>
+            </span>
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+              <span style={{ width: 110 }}>
+                <NumberInput value={amount} onChange={setAmount} placeholder="₦ amount" />
+              </span>
+              <Btn style={{ height: 30 }} disabled={busy || !amount} onClick={topUp}>
+                Top up
+              </Btn>
+            </span>
+          </div>
+          {wallet.history.length > 0 && (
+            <Btn
+              kind="ghost"
+              style={{ height: 24, padding: '0 4px', marginTop: 4 }}
+              onClick={() => setHistory(!history)}
+            >
+              {history ? 'Hide history' : 'See history'}
+            </Btn>
+          )}
+          {history &&
+            wallet.history.map((h, i) => (
+              <div key={i} style={{ display: 'flex', gap: 8, fontSize: 12, color: MSG_MUTED, paddingTop: 4 }}>
+                <span style={{ width: 84 }}>
+                  {new Date(h.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                </span>
+                <span style={{ flex: 1 }}>{KIND[h.kind]}</span>
+                <span style={{ color: h.amount < 0 ? '#C62828' : '#1B6B3A' }}>
+                  {h.amount < 0 ? '−' : '+'}
+                  {naira(Math.abs(h.amount))}
+                </span>
+              </div>
+            ))}
+        </div>
       )}
       {error && (
         <div role="alert" style={{ color: '#C62828', fontSize: 12.5, marginTop: 8 }}>
