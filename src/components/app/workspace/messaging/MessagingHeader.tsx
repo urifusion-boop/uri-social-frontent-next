@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   Users,
   type LucideIcon,
+  Wallet,
 } from 'lucide-react';
 
 export const MSG_FONT = "'Urbanist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
@@ -30,6 +31,7 @@ export type MessagingSection =
   | 'audience'
   | 'catalog'
   | 'orders'
+  | 'wallet'
   | 'voice'
   | 'insights'
   | 'settings';
@@ -45,6 +47,7 @@ export const MESSAGING_TABS: { id: Exclude<MessagingSection, 'settings'>; label:
   { id: 'audience', label: 'Audience', icon: Users },
   { id: 'catalog', label: 'Products & Services', icon: Package },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
+  { id: 'wallet', label: 'Wallet', icon: Wallet },
   { id: 'voice', label: 'Brand Voice', icon: AudioLines },
   { id: 'insights', label: 'Insights', icon: ChartLine },
 ];
