@@ -29,6 +29,12 @@ const stage = (o: Order): string => {
   return 'Awaiting payment';
 };
 
+/** A finished order, in a few words: how it ended, and whether money is still owed back. */
+const ended = (o: Order): string =>
+  `${{ completed: 'Completed', cancelled: 'Cancelled', expired: 'Ran out of time to pay' }[o.status as string] ?? o.status}${
+    o.refund_due ? ', refund due' : ''
+  }`;
+
 /** The order this chat is about, above the messages: where it stands, its checkout link, and the full order in one tap. */
 export default function ChatOrder({
   conversationId,
@@ -46,7 +52,10 @@ export default function ChatOrder({
   canStart: boolean;
   onPutInReply: (text: string) => void;
 }) {
-  const [found, setFound] = useState<{ chat: string; order: Order | null }>({ chat: '', order: null });
+  const [found, setFound] = useState<{ chat: string; order: Order | null; last?: Order | null }>({
+    chat: '',
+    order: null,
+  });
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -55,7 +64,9 @@ export default function ChatOrder({
     OrdersService.list({ source_ref: conversationId, limit: 5 })
       .then((r) => {
         const order = r.orders.find((o) => o.return_asked || !CLOSED.includes(o.status)) ?? null;
-        if (live) setFound({ chat: conversationId, order });
+        // nothing open: still show the latest order, so a cancelled one with money owed isn't lost
+        const last = order ? null : (r.orders[0] ?? null);
+        if (live) setFound({ chat: conversationId, order, last });
       })
       .catch(() => {
         /* the chat works without it */
@@ -71,7 +82,8 @@ export default function ChatOrder({
   }, [conversationId]);
 
   const order = found.chat === conversationId ? found.order : null;
-  if (!order && !canStart) return null;
+  const last = found.chat === conversationId ? (found.last ?? null) : null;
+  if (!order && !last && !canStart) return null;
   const small = { height: 26, padding: '0 10px', fontSize: 12, flexShrink: 0 };
 
   return (
@@ -104,6 +116,32 @@ export default function ChatOrder({
             Open
           </Btn>
         </>
+      ) : last ? (
+        <>
+          <span style={{ color: '#6D6572' }}>Last order</span>
+          <b>{last.order_number}</b>
+          <span
+            title={ended(last)}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              color: last.refund_due ? '#C62828' : '#6D6572',
+              fontWeight: last.refund_due ? 600 : 400,
+            }}
+          >
+            {ended(last)}
+          </span>
+          <Btn kind="outline" style={small} onClick={() => setOpen(true)}>
+            Open
+          </Btn>
+          {canStart && (
+            <Btn kind="ghost" style={small} onClick={() => setCreating(true)}>
+              Start an order
+            </Btn>
+          )}
+        </>
       ) : (
         <>
           <span style={{ color: '#6D6572', flex: 1, minWidth: 0 }}>No order in this chat yet</span>
@@ -112,7 +150,9 @@ export default function ChatOrder({
           </Btn>
         </>
       )}
-      {open && order && <OrderDetail id={order.id} onClose={() => setOpen(false)} onChanged={load} />}
+      {open && (order || last) && (
+        <OrderDetail id={(order || last)!.id} onClose={() => setOpen(false)} onChanged={load} />
+      )}
       {creating && (
         <NewOrderModal
           chat={{ id: conversationId, customer, channel }}
