@@ -284,6 +284,8 @@ export interface Order {
   delivery_note?: string;
   /** the customer asked to cancel from their order page */
   cancel_request?: { status: 'asked' | 'declined'; reason: string; note?: string; at: string };
+  /** items set to "You confirm each order first" that still wait for the shop's yes; the customer can't pay until then */
+  waiting_for_ok?: { line_id: string; name: string; reservation_id: string; until?: string | null }[];
   code?: { code: string; amount: number } | null;
   /** the customer asked to return something and nobody has answered yet */
   return_asked?: boolean;
@@ -418,6 +420,10 @@ export const OrdersService = {
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
   keep: (id: string, note: string) => post(id, 'keep', { note }),
+  /** yes to everything waiting for the shop's OK; the customer gets the link to pay */
+  approve: (id: string) => post(id, 'approve', {}),
+  /** no: the order is cancelled and the customer told */
+  decline: (id: string, reason: string) => post(id, 'decline', { reason }),
   decideRefund: async (id: string, refundId: string, decision: 'approve' | 'decline', note = '') =>
     (await http().post(`/orders/${id}/refunds/${refundId}/${decision}`, { note })).data,
   teamRules: async (): Promise<TeamRules> => (await http().get('/checkout-settings/team-rules')).data,
