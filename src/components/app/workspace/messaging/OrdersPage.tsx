@@ -13,6 +13,7 @@ import {
   type OrderStatus,
   type PaymentStatus,
   type TeamRules,
+  type WaitingOrder,
 } from '@/src/api/OrdersService';
 import RiderPanel from './RiderPanel';
 import { canRefundAlone } from './TeamRules';
@@ -1109,6 +1110,9 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState('');
   const [creating, setCreating] = useState(false);
+  const [waiting, setWaiting] = useState<WaitingOrder[]>([]);
+  const [approving, setApproving] = useState(false);
+  const [approvedNote, setApprovedNote] = useState('');
 
   const load = useCallback(() => {
     OrdersService.list({ status: status || undefined, q: q || undefined, limit: 100 })
@@ -1117,7 +1121,33 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
         setTotal(r.total);
       })
       .catch((e) => setError(apiError(e, 'Could not load orders.')));
+    OrdersService.waiting()
+      .then((r) => setWaiting(r.orders))
+      .catch(() => setWaiting([]));
   }, [status, q]);
+  const waitingIds = new Set(waiting.map((w) => w.order_id));
+  const approveAll = async () => {
+    setApproving(true);
+    setError('');
+    setApprovedNote('');
+    try {
+      const r = await OrdersService.approveAll();
+      const done = r.approved.length;
+      const parts = [
+        done === 1
+          ? '1 order approved. The customer was sent the link to pay.'
+          : `${done} orders approved. Each customer was sent the link to pay.`,
+      ];
+      if (r.failed.length)
+        parts.push(`Couldn't approve ${r.failed.map((f) => `${f.order_number} (${f.detail})`).join(', ')}.`);
+      setApprovedNote(parts.join(' '));
+      load();
+    } catch (e) {
+      setError(apiError(e, "Couldn't approve. Try again."));
+    } finally {
+      setApproving(false);
+    }
+  };
   useEffect(load, [load]);
   useLiveRefresh(load);
 
@@ -1156,6 +1186,36 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
         <Field value={q} onChange={setQ} placeholder="Search number, name, phone or item" style={{ maxWidth: 280 }} />
       </div>
       {error && <div style={{ color: '#C62828', fontSize: 12.5 }}>{error}</div>}
+      {waiting.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+            background: '#FFF7E8',
+            border: '1px solid #F5D9A8',
+            borderRadius: 10,
+            padding: '9px 12px',
+            fontSize: 12.5,
+            color: '#8F5400',
+          }}
+        >
+          <span>
+            <b>{waiting.length === 1 ? '1 order is' : `${waiting.length} orders are`} waiting for your OK</b> (
+            {Array.from(new Set(waiting.flatMap((w) => w.items)))
+              .slice(0, 3)
+              .join(', ')}
+            {new Set(waiting.flatMap((w) => w.items)).size > 3 ? ' and more' : ''}). Customers can&apos;t pay until you
+            approve.
+          </span>
+          <Btn style={{ height: 30 }} disabled={approving} onClick={approveAll}>
+            {approving ? 'Approving…' : waiting.length === 1 ? 'Approve' : `Approve all ${waiting.length}`}
+          </Btn>
+        </div>
+      )}
+      {approvedNote && <div style={{ color: '#2E7D32', fontSize: 12.5 }}>{approvedNote}</div>}
       {!rows ? (
         <Muted>Loading…</Muted>
       ) : rows.length === 0 ? (
@@ -1230,6 +1290,8 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
                     <Tag tone={{ label: 'Wants to cancel', tone: 'amber' }} />
                   ) : o.return_asked ? (
                     <Tag tone={{ label: 'Return asked', tone: 'amber' }} />
+                  ) : waitingIds.has(o.id) ? (
+                    <Tag tone={{ label: 'Waiting for your OK', tone: 'amber' }} />
                   ) : (
                     (FULFILMENT_LABEL[o.fulfilment_status] ?? o.fulfilment_status)
                   )}
