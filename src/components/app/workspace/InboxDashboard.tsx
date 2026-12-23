@@ -23,6 +23,7 @@ import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import { GrowthService } from '@/src/api/GrowthService';
 import { WhatsAppTemplatePicker } from './WhatsAppTemplates';
 import ChatCustomer from './messaging/ChatCustomer';
+import WalletPage from './messaging/WalletPage';
 import type { Notification } from '@/src/api/NotificationService';
 import EmptyState from '@/src/components/app/atoms/EmptyState';
 import MessagingHeader, { MSG_BG, QUICK_REPLIES_ENABLED, type MessagingSection } from './messaging/MessagingHeader';
@@ -900,6 +901,7 @@ export function resolveView(view: string): { section: MessagingSection; settings
     case 'audience':
     case 'catalog':
     case 'orders':
+    case 'wallet':
     case 'voice':
     case 'insights':
       return { section: view };
@@ -1606,6 +1608,8 @@ export default function InboxDashboard({
             <CatalogPage isMobile={isMobile} />
           ) : subView === 'orders' ? (
             <OrdersPage isMobile={isMobile} />
+          ) : subView === 'wallet' ? (
+            <WalletPage isMobile={isMobile} />
           ) : subView === 'insights' ? (
             <InsightsPage isMobile={isMobile} />
           ) : (
