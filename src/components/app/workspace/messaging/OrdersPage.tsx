@@ -397,6 +397,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
   const [lineId, setLineId] = useState('');
   const [stepNote, setStepNote] = useState('');
   const [keepNote, setKeepNote] = useState('');
+  const [declineNote, setDeclineNote] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -540,6 +541,52 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           </div>
         )}
 
+        {open && !!order.waiting_for_ok?.length && (
+          <div style={{ background: '#FFF4E5', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+            <b style={{ color: '#8F5400' }}>Waiting for your OK:</b>{' '}
+            {order.waiting_for_ok.map((w) => w.name).join(', ')}. The customer can’t pay until you approve.
+            {order.waiting_for_ok[0].until && (
+              <>
+                {' '}
+                Answer by{' '}
+                {new Date(order.waiting_for_ok[0].until).toLocaleString('en-GB', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+                .
+              </>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+              <Btn disabled={busy} onClick={() => run(() => OrdersService.approve(order.id))}>
+                Approve
+              </Btn>
+              <Field
+                value={declineNote}
+                onChange={setDeclineNote}
+                placeholder="If you can’t take it, say why (optional)"
+                style={{ flex: 1, minWidth: 180 }}
+              />
+              <Btn
+                kind="outline"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await OrdersService.decline(order.id, declineNote);
+                    setDeclineNote('');
+                  })
+                }
+              >
+                Decline
+              </Btn>
+            </div>
+            <Muted style={{ marginTop: 6 }}>
+              Approve sends the customer the link to pay. Decline cancels the order and tells them.
+            </Muted>
+          </div>
+        )}
         {open && order.cancel_request?.status === 'asked' && (
           <div style={{ background: '#FFF4E5', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
             <b style={{ color: '#8F5400' }}>The customer wants to cancel:</b> {order.cancel_request.reason}
