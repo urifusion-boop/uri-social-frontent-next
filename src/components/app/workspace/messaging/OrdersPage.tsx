@@ -186,7 +186,7 @@ const REFUND_STATE: Record<string, string> = {
   declined: 'Declined',
 };
 
-const statusTone = (o: { status: OrderStatus; payment_status: string }) =>
+export const statusTone = (o: { status: OrderStatus; payment_status: string }) =>
   (o.status === 'confirmed' || o.status === 'in_progress') && o.payment_status === 'paid'
     ? { label: 'Paid · to fulfil', tone: 'amber' as Tone }
     : ORDER_TONE[o.status];

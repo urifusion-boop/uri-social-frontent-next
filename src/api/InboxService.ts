@@ -13,6 +13,10 @@ export interface InboxConversationDTO {
   tags: string[];
   last_activity_at: string | null;
   contact_name: string;
+  /** WhatsApp only: the customer's number. */
+  contact_phone?: string;
+  /** When they first wrote to the business. */
+  contact_since?: string | null;
   excerpt: string;
   source_post_id: string;
   source_ad_id: string;
