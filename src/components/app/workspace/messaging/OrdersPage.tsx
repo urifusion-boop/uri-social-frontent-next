@@ -203,8 +203,9 @@ function Tag({ tone }: { tone: { label: string; tone: Tone } }) {
 function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '4px 0', fontSize: 12.5 }}>
-      <span style={{ color: '#6D6572' }}>{label}</span>
-      <span style={{ textAlign: 'right' }}>{children}</span>
+      {/* A long tracking link in the label wraps inside the box instead of pushing the value into a sliver. */}
+      <span style={{ color: '#6D6572', flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere' }}>{label}</span>
+      <span style={{ textAlign: 'right', maxWidth: '60%', overflowWrap: 'anywhere' }}>{children}</span>
     </div>
   );
 }
