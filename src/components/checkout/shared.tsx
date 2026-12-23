@@ -32,7 +32,7 @@ export function Totals({ order }: { order: Checkout }) {
   return (
     <div>
       {(order.discount_total > 0 || order.fees_total > 0 || order.tax_total > 0) && (
-        <Row label="Items" value={money(order.subtotal, cur)} />
+        <Row label="Subtotal" value={money(order.subtotal, cur)} />
       )}
       {order.discount_total > 0 && <Row label="Discount" value={`−${money(order.discount_total, cur)}`} />}
       {order.fees_total > 0 && <Row label="Delivery and fees" value={money(order.fees_total, cur)} />}
