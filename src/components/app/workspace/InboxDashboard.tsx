@@ -1531,6 +1531,27 @@ export default function InboxDashboard({
   // ═══════════════════════════════════════════════════════════════════════
   // CONNECTIONS / INSIGHTS — full-width sub-screens, same for mobile and desktop
   // ═══════════════════════════════════════════════════════════════════════
+  // The thread opens at the newest message and follows new ones while you're at the bottom.
+  const threadScrollRef = useRef<HTMLDivElement>(null);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const shownChatId = selectedId || conversations[0]?.id || '';
+  const shownChatCount = conversations.find((c) => c.id === shownChatId)?.messages?.length ?? 0;
+  const toLatest = useCallback((smooth = false) => {
+    const el = threadScrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
+  useEffect(() => {
+    setAwayFromLatest(false);
+    toLatest();
+    // pictures and voice notes load after the text, so settle once more
+    const later = window.setTimeout(() => toLatest(), 400);
+    return () => window.clearTimeout(later);
+  }, [shownChatId, subView, toLatest]);
+  useEffect(() => {
+    if (!awayFromLatest) toLatest(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownChatCount]);
+
   if (subView !== 'inbox') {
     return (
       <div
@@ -2159,8 +2180,13 @@ export default function InboxDashboard({
   }
 
   // ── Shared thread body (used by both the desktop thread pane and the mobile thread screen) ──
-  const messagesView = (
+  const messagesScroll = (
     <div
+      ref={threadScrollRef}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        setAwayFromLatest(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+      }}
       style={{
         flex: 1,
         overflowY: 'auto',
@@ -2458,6 +2484,38 @@ export default function InboxDashboard({
         >
           <I n="sparkle" s={13} c="#AD1457" />
           {drafting ? 'Drafting a reply…' : 'Draft a reply with URI'}
+        </button>
+      )}
+    </div>
+  );
+  const messagesView = (
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+      {messagesScroll}
+      {awayFromLatest && (
+        <button
+          type="button"
+          onClick={() => {
+            toLatest(true);
+            setAwayFromLatest(false);
+          }}
+          style={{
+            position: 'absolute',
+            bottom: 12,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            border: '1px solid rgba(194,24,91,.25)',
+            background: '#fff',
+            color: '#C2185B',
+            borderRadius: 999,
+            padding: '5px 12px',
+            fontSize: 12,
+            fontWeight: 700,
+            fontFamily: FONT,
+            cursor: 'pointer',
+            boxShadow: '0 4px 14px rgba(0,0,0,.10)',
+          }}
+        >
+          ↓ Jump to latest
         </button>
       )}
     </div>
