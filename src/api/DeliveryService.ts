@@ -20,6 +20,8 @@ export interface DeliveryBalance {
     balance_after: number;
     order_id?: string;
     created_at: string;
+    /** a rider charge or refund: how that booking ended up ('failed' = Chowdeck refused it, so nothing was kept) */
+    booking?: JobStatus;
   }[];
 }
 

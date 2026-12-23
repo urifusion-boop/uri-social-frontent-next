@@ -168,18 +168,28 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
             </Btn>
           )}
           {history &&
-            wallet.history.map((h, i) => (
-              <div key={i} style={{ display: 'flex', gap: 8, fontSize: 12, color: MSG_MUTED, paddingTop: 4 }}>
-                <span style={{ width: 84 }}>
-                  {new Date(h.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                </span>
-                <span style={{ flex: 1 }}>{KIND[h.kind]}</span>
-                <span style={{ color: h.amount < 0 ? '#C62828' : '#1B6B3A' }}>
-                  {h.amount < 0 ? '−' : '+'}
-                  {naira(Math.abs(h.amount))}
-                </span>
-              </div>
-            ))}
+            wallet.history
+              // A booking Chowdeck refused is charged and refunded at once: one line, "not charged".
+              .filter((h) => !(h.kind === 'charge' && h.booking === 'failed'))
+              .map((h, i) => {
+                const refused = h.kind === 'refund' && h.booking === 'failed';
+                return (
+                  <div key={i} style={{ display: 'flex', gap: 8, fontSize: 12, color: MSG_MUTED, paddingTop: 4 }}>
+                    <span style={{ width: 84 }}>
+                      {new Date(h.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                    </span>
+                    <span style={{ flex: 1 }}>{refused ? "Booking didn't go through" : KIND[h.kind]}</span>
+                    {refused ? (
+                      <span>Not charged</span>
+                    ) : (
+                      <span style={{ color: h.amount < 0 ? '#C62828' : '#1B6B3A' }}>
+                        {h.amount < 0 ? '−' : '+'}
+                        {naira(Math.abs(h.amount))}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
         </div>
       )}
       {error && (
