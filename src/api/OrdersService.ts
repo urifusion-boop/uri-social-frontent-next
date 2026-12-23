@@ -378,6 +378,12 @@ const list = async (p: {
   limit?: number;
   skip?: number;
 }): Promise<{ orders: Order[]; total: number }> => (await http().get('/orders', { params: p })).data;
+export interface WaitingOrder {
+  order_id: string;
+  order_number: string;
+  items: string[];
+  until?: string | null;
+}
 const get = async (id: string): Promise<Order> => (await http().get(`/orders/${id}`)).data;
 const create = async (body: NewOrder): Promise<Order> => (await http().post('/orders', body)).data;
 const post = async (id: string, path: string, body: object = {}): Promise<Order> =>
@@ -422,6 +428,11 @@ export const OrdersService = {
   keep: (id: string, note: string) => post(id, 'keep', { note }),
   /** yes to everything waiting for the shop's OK; the customer gets the link to pay */
   approve: (id: string) => post(id, 'approve', {}),
+  /** open orders held for the shop's OK (items set to "You confirm each order first") */
+  waiting: async (): Promise<{ orders: WaitingOrder[]; total: number }> => (await http().get('/orders/waiting')).data,
+  /** yes to every order waiting for the shop's OK; each customer gets the link to pay */
+  approveAll: async (): Promise<{ approved: string[]; failed: { order_number: string; detail: string }[] }> =>
+    (await http().post('/orders/approve-all', {})).data,
   /** no: the order is cancelled and the customer told */
   decline: (id: string, reason: string) => post(id, 'decline', { reason }),
   decideRefund: async (id: string, refundId: string, decision: 'approve' | 'decline', note = '') =>
