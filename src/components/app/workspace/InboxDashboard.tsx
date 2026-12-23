@@ -22,6 +22,7 @@ import { ToastService } from '@/src/utils/toast.util';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import { GrowthService } from '@/src/api/GrowthService';
 import { WhatsAppTemplatePicker } from './WhatsAppTemplates';
+import ChatCustomer from './messaging/ChatCustomer';
 import type { Notification } from '@/src/api/NotificationService';
 import EmptyState from '@/src/components/app/atoms/EmptyState';
 import MessagingHeader, { MSG_BG, QUICK_REPLIES_ENABLED, type MessagingSection } from './messaging/MessagingHeader';
@@ -347,6 +348,8 @@ interface Conversation {
   savedQueue?: QueueKey;
   lastDirection?: string;
   lastActivityAt?: string | null;
+  contactPhone?: string;
+  contactSince?: string | null;
 }
 
 // ─── Static metadata ────────────────────────────────────────────────────────
@@ -671,6 +674,8 @@ function toConversation(dto: InboxConversationDTO): Conversation {
     notesCount: dto.notes_count ?? 0,
     lastDirection: dto.last_direction || '',
     lastActivityAt: dto.last_activity_at,
+    contactPhone: dto.contact_phone || '',
+    contactSince: dto.contact_since ?? null,
     ...agentPart,
   };
 }
@@ -4108,6 +4113,13 @@ export default function InboxDashboard({
         {PLATFORM_LABEL[selectedConv.channel]}
         {selectedConv.type === 'comment' ? ' comment' : ''}
       </div>
+      <div style={{ height: 1, background: '#F1EBEE', margin: '14px 0' }} />
+      <ChatCustomer
+        conversationId={selectedConv.id}
+        name={selectedConv.name}
+        phone={selectedConv.contactPhone ?? ''}
+        since={selectedConv.contactSince ?? null}
+      />
       <div style={{ height: 1, background: '#F1EBEE', margin: '14px 0' }} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={detailsLabel}>Status</span>
