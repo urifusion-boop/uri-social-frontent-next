@@ -96,9 +96,11 @@ export function Placed({
   onReturn: (body: ReturnRequest) => Promise<boolean>;
   errors: Record<string, string>;
 }) {
-  if (order.status === 'cancelled' || order.status === 'expired')
+  if (order.status === 'cancelled' || order.status === 'expired') {
+    const kept = order.paid_amount - order.refunded_amount;
+    const cur = order.currency;
     return (
-      <div className={s.centre}>
+      <div className={order.newer ? s.centre : s.body}>
         <h1>
           {order.newer
             ? 'This order was replaced'
@@ -106,20 +108,45 @@ export function Placed({
               ? 'This order ran out of time'
               : 'This order was cancelled'}
         </h1>
-        <p>
-          {order.newer
-            ? 'Your latest order has its own page.'
-            : order.paid_amount > order.refunded_amount
-              ? `${order.shop.name} has your payment of ${money(order.paid_amount - order.refunded_amount, order.currency)} and will sort out the refund in the chat.`
-              : 'Nothing was charged. If you still want it, just say so in the chat.'}
-        </p>
+        {order.newer ? (
+          <p>Your latest order has its own page.</p>
+        ) : order.paid_amount > 0 && kept <= 0 ? (
+          <p className={`${s.note} ${s.good}`} role="status">
+            Your refund of {money(order.refunded_amount, cur)} has been sent.
+          </p>
+        ) : order.refund_pending > 0 ? (
+          <p className={`${s.note} ${s.good}`} role="status">
+            Your refund of {money(order.refund_pending, cur)} is on its way. {order.shop.name} will confirm in your chat
+            once it’s sent.
+          </p>
+        ) : kept > 0 ? (
+          <p className={`${s.note} ${s.warn}`} role="status">
+            {order.shop.name} has your payment of {money(kept, cur)} and will sort out the refund in the chat.
+          </p>
+        ) : (
+          <p className={s.mute}>Nothing was charged. If you still want it, just say so in the chat.</p>
+        )}
         {order.newer && order.newer !== token && (
           <a className={s.cta} href={`/order/?t=${encodeURIComponent(order.newer)}`}>
             See your latest order
           </a>
         )}
+        {!order.newer && (
+          <>
+            <h2>What you ordered</h2>
+            <Items order={order} />
+            <Totals order={order} />
+            {order.paid_amount > 0 && <Row label="Paid" value={money(order.paid_amount, cur)} />}
+            {order.refunded_amount > 0 && <Row label="Refunded" value={money(order.refunded_amount, cur)} />}
+            {order.refund_pending > 0 && <Row label="Refund on its way" value={money(order.refund_pending, cur)} />}
+            <p className={s.mute} style={{ marginTop: 10 }}>
+              {ORDER_IN_CHAT}
+            </p>
+          </>
+        )}
       </div>
     );
+  }
 
   const paid = ['paid', 'refunded', 'partially_refunded'].includes(order.payment_status);
   const f = order.fulfilment_status;
@@ -207,7 +234,11 @@ export function Placed({
                 {pay.methods.map((m, i) => (
                   <Method key={i} m={m} />
                 ))}
-                {pay.note && <p className={s.mute}>{pay.note}</p>}
+                {pay.note && (
+                  <p className={s.mute}>
+                    <b>Note from {order.shop.name}:</b> {pay.note}
+                  </p>
+                )}
                 {pay.reference && pay.methods.some((m) => m.type === 'bank' || m.type === 'mobile') && (
                   <p className={s.mute}>
                     Put <b>{pay.reference}</b> in the transfer note so the shop can find it.
@@ -250,12 +281,18 @@ export function Placed({
               {[
                 order.delivery.method === 'pickup' ? pickup?.where : `${order.customer.name}, ${order.customer.phone}`,
                 order.delivery.method === 'pickup' && order.delivery.pickup_label,
-                order.delivery.address,
-                order.delivery.landmark,
+                order.mine ? order.delivery.address : '',
+                order.mine ? order.delivery.landmark : '',
               ]
                 .filter(Boolean)
                 .join('\n')}
             </p>
+            {!order.mine && order.delivery.method !== 'pickup' && (
+              <p className={s.mute}>
+                The full address and phone number only show on the phone that placed the order, so they stay private if
+                this link is shared.
+              </p>
+            )}
           </>
         )}
         <h2>Items</h2>
