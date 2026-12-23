@@ -11699,6 +11699,7 @@ export default function WorkspaceDashboard() {
       ['audience', 'users', 'Audience'],
       ['catalog', 'grid', 'Products & Services'],
       ['orders', 'grid', 'Orders'],
+      ['wallet', 'grid', 'Wallet'],
       ['voice', 'mic', 'Brand Voice'],
       ['insights', 'chart', 'Insights'],
       ['settings', 'settings', 'Settings'],
