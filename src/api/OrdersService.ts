@@ -186,6 +186,8 @@ export interface Selling {
   paused: boolean;
   on_delivery: boolean;
   bag_reminder: boolean;
+  /** Customers pay Squad's and Uri's fees on top of the price (default), or the shop takes them from its price. */
+  fees_on_customer: boolean;
   channels_off: string[];
   channels: { key: string; name: string; on: boolean }[];
   codes: DiscountCode[];
@@ -193,7 +195,7 @@ export interface Selling {
 }
 
 export type SellingSwitches = Partial<
-  Pick<Selling, 'buttons' | 'paused' | 'on_delivery' | 'channels_off' | 'bag_reminder'>
+  Pick<Selling, 'buttons' | 'paused' | 'on_delivery' | 'channels_off' | 'bag_reminder' | 'fees_on_customer'>
 >;
 
 /** The days (Monday is 0) and hours customers can come for a pickup. No days: customers aren't asked for a time. */
@@ -235,6 +237,8 @@ export interface Order {
   subtotal: number;
   discount_total: number;
   fees_total: number;
+  /** Squad's and Uri's fees, added to the total when the shop lets customers pay them. */
+  payment_fee?: number;
   total: number;
   paid_amount: number;
   due_amount: number;

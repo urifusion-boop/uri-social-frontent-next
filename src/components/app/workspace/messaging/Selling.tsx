@@ -133,6 +133,15 @@ export default function Selling({ isMobile }: { isMobile: boolean }) {
             set: (on: boolean) => ({ bag_reminder: on }),
           },
           {
+            key: 'fees_on_customer',
+            title: 'Customers pay the payment fees',
+            note: saved.fees_on_customer
+              ? 'Squad’s 1.2% and Uri’s 2% are added to the total as a “Payment fee”, so you get your full price. A ₦5,000 order costs the customer ₦5,162.'
+              : 'The fees come out of your price. On a ₦5,000 order the customer pays ₦5,000 and you get ₦4,840.',
+            on: saved.fees_on_customer,
+            set: (on: boolean) => ({ fees_on_customer: on }),
+          },
+          {
             key: 'on_delivery',
             title: 'Pay on delivery',
             note: 'Customers pay your own rider, or pay when they pick it up. Chowdeck riders don’t collect money.',
