@@ -31,12 +31,13 @@ export function Totals({ order }: { order: Checkout }) {
   const later = order.needs_address && order.delivery.method !== 'pickup' && !order.fees_total && !order.paid_amount;
   return (
     <div>
-      {(order.discount_total > 0 || order.fees_total > 0 || order.tax_total > 0) && (
+      {(order.discount_total > 0 || order.fees_total > 0 || order.tax_total > 0 || (order.payment_fee ?? 0) > 0) && (
         <Row label="Subtotal" value={money(order.subtotal, cur)} />
       )}
       {order.discount_total > 0 && <Row label="Discount" value={`−${money(order.discount_total, cur)}`} />}
       {order.fees_total > 0 && <Row label="Delivery and fees" value={money(order.fees_total, cur)} />}
       {order.tax_total > 0 && <Row label="Tax" value={money(order.tax_total, cur)} />}
+      {(order.payment_fee ?? 0) > 0 && <Row label="Payment fee" value={money(order.payment_fee ?? 0, cur)} />}
       <div className={`${s.row} ${s.total}`}>
         <span>Total</span>
         <span>{money(order.total, cur)}</span>
