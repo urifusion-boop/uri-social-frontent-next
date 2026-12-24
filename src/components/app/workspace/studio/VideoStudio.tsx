@@ -1,9 +1,15 @@
 'use client';
 
+import { Clapperboard, FolderOpen, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { GREY } from '@/src/components/app/workspace/VideoStoryboardGenerator';
 import { useBrandLogo } from '@/src/components/app/workspace/useBrandLogo';
-import { VideoStudioService, type StudioClip, type StudioMode, type StudioOptions } from '@/src/api/VideoStudioService';
+import {
+  VideoStudioService,
+  type AssetKind,
+  type StudioClip,
+  type StudioMode,
+  type StudioOptions,
+} from '@/src/api/VideoStudioService';
 import { ToastTypeEnum } from '@/src/models/enum-models/ToastTypeEnum';
 import { ToastService } from '@/src/utils/toast.util';
 import { getActiveBrandIdForUser, userSessionStorage } from '@/src/utils/userStorage.util';
@@ -11,7 +17,8 @@ import Advert from './Advert';
 import { RecentClips, YourVideo } from './Clips';
 import QuickClip, { type SourceVideo } from './QuickClip';
 import { useSavedAssets } from './SavedAssets';
-import { Choices, QuietButton } from './ui';
+import css from './studio.module.css';
+import { Choices, cx, QuietButton } from './ui';
 import { useClips } from './useStudio';
 
 // Shots belong to one brand; switching brand must not carry another's clips over.
@@ -31,6 +38,10 @@ export default function VideoStudio({ onGoToDrafts }: { onGoToDrafts: () => void
   const [options, setOptions] = useState<StudioOptions | null>(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<'clip' | 'advert'>('clip');
+  const [advertView, setAdvertView] = useState<'new' | 'history'>('new');
+  // A new number gives a fresh advert form, once the last advert has been sent off.
+  const [advertForm, setAdvertForm] = useState(0);
+  const [picker, setPicker] = useState<AssetKind | null>(null);
   const [mode, setMode] = useState<StudioMode>('text');
   const [source, setSource] = useState<SourceVideo | null>(null);
   const [shotIds, setShotIds] = useState<string[]>(savedShots);
@@ -60,86 +71,131 @@ export default function VideoStudio({ onGoToDrafts }: { onGoToDrafts: () => void
 
   const made = (clip: StudioClip) => {
     add(clip);
-    ToastService.showToast('Your video is being made. It will appear under Recent videos.', ToastTypeEnum.Success);
+    if (clip.kind === 'advert') {
+      setAdvertForm((n) => n + 1);
+      setAdvertView('history');
+    }
+    ToastService.showToast('Your video is being made. You can leave this page.', ToastTypeEnum.Success);
   };
 
   if (!options) {
-    return failed ? (
-      <p style={{ color: GREY, fontSize: 14 }}>
-        The Studio could not be loaded. <QuietButton onClick={load}>Try again</QuietButton>
-      </p>
-    ) : (
-      <p style={{ color: GREY, fontSize: 14 }}>Loading the Studio…</p>
+    return (
+      <div className={cx(css.studio, css.dark)}>
+        <p className={css.muted}>
+          {failed ? 'The Studio could not be loaded. ' : 'Loading the Studio…'}
+          {failed && (
+            <button type="button" className={css.link} onClick={load}>
+              Try again
+            </button>
+          )}
+        </p>
+      </div>
     );
   }
 
+  const addShot = (id: string) => setShotIds([...shots.map((s) => s.job_id), id]);
+  const newest = clips.find((c) => c.status === 'ready');
+  const canKeep = newest && !shotIds.includes(newest.job_id) && shots.length < options.max_joined_clips;
+  const recent = {
+    state,
+    shotIds: shots.map((s) => s.job_id),
+    maxShots: options.max_joined_clips,
+    onRetry: refresh,
+    onAdd: (c: StudioClip) => addShot(c.job_id),
+    onUse: (c: StudioClip, next: 'edit' | 'extend') => {
+      setTab('clip');
+      setMode(next);
+      setSource({ kind: 'video', url: c.video_url!, seconds: c.seconds ?? undefined });
+      top.current?.scrollIntoView({ behavior: 'smooth' });
+    },
+  };
+  const yourVideo = (
+    <YourVideo
+      shots={shots}
+      logo={logo}
+      onMove={move}
+      onRemove={(id) => setShotIds((ids) => ids.filter((i) => i !== id))}
+      onSaved={() => {
+        setShotIds([]);
+        ToastService.showToast('Saved to Drafts. You can add a caption and post it from there.', ToastTypeEnum.Success);
+        onGoToDrafts();
+      }}
+    />
+  );
+
   return (
-    <div ref={top} data-testid="video-studio" style={{ scrollMarginTop: 80 }}>
-      <div style={{ marginBottom: 14 }}>
-        <Choices
-          label="Studio"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'clip', label: 'Quick clip' },
-            { value: 'advert', label: 'Advert' },
-          ]}
-        />
-      </div>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
-          gap: 18,
-          alignItems: 'start',
-        }}
-      >
-        {/* Both forms stay mounted, so switching between them loses nothing. */}
-        <div style={{ minWidth: 0 }}>
-          <div hidden={tab !== 'clip'}>
-            <QuickClip
-              options={options}
-              saved={saved}
-              mode={mode}
-              onMode={setMode}
-              source={source}
-              onSource={setSource}
-              onMade={made}
-            />
-          </div>
-          <div hidden={tab !== 'advert'}>
-            <Advert options={options} saved={saved} logo={logo} onMade={made} />
+    <div ref={top} data-testid="video-studio" className={cx(css.studio, tab === 'clip' ? css.dark : css.light)}>
+      <header className={css.head}>
+        <h2>Studio</h2>
+        <div className={css.row}>
+          <QuietButton
+            onClick={() => {
+              setTab('clip');
+              if (mode !== 'text' && mode !== 'reference') setMode('reference');
+              setPicker('character');
+            }}
+          >
+            <Users size={16} aria-hidden /> My characters
+          </QuietButton>
+          <QuietButton onClick={onGoToDrafts}>
+            <FolderOpen size={16} aria-hidden /> My library
+          </QuietButton>
+        </div>
+      </header>
+      <Choices
+        big
+        label="Studio"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'clip', label: 'Quick clip' },
+          { value: 'advert', label: 'Advert' },
+        ]}
+      />
+
+      {/* Both forms stay mounted, so switching between them loses nothing. */}
+      <div hidden={tab !== 'clip'}>
+        <div className={css.bar}>
+          <span>Shot {Math.min(shots.length + 1, options.max_joined_clips)}</span>
+          <QuietButton disabled={!shots.length} onClick={() => setShotIds([])}>
+            New video
+          </QuietButton>
+        </div>
+        <div className={css.columns}>
+          <QuickClip
+            options={options}
+            saved={saved}
+            mode={mode}
+            onMode={setMode}
+            source={source}
+            onSource={setSource}
+            picker={picker}
+            onPicker={setPicker}
+            onNextShot={canKeep ? () => addShot(newest.job_id) : null}
+            onMade={made}
+          />
+          <div className={css.stack}>
+            {tab === 'clip' && yourVideo}
+            <RecentClips title="Recent videos" clips={clips} {...recent} />
           </div>
         </div>
-        <div style={{ minWidth: 0 }}>
-          <YourVideo
-            shots={shots}
-            logo={logo}
-            onMove={move}
-            onRemove={(id) => setShotIds((ids) => ids.filter((i) => i !== id))}
-            onSaved={() => {
-              setShotIds([]);
-              ToastService.showToast(
-                'Saved to Drafts. You can add a caption and post it from there.',
-                ToastTypeEnum.Success
-              );
-              onGoToDrafts();
-            }}
-          />
-          <RecentClips
-            clips={clips}
-            state={state}
-            shotIds={shots.map((s) => s.job_id)}
-            maxShots={options.max_joined_clips}
-            onRetry={refresh}
-            onAdd={(c) => setShotIds([...shots.map((s) => s.job_id), c.job_id])}
-            onUse={(c, next) => {
-              setTab('clip');
-              setMode(next);
-              setSource({ kind: 'video', url: c.video_url!, seconds: c.seconds ?? undefined });
-              top.current?.scrollIntoView({ behavior: 'smooth' });
-            }}
-          />
+      </div>
+
+      <div hidden={tab !== 'advert'}>
+        <div className={css.row} style={{ justifyContent: 'flex-end', marginBottom: 14 }}>
+          <QuietButton aria-pressed={advertView === 'new'} onClick={() => setAdvertView('new')}>
+            <Clapperboard size={16} aria-hidden /> New advert
+          </QuietButton>
+          <QuietButton aria-pressed={advertView === 'history'} onClick={() => setAdvertView('history')}>
+            <FolderOpen size={16} aria-hidden /> Advert history
+          </QuietButton>
+        </div>
+        <div hidden={advertView !== 'new'}>
+          <Advert key={advertForm} options={options} saved={saved} logo={logo} onMade={made} />
+        </div>
+        <div hidden={advertView !== 'history'} className={css.stack}>
+          {tab === 'advert' && yourVideo}
+          <RecentClips title="Your adverts" clips={clips.filter((c) => c.kind === 'advert')} {...recent} />
         </div>
       </div>
     </div>

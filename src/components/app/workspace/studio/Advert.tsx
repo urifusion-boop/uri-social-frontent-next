@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { BORDER, DARK, GREY, PRIMARY } from '@/src/components/app/workspace/VideoStoryboardGenerator';
+import { ArrowLeft, ArrowRight, Check, Package } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import LogoToggle from '@/src/components/app/workspace/LogoToggle';
 import type { BrandLogo } from '@/src/components/app/workspace/useBrandLogo';
 import {
@@ -15,9 +15,10 @@ import {
   type StudioShape,
   type StudioUpload,
 } from '@/src/api/VideoStudioService';
-import { LengthField, QualityField, ShapeField } from './ClipSettings';
+import ClipSettings from './ClipSettings';
 import SavedAssets, { type SavedAssetsState } from './SavedAssets';
-import { card, Choices, Field, input, PriceButton, Problem, QuietButton, TINT } from './ui';
+import css from './studio.module.css';
+import { Choices, cx, PriceButton, Problem, QuietButton } from './ui';
 import Uploads, { RightsCheck } from './Uploads';
 import { countWords, useMakeClip, useQuote, wordsThatFit } from './useStudio';
 import VoiceNote from './VoiceNote';
@@ -27,6 +28,48 @@ const SUBJECTS: { value: AdSubject; label: string }[] = [
   { value: 'service', label: 'Service' },
   { value: 'idea', label: 'Idea' },
 ];
+// Styles with a picture in public/studio-styles. Any other style gets the plain branded card.
+const PICTURES = new Set(['showcase', 'demonstration', 'problem_solution', 'testimonial', 'vlog']);
+
+function Step({
+  number,
+  name,
+  title,
+  intro,
+  back,
+  onBack,
+  children,
+}: {
+  number: number;
+  name: string;
+  title: string;
+  intro: string;
+  back: string;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className={css.stack}>
+      <div>
+        <QuietButton onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden /> {back}
+        </QuietButton>
+      </div>
+      <section aria-label={title} className={cx(css.step, css.stack)}>
+        <div>
+          <p className={css.eyebrow}>
+            Step {number} of 4 · {name}
+          </p>
+          <h3 className={css.title}>{title}</h3>
+          <p className={css.muted} style={{ marginTop: 6 }}>
+            {intro}
+          </p>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
 
 export default function Advert({
   options,
@@ -39,10 +82,11 @@ export default function Advert({
   logo: BrandLogo | null;
   onMade: (clip: StudioClip) => void;
 }) {
+  const [step, setStep] = useState<'style' | 'product' | 'presenter' | 'script'>('style');
   const [subject, setSubject] = useState<AdSubject>('product');
   const [brief, setBrief] = useState('');
   const [businessName, setBusinessName] = useState('');
-  const [style, setStyle] = useState('showcase');
+  const [style, setStyle] = useState<string | null>(null);
   const [photos, setPhotos] = useState<StudioUpload[]>([]);
   const [presenter, setPresenter] = useState<string[]>([]);
   const [location, setLocation] = useState<string[]>([]);
@@ -54,8 +98,14 @@ export default function Advert({
   const [plan, setPlan] = useState<AdvertPlan | null>(null);
   const [planning, setPlanning] = useState(false);
   const { make, busy, problem, setProblem } = useMakeClip(onMade);
-  const quote = useQuote(photos.length || presenter.length || location.length ? 'reference' : 'text', seconds);
   const assetIds = [...presenter, ...location];
+  const mode = photos.length || assetIds.length ? 'reference' : 'text';
+  const quote = useQuote(mode, seconds);
+
+  const go = (next: typeof step) => {
+    setProblem(null);
+    setStep(next);
+  };
 
   const write = async () => {
     setPlanning(true);
@@ -64,7 +114,7 @@ export default function Advert({
       const next = await VideoStudioService.planAdvert({
         brief: brief.trim(),
         subject,
-        style,
+        style: style ?? options.ad_styles[0].key,
         seconds,
         business_name: businessName.trim(),
         has_product_photo: photos.length > 0,
@@ -72,6 +122,7 @@ export default function Advert({
       });
       setPlan(next);
       setSeconds(next.seconds);
+      setStep('script');
     } catch (e) {
       setProblem(studioProblem(e));
     } finally {
@@ -79,118 +130,16 @@ export default function Advert({
     }
   };
 
-  if (plan) {
-    const room = wordsThatFit(seconds, options.words_per_second);
-    const words = countWords(plan.spoken_line);
-    const missing = !plan.scene.trim()
-      ? 'Describe what we see'
-      : words > room
-        ? `Shorten the words to about ${room}`
-        : null;
+  if (step === 'style') {
     return (
-      <div style={card}>
-        <h3 style={{ fontSize: 16, color: DARK, margin: '0 0 4px' }}>Review your advert</h3>
-        <p style={{ fontSize: 12.5, color: GREY, margin: '0 0 16px' }}>
-          Change anything you like. Nothing is charged until you make it.
-        </p>
-        <Field label="What we see">
-          <textarea
-            aria-label="What we see"
-            rows={5}
-            maxLength={3000}
-            value={plan.scene}
-            onChange={(e) => setPlan({ ...plan, scene: e.target.value })}
-            style={{ ...input, resize: 'vertical' }}
-          />
-        </Field>
-        <Field label="Exact words spoken" hint={`${words}/${room} words`}>
-          <textarea
-            aria-label="Exact words spoken"
-            rows={3}
-            maxLength={600}
-            value={plan.spoken_line}
-            onChange={(e) => setPlan({ ...plan, spoken_line: e.target.value })}
-            style={{ ...input, resize: 'vertical' }}
-          />
-        </Field>
-        <Field label="Who says it">
-          <Choices
-            label="Who says it"
-            value={plan.on_camera ? 'presenter' : 'narrator'}
-            onChange={(v) => setPlan({ ...plan, on_camera: v === 'presenter' })}
-            options={[
-              { value: 'presenter', label: 'Presenter on camera' },
-              { value: 'narrator', label: 'Narrator' },
-            ]}
-          />
-        </Field>
-        <LengthField value={seconds} onChange={setSeconds} max={options.max_seconds} />
-        <Problem problem={problem} />
-        <PriceButton
-          quote={quote}
-          disabled={busy || planning || !!missing}
-          onClick={async () => {
-            const made = await make({
-              mode: photos.length || assetIds.length ? 'reference' : 'text',
-              kind: 'advert',
-              title: plan.title,
-              prompt: plan.scene.trim(),
-              seconds,
-              shape,
-              quality,
-              sound: 'on',
-              references: photos.map((p) => ({ url: p.url, role: 'product' as const })),
-              asset_ids: assetIds,
-              spoken_line: plan.spoken_line.trim(),
-              on_camera: plan.on_camera,
-              use_logo: useLogo && !!logo,
-            });
-            if (made) setPlan(null);
-          }}
-        >
-          {busy ? 'Starting…' : (missing ?? 'Make this advert')}
-        </PriceButton>
-        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-          <QuietButton onClick={() => setPlan(null)} disabled={busy}>
-            Back
-          </QuietButton>
-          <QuietButton onClick={write} disabled={busy || planning}>
-            {planning ? 'Writing…' : 'Write another'}
-          </QuietButton>
+      <div className={css.stack}>
+        <div>
+          <h3 className={css.title}>Create a video advert</h3>
+          <p className={css.muted} style={{ marginTop: 6 }}>
+            Choose a style for your product or service.
+          </p>
         </div>
-      </div>
-    );
-  }
-
-  const missing =
-    brief.trim().length < 3
-      ? 'Tell us about it first'
-      : photos.length && !rights
-        ? 'Confirm you can use your photo'
-        : null;
-  return (
-    <div style={card}>
-      <Field label="What are you promoting?">
-        <Choices label="What are you promoting" value={subject} onChange={setSubject} options={SUBJECTS} />
-      </Field>
-      <textarea
-        aria-label="Tell us about it"
-        placeholder="e.g. Sell our zobo drink for ₦1,500. Use a cheerful Lagos presenter. Ask viewers to send a DM."
-        rows={4}
-        maxLength={2000}
-        value={brief}
-        onChange={(e) => setBrief(e.target.value)}
-        style={{ ...input, resize: 'vertical', fontSize: 15 }}
-      />
-      <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '8px 0 16px' }}>
-        <VoiceNote onProblem={setProblem} onText={(t) => setBrief((b) => (b.trim() ? `${b.trim()} ${t}` : t))} />
-      </div>
-      <Field label="Style">
-        <div
-          role="group"
-          aria-label="Style"
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}
-        >
+        <div role="group" aria-label="Style" className={css.styles}>
           {options.ad_styles.map((s) => {
             const on = s.key === style;
             return (
@@ -198,67 +147,242 @@ export default function Advert({
                 key={s.key}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setStyle(s.key)}
-                style={{
-                  textAlign: 'left',
-                  padding: 12,
-                  borderRadius: 10,
-                  border: `1.5px solid ${on ? PRIMARY : BORDER}`,
-                  background: on ? TINT : '#fff',
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
+                aria-label={`Choose ${s.name}`}
+                className={css.style}
+                onClick={() => {
+                  setStyle(s.key);
+                  go('product');
                 }}
               >
-                <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: on ? PRIMARY : DARK }}>
-                  {s.name}
+                {PICTURES.has(s.key) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/studio-styles/${s.key}.webp`} alt="" loading="lazy" />
+                ) : (
+                  <Package className={css.styleIcon} size={72} strokeWidth={1.2} aria-hidden />
+                )}
+                {on && (
+                  <span className={css.selected}>
+                    <Check size={14} aria-hidden /> Selected
+                  </span>
+                )}
+                <span className={css.shade}>
+                  <strong>{s.name}</strong>
+                  {s.hint}
+                  <span className={css.choose}>
+                    Choose style <ArrowRight size={14} aria-hidden />
+                  </span>
                 </span>
-                <span style={{ display: 'block', fontSize: 12, color: GREY, marginTop: 3 }}>{s.hint}</span>
               </button>
             );
           })}
         </div>
-      </Field>
-      <Field label="Product photos" hint="optional, up to 3">
-        <Uploads kind="image" label="Add photos" files={photos} max={3} onChange={setPhotos} onProblem={setProblem} />
-      </Field>
-      <Field label="Presenter" hint="optional, or we choose one for you">
-        <SavedAssets
-          kind="character"
-          max={1}
-          saved={saved}
-          picked={presenter}
-          onChange={setPresenter}
-          drawCredits={options.draw_credits}
+      </div>
+    );
+  }
+
+  if (step === 'product') {
+    const missing =
+      brief.trim().length < 3
+        ? 'Tell us about it first'
+        : photos.length && !rights
+          ? 'Confirm you can use your photo'
+          : null;
+    return (
+      <Step
+        number={2}
+        name="Product or service"
+        title="What are you promoting?"
+        intro="Tell us about it and add any photos."
+        back="Back to styles"
+        onBack={() => go('style')}
+      >
+        <Choices label="What are you promoting" value={subject} onChange={setSubject} options={SUBJECTS} />
+        <div className={cx(css.sheet, css.stack)}>
+          <div>
+            <textarea
+              className={css.field}
+              aria-label="Tell us about it"
+              placeholder="e.g. Sell our zobo drink for ₦1,500. Use a cheerful Lagos presenter. Ask viewers to send a DM."
+              rows={4}
+              maxLength={2000}
+              value={brief}
+              onChange={(e) => setBrief(e.target.value)}
+            />
+            <div className={css.chips}>
+              <VoiceNote onProblem={setProblem} onText={(t) => setBrief((b) => (b.trim() ? `${b.trim()} ${t}` : t))} />
+            </div>
+          </div>
+          <Uploads
+            kind="image"
+            label="Add product photos"
+            hint="Optional, up to 3"
+            files={photos}
+            max={3}
+            onChange={setPhotos}
+            onProblem={setProblem}
+          />
+          {photos.length > 0 && <RightsCheck checked={rights} onChange={setRights} />}
+          <label className={css.label}>
+            Business name (optional)
+            <input
+              className={css.field}
+              style={{ marginTop: 5 }}
+              maxLength={80}
+              placeholder="Your brand name"
+              value={businessName}
+              onChange={(e) => setBusinessName(e.target.value)}
+            />
+          </label>
+        </div>
+        <Problem problem={problem} />
+        <div>
+          <PriceButton className={css.next} disabled={!!missing} onClick={() => go('presenter')}>
+            {missing ?? 'Continue to presenter'}
+          </PriceButton>
+        </div>
+      </Step>
+    );
+  }
+
+  if (step === 'presenter' || !plan) {
+    return (
+      <Step
+        number={3}
+        name="Presenter and place"
+        title="Who presents it, and where?"
+        intro="Both are optional. Leave them empty and we choose for you."
+        back="Back to product"
+        onBack={() => go('product')}
+      >
+        <div className={css.sheet}>
+          <h4 style={{ margin: '0 0 10px' }}>Presenter</h4>
+          <SavedAssets
+            kind="character"
+            max={1}
+            saved={saved}
+            picked={presenter}
+            onChange={setPresenter}
+            drawCredits={options.draw_credits}
+          />
+        </div>
+        <div className={css.sheet}>
+          <h4 style={{ margin: '0 0 10px' }}>Location</h4>
+          <SavedAssets
+            kind="location"
+            max={1}
+            saved={saved}
+            picked={location}
+            onChange={setLocation}
+            drawCredits={options.draw_credits}
+          />
+        </div>
+        <Problem problem={problem} />
+        <div>
+          <PriceButton className={css.next} disabled={planning} onClick={write}>
+            {planning ? 'Writing your advert…' : 'Write my script'}
+          </PriceButton>
+          <p className={css.muted} style={{ marginTop: 10 }}>
+            Writing the script is free. You see the price before you make the video.
+          </p>
+        </div>
+      </Step>
+    );
+  }
+
+  const room = wordsThatFit(seconds, options.words_per_second);
+  const words = countWords(plan.spoken_line);
+  const missing = !plan.scene.trim()
+    ? 'Describe what we see'
+    : words > room
+      ? `Shorten the words to about ${room}`
+      : null;
+  return (
+    <Step
+      number={4}
+      name="Words and video"
+      title="Review your advert"
+      intro="Change anything you like. Nothing is charged until you make it."
+      back="Back to presenter"
+      onBack={() => go('presenter')}
+    >
+      <div className={cx(css.sheet, css.stack)}>
+        <label className={css.label}>
+          What we see
+          <textarea
+            className={css.field}
+            style={{ marginTop: 5 }}
+            rows={5}
+            maxLength={3000}
+            value={plan.scene}
+            onChange={(e) => setPlan({ ...plan, scene: e.target.value })}
+          />
+        </label>
+        <div>
+          <label className={css.label}>
+            Exact words spoken
+            <textarea
+              className={css.field}
+              style={{ marginTop: 5 }}
+              rows={3}
+              maxLength={600}
+              value={plan.spoken_line}
+              onChange={(e) => setPlan({ ...plan, spoken_line: e.target.value })}
+            />
+          </label>
+          <p className={css.muted}>
+            {words}/{room} words
+          </p>
+        </div>
+        <Choices
+          label="Who says it"
+          value={plan.on_camera ? 'presenter' : 'narrator'}
+          onChange={(v) => setPlan({ ...plan, on_camera: v === 'presenter' })}
+          options={[
+            { value: 'presenter', label: 'Presenter on camera' },
+            { value: 'narrator', label: 'Narrator' },
+          ]}
         />
-      </Field>
-      <Field label="Location" hint="optional">
-        <SavedAssets
-          kind="location"
-          max={1}
-          saved={saved}
-          picked={location}
-          onChange={setLocation}
-          drawCredits={options.draw_credits}
+        <ClipSettings
+          options={options}
+          maxSeconds={options.max_seconds}
+          seconds={seconds}
+          onSeconds={setSeconds}
+          shape={shape}
+          onShape={setShape}
+          quality={quality}
+          onQuality={setQuality}
         />
-      </Field>
-      <Field label="Business name" hint="optional">
-        <input
-          aria-label="Business name"
-          maxLength={80}
-          value={businessName}
-          onChange={(e) => setBusinessName(e.target.value)}
-          style={input}
-        />
-      </Field>
-      <LengthField value={seconds} onChange={setSeconds} max={options.max_seconds} />
-      <ShapeField value={shape} onChange={setShape} options={options} />
-      <QualityField value={quality} onChange={setQuality} options={options} />
-      <LogoToggle logo={logo} on={useLogo} onChange={setUseLogo} />
-      {photos.length > 0 && <RightsCheck checked={rights} onChange={setRights} />}
+        <LogoToggle logo={logo} on={useLogo} onChange={setUseLogo} />
+      </div>
       <Problem problem={problem} />
-      <PriceButton disabled={planning || !!missing} onClick={write}>
-        {planning ? 'Writing your advert…' : (missing ?? 'Review advert')}
+      <PriceButton
+        quote={quote}
+        disabled={busy || planning || !!missing}
+        onClick={async () => {
+          await make({
+            mode,
+            kind: 'advert',
+            title: plan.title,
+            prompt: plan.scene.trim(),
+            seconds,
+            shape,
+            quality,
+            sound: 'on',
+            references: photos.map((p) => ({ url: p.url, role: 'product' as const })),
+            asset_ids: assetIds,
+            spoken_line: plan.spoken_line.trim(),
+            on_camera: plan.on_camera,
+            use_logo: useLogo && !!logo,
+          });
+        }}
+      >
+        {busy ? 'Starting…' : (missing ?? 'Make this advert')}
       </PriceButton>
-    </div>
+      <div>
+        <QuietButton onClick={write} disabled={busy || planning}>
+          {planning ? 'Writing…' : 'Write another script'}
+        </QuietButton>
+      </div>
+    </Step>
   );
 }
