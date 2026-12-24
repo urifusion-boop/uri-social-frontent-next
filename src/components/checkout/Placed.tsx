@@ -1,6 +1,7 @@
 import { Checkout, OnlineMethod, PayMethod, ReturnRequest, Rider } from '@/src/api/CheckoutService';
 import { PayOnline } from './PayOnline';
 import { Cancel } from './Cancel';
+import { Received } from './Received';
 import { Returns } from './Returns';
 import { CopyRow, Items, Row, Totals, money, when } from './shared';
 import s from './checkout.module.css';
@@ -81,6 +82,7 @@ export function Placed({
   onTestTransfer,
   onReturn,
   onCancel,
+  onReceived,
   errors,
 }: {
   order: Checkout;
@@ -93,6 +95,7 @@ export function Placed({
   onPay: (method: OnlineMethod) => void;
   onTestTransfer: (accountNumber?: string) => Promise<boolean>;
   onCancel: (reason: string) => Promise<boolean>;
+  onReceived: (got: boolean, note?: string) => Promise<boolean>;
   onReturn: (body: ReturnRequest) => Promise<boolean>;
   errors: Record<string, string>;
 }) {
@@ -259,6 +262,7 @@ export function Placed({
             )}
           </section>
         )}
+        <Received order={order} busy={busy} onReceived={onReceived} />
         <h2>Progress</h2>
         <ol className={s.track}>
           {order.progress.map((x) => (

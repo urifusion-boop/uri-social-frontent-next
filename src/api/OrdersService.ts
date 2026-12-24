@@ -286,6 +286,14 @@ export interface Order {
   stage?: string;
   next_step?: '' | 'packed' | 'on_the_way' | 'fulfilled';
   delivery_note?: string;
+  /** marked delivered: the customer confirms it arrived, or says it hasn't ("disputed") */
+  receipt?: {
+    state: 'waiting' | 'confirmed' | 'disputed';
+    by?: string;
+    note?: string;
+    asked_at?: string;
+    at?: string;
+  } | null;
   /** the customer asked to cancel from their order page */
   cancel_request?: { status: 'asked' | 'declined'; reason: string; note?: string; at: string };
   /** items set to "You confirm each order first" that still wait for the shop's yes; the customer can't pay until then */
@@ -427,6 +435,8 @@ export const OrdersService = {
   adjust: (id: string, kind: 'discount' | 'fee', amount: number, reason: string) =>
     post(id, 'adjustments', { kind, amount, reason }),
   cancel: (id: string, reason: string) => post(id, 'cancel', { reason }),
+  /** after the customer said it hasn't arrived and the shop sorted it out: ask them once more */
+  askReceiptAgain: (id: string) => post(id, 'receipt/ask-again', {}),
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
   keep: (id: string, note: string) => post(id, 'keep', { note }),
