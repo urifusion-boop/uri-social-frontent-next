@@ -105,7 +105,8 @@ type ISocialMediaAgentApi =
   | 'videoVoiceoverScript'
   | 'videoVoiceoverProduce'
   | 'videoBrandOverlayAdjust'
-  | 'videoFrame';
+  | 'videoFrame'
+  | 'videoStudio';
 
 const rawSocialMediaAgentRoutes: Record<ISocialMediaAgentApi, string> = {
   connectFacebookToken: '/connect/facebook/token',
@@ -117,6 +118,7 @@ const rawSocialMediaAgentRoutes: Record<ISocialMediaAgentApi, string> = {
   generateContent: '/generate-content',
   expandPrompt: '/expand-prompt',
   expandVideoPrompt: '/expand-video-prompt',
+  videoStudio: '/video-studio',
   uploadUserContent: '/upload-user-content',
   downloadUrl: '/download-url',
   generateStoryboard: '/generate-storyboard',

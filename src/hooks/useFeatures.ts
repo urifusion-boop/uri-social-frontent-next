@@ -6,11 +6,28 @@ import { useEffect, useState } from 'react';
 import { currentUserId, getActiveBrandIdForUser } from '@/src/utils/userStorage.util';
 
 /** The new capabilities being rolled out in stages (staff first, then a share of brands). */
-export type FeatureFlag = 'website_playbook' | 'builder_products' | 'budget_suggestions' | 'competitors';
+export type FeatureFlag =
+  | 'website_playbook'
+  | 'builder_products'
+  | 'budget_suggestions'
+  | 'competitors'
+  | 'video_studio';
 export type FeatureFlags = Record<FeatureFlag, boolean>;
 
-const OFF: FeatureFlags = { website_playbook: false, builder_products: false, budget_suggestions: false, competitors: false };
-const ALL_ON: FeatureFlags = { website_playbook: true, builder_products: true, budget_suggestions: true, competitors: true };
+const OFF: FeatureFlags = {
+  website_playbook: false,
+  builder_products: false,
+  budget_suggestions: false,
+  competitors: false,
+  video_studio: false,
+};
+const ALL_ON: FeatureFlags = {
+  website_playbook: true,
+  builder_products: true,
+  budget_suggestions: true,
+  competitors: true,
+  video_studio: true,
+};
 
 // One request per page load and brand, shared by every component that asks.
 let cached: { brand: string; at: number; promise: Promise<FeatureFlags> } | null = null;
@@ -44,7 +61,7 @@ export function loadFeatures(): Promise<FeatureFlags> {
 /** Which new capabilities this brand sees. Off until known, so nothing new flashes up and away. */
 export function useFeatures(): { flags: FeatureFlags; loaded: boolean } {
   const [state, setState] = useState<{ flags: FeatureFlags; loaded: boolean }>(
-    IS_PRODUCTION ? { flags: OFF, loaded: false } : { flags: { ...ALL_ON }, loaded: true },
+    IS_PRODUCTION ? { flags: OFF, loaded: false } : { flags: { ...ALL_ON }, loaded: true }
   );
   useEffect(() => {
     let alive = true;
