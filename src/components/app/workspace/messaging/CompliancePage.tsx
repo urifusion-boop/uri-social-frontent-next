@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } 
 import {
   AlertTriangle,
   Ban,
+  CheckCircle2,
   ChevronRight,
+  ImagePlus,
   Clock,
   MessageCircle,
   PackageX,
@@ -175,6 +177,8 @@ export default function CompliancePage({
   const [byType, setByType] = useState<Partial<Record<CaseType, number>>>({});
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState('');
+  // The open case, kept while it moves between tabs after an answer.
+  const [held, setHeld] = useState<OrderCase | null>(null);
 
   const load = useCallback(() => {
     OrdersService.cases({ state, type: type || undefined, q: q.trim() || undefined })
@@ -189,7 +193,7 @@ export default function CompliancePage({
   useEffect(load, [load]);
   useLiveRefresh(load);
 
-  const open = rows?.find((c) => c.id === openId) ?? null;
+  const open = rows?.find((c) => c.id === openId) ?? (held?.id === openId ? held : null);
 
   return (
     <Pane style={{ padding: isMobile ? 12 : 20, gap: 14, flexDirection: 'column', overflowY: 'auto' }}>
@@ -291,7 +295,17 @@ export default function CompliancePage({
             <Muted>Cancel requests, returns, refunds and delivery problems will show here as they come in.</Muted>
           </div>
         ) : (
-          rows.map((c) => <CaseRow key={c.id} c={c} on={c.id === openId} onOpen={() => setOpenId(c.id)} />)
+          rows.map((c) => (
+            <CaseRow
+              key={c.id}
+              c={c}
+              on={c.id === openId}
+              onOpen={() => {
+                setHeld(c);
+                setOpenId(c.id);
+              }}
+            />
+          ))
         )}
       </div>
 
@@ -302,6 +316,12 @@ export default function CompliancePage({
           isMobile={!!isMobile}
           onClose={() => setOpenId('')}
           onChanged={load}
+          onMoved={(next) => {
+            // after an answer the case shows under its new tab, still open and highlighted
+            setHeld(next);
+            setType('');
+            setState(next.state);
+          }}
           onOpenConversation={onOpenConversation}
         />
       )}
@@ -429,29 +449,504 @@ const input: CSSProperties = {
   outline: 'none',
 };
 
-type Ask = '' | 'cancel' | 'keep' | 'refund' | 'reject_return' | 'decline_refund' | 'refund_sent' | 'resolve_return';
+type Step = {
+  /** the button that opens this step */
+  label: string;
+  kind: 'primary' | 'outline' | 'danger';
+  /** the confirm button */
+  confirm: string;
+  reason: 'required' | 'optional' | 'none';
+  reasonLabel?: string;
+  quick?: string[];
+  /** the shop can attach photos */
+  evidence?: boolean;
+  /** those photos can go to the customer with the answer */
+  share?: boolean;
+  amount?: boolean;
+  reference?: boolean;
+  disposition?: boolean;
+  /** what the message preview asks the server for; '' when the customer isn't messaged */
+  preview: string;
+  /** said when nobody is messaged */
+  quiet?: string;
+};
+
+const STEPS: Record<CaseAction, Step> = {
+  cancel: {
+    label: 'Cancel the order',
+    kind: 'danger',
+    confirm: 'Cancel the order',
+    reason: 'optional',
+    reasonLabel: 'Reason',
+    preview: 'cancel',
+  },
+  keep: {
+    label: 'Keep the order',
+    kind: 'outline',
+    confirm: 'Keep the order',
+    reason: 'required',
+    reasonLabel: 'Why you are going ahead',
+    quick: ["It's already on its way", "It's already been made for you", "It's past the time to cancel"],
+    evidence: true,
+    share: true,
+    preview: 'keep',
+  },
+  refund: {
+    label: 'Refund',
+    kind: 'primary',
+    confirm: 'Start the refund',
+    reason: 'optional',
+    reasonLabel: 'Reason (for your records)',
+    quick: ['Not received', 'Arrived damaged', 'Cancelled', 'Goodwill'],
+    amount: true,
+    preview: '',
+    quiet: 'The customer is messaged once the money is sent.',
+  },
+  ask_again: {
+    label: 'Ask the customer again',
+    kind: 'outline',
+    confirm: 'Ask again',
+    reason: 'none',
+    preview: 'ask_again',
+  },
+  approve_return: {
+    label: 'Approve return',
+    kind: 'primary',
+    confirm: 'Approve return',
+    reason: 'optional',
+    reasonLabel: 'How to send it back (optional)',
+    quick: ['A rider will pick it up', 'Drop it at our shop'],
+    preview: 'approve_return',
+  },
+  reject_return: {
+    label: 'Turn down',
+    kind: 'danger',
+    confirm: 'Turn down the return',
+    reason: 'required',
+    reasonLabel: 'Why (the customer reads this)',
+    quick: [
+      'Outside the return window',
+      'The item has been used',
+      "The photos don't show a fault",
+      'It left us sealed and undamaged',
+    ],
+    evidence: true,
+    share: true,
+    preview: 'reject_return',
+  },
+  receive_return: {
+    label: 'Item is back',
+    kind: 'primary',
+    confirm: "Yes, it's back",
+    reason: 'none',
+    preview: 'receive_return',
+  },
+  resolve_return: {
+    label: 'Decide what happens to it',
+    kind: 'outline',
+    confirm: 'Finish the return',
+    reason: 'none',
+    disposition: true,
+    preview: 'resolve_return',
+  },
+  approve_refund: {
+    label: 'Approve refund',
+    kind: 'primary',
+    confirm: 'Approve refund',
+    reason: 'none',
+    preview: '',
+    quiet: 'Nobody is messaged yet. The customer hears once the money is sent.',
+  },
+  decline_refund: {
+    label: 'Decline',
+    kind: 'danger',
+    confirm: 'Decline the refund',
+    reason: 'required',
+    reasonLabel: 'Why (stays in your team)',
+    quick: ['Already refunded another way', 'Not eligible for a refund', 'Asked for by mistake'],
+    evidence: true,
+    preview: '',
+    quiet: 'The customer is not messaged. This stays in your team.',
+  },
+  refund_sent: {
+    label: 'Mark refund sent',
+    kind: 'primary',
+    confirm: 'Mark as sent',
+    reason: 'none',
+    reference: true,
+    preview: 'refund_sent',
+  },
+  open: { label: 'Open the order to rebook', kind: 'primary', confirm: '', reason: 'none', preview: '' },
+};
+
+function Thumb({ src, onOpen, onRemove }: { src: string; onOpen: () => void; onRemove?: () => void }) {
+  return (
+    <span style={{ position: 'relative', display: 'inline-block' }}>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label="See the photo bigger"
+        style={{
+          width: 72,
+          height: 72,
+          padding: 0,
+          border: `1px solid ${MSG_LINE}`,
+          borderRadius: 10,
+          overflow: 'hidden',
+          cursor: 'zoom-in',
+          background: '#F7F4F6',
+          display: 'block',
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      </button>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label="Remove this photo"
+          onClick={onRemove}
+          style={{
+            position: 'absolute',
+            top: -6,
+            right: -6,
+            width: 20,
+            height: 20,
+            borderRadius: 10,
+            border: 'none',
+            background: MSG_INK,
+            color: '#fff',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <X size={12} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** One answer to a case: reason (quick picks or own words), photos, and the exact message before it goes. */
+function Decide({
+  c,
+  action,
+  order,
+  onDone,
+  onBack,
+  onPhoto,
+}: {
+  c: OrderCase;
+  action: CaseAction;
+  order: Order | null;
+  onDone: (message: string) => void;
+  onBack: () => void;
+  onPhoto: (src: string) => void;
+}) {
+  const step = STEPS[action];
+  const [text, setText] = useState(action === 'cancel' ? c.reason : '');
+  const [amount, setAmount] = useState(() => {
+    if (c.amount) return String(c.amount / 100);
+    return order ? String(Math.max(0, order.paid_amount - (order.refunded_amount ?? 0)) / 100) : '';
+  });
+  const [reference, setReference] = useState('');
+  const [disposition, setDisposition] = useState('restock');
+  const [shots, setShots] = useState<{ id: string; url: string }[]>([]);
+  const [share, setShare] = useState(true);
+  const [uploading, setUploading] = useState(0);
+  const [preview, setPreview] = useState<{ text: string; to: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!step.preview) return;
+    let gone = false;
+    const timer = window.setTimeout(() => {
+      OrdersService.preview(c.order_id, {
+        action: step.preview,
+        note: text,
+        return_id: c.type === 'return' ? c.ref : undefined,
+        refund_id: c.type === 'refund' ? c.ref : undefined,
+      })
+        .then((p) => !gone && setPreview(p))
+        .catch(() => !gone && setPreview(null));
+    }, 350);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+    };
+  }, [step.preview, text, c.order_id, c.type, c.ref]);
+
+  const addPhotos = async (files: FileList | null) => {
+    const list = Array.from(files ?? []).slice(0, Math.max(0, 6 - shots.length));
+    for (const f of list) {
+      setUploading((n) => n + 1);
+      try {
+        const got = await OrdersService.addEvidence(c.order_id, f);
+        setShots((s) => [...s, got]);
+      } catch (e) {
+        setError(apiError(e, "That photo didn't upload. Try another."));
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
+
+  const minor = Math.round(Number(amount) * 100);
+  const paidLeft = order ? order.paid_amount - (order.refunded_amount ?? 0) : Infinity;
+  const missing =
+    (step.reason === 'required' && !text.trim()) ||
+    (step.amount && (!(minor > 0) || minor > paidLeft)) ||
+    (step.reference && !reference.trim()) ||
+    uploading > 0;
+  const ids = shots.map((s) => s.id);
+  const sharing = !!step.share && share && ids.length > 0;
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    const note = text.trim();
+    try {
+      const run: Record<CaseAction, () => Promise<unknown>> = {
+        cancel: () => OrdersService.cancel(c.order_id, note || 'The customer asked'),
+        keep: () => OrdersService.keep(c.order_id, note, ids, sharing),
+        refund: () => OrdersService.refund(c.order_id, minor, note || c.title),
+        ask_again: () => OrdersService.askReceiptAgain(c.order_id),
+        approve_return: () => OrdersService.returnAction(c.ref, 'approve', { note }),
+        reject_return: () => OrdersService.returnAction(c.ref, 'reject', { note, evidence: ids, share: sharing }),
+        receive_return: () => OrdersService.returnAction(c.ref, 'receive'),
+        resolve_return: () => OrdersService.returnAction(c.ref, 'resolve', { disposition }),
+        approve_refund: () => OrdersService.decideRefund(c.order_id, c.ref, 'approve'),
+        decline_refund: () => OrdersService.decideRefund(c.order_id, c.ref, 'decline', note, ids),
+        refund_sent: () => OrdersService.completeRefund(c.order_id, c.ref, reference.trim()),
+        open: async () => undefined,
+      };
+      await run[action]();
+      onDone(
+        preview?.text
+          ? `Done. ${preview.to || 'The customer'} was sent the message${sharing ? ` and ${ids.length} photo${ids.length > 1 ? 's' : ''}` : ''}.`
+          : step.quiet
+            ? `Done. ${step.quiet}`
+            : 'Done.'
+      );
+    } catch (e) {
+      setError(apiError(e, 'That did not work. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        border: `1px solid ${MSG_LINE}`,
+        borderRadius: 12,
+        padding: 14,
+        background: '#fff',
+      }}
+    >
+      <div style={{ fontWeight: 700, fontSize: 14 }}>{step.confirm}</div>
+
+      {step.amount && (
+        <label style={{ fontSize: 12, color: MSG_MUTED, display: 'flex', flexDirection: 'column', gap: 5 }}>
+          Amount to give back ({c.currency === 'NGN' ? '₦' : c.currency})
+          <input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} style={input} />
+          {order && (
+            <span style={{ color: minor > paidLeft ? '#C62828' : MSG_MUTED }}>
+              {minor > paidLeft
+                ? `That's more than the ${naira(paidLeft, order.currency)} left to give back.`
+                : `Up to ${naira(paidLeft, order.currency)}. You can give back part of it.`}
+            </span>
+          )}
+        </label>
+      )}
+
+      {step.disposition && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 12, color: MSG_MUTED }}>What happens to the item</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {[
+              ['restock', 'Back on sale', 'It goes back into stock'],
+              ['damaged', 'Damaged', 'Kept out of stock'],
+              ['write_off', 'Write it off', 'Counted as lost'],
+            ].map(([k, l, hint]) => (
+              <button
+                key={k}
+                type="button"
+                title={hint}
+                onClick={() => setDisposition(k)}
+                style={chip(disposition === k)}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {step.reference && (
+        <label style={{ fontSize: 12, color: MSG_MUTED, display: 'flex', flexDirection: 'column', gap: 5 }}>
+          Transfer reference
+          <input
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+            placeholder="e.g. the bank reference"
+            style={input}
+            autoFocus
+          />
+        </label>
+      )}
+
+      {step.reason !== 'none' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 12, color: MSG_MUTED }}>
+            {step.reasonLabel}
+            {step.reason === 'required' && <span style={{ color: '#C62828' }}> *</span>}
+          </span>
+          {!!step.quick?.length && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {step.quick.map((q) => (
+                <button key={q} type="button" onClick={() => setText(q)} style={chip(text === q)}>
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Or write your own"
+            rows={2}
+            maxLength={300}
+            style={{ ...input, resize: 'vertical' }}
+          />
+        </div>
+      )}
+
+      {step.evidence && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={{ fontSize: 12, color: MSG_MUTED }}>
+            Evidence (optional): a dispatch photo, the rider&apos;s proof, a screenshot
+          </span>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            {shots.map((s) => (
+              <Thumb
+                key={s.id}
+                src={s.url}
+                onOpen={() => onPhoto(s.url)}
+                onRemove={() => setShots((all) => all.filter((x) => x.id !== s.id))}
+              />
+            ))}
+            {shots.length < 6 && (
+              <label
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: 10,
+                  border: '1.5px dashed #D9CFD6',
+                  display: 'inline-flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 4,
+                  fontSize: 11,
+                  color: MSG_MUTED,
+                  cursor: 'pointer',
+                  background: '#FBF8FA',
+                }}
+              >
+                <ImagePlus size={18} />
+                {uploading ? 'Uploading…' : 'Add photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    addPhotos(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          {step.share && shots.length > 0 && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
+              <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+              Send these photos to the customer with the message
+            </label>
+          )}
+        </div>
+      )}
+
+      {step.preview ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 12, color: MSG_MUTED }}>
+            What {preview?.to || 'the customer'} gets{c.conversation_id ? ' on WhatsApp' : ''}
+          </span>
+          <div
+            style={{
+              alignSelf: 'flex-start',
+              maxWidth: '100%',
+              background: '#E7F8DC',
+              border: '1px solid #D2EFC1',
+              borderRadius: '12px 12px 12px 4px',
+              padding: '9px 12px',
+              fontSize: 13,
+              lineHeight: 1.45,
+              whiteSpace: 'pre-wrap',
+              color: '#14210E',
+            }}
+          >
+            {preview === null ? 'Writing the message…' : preview.text || 'Nothing is sent for this step.'}
+            {sharing && (
+              <div style={{ marginTop: 6, fontSize: 11.5, color: '#3D6B2A' }}>
+                + {ids.length} photo{ids.length > 1 ? 's' : ''}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        step.quiet && <Muted>{step.quiet}</Muted>
+      )}
+
+      {error && <div style={{ fontSize: 13, color: '#C62828' }}>{error}</div>}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <Btn kind={step.kind === 'danger' ? 'danger' : 'primary'} disabled={busy || !!missing} onClick={submit}>
+          {busy ? 'Working…' : step.confirm}
+        </Btn>
+        <Btn kind="ghost" onClick={onBack} disabled={busy}>
+          Back
+        </Btn>
+        {step.reason === 'required' && !text.trim() && <Muted>Pick or write a reason first.</Muted>}
+      </div>
+    </div>
+  );
+}
 
 function CasePanel({
   c,
   isMobile,
   onClose,
   onChanged,
+  onMoved,
   onOpenConversation,
 }: {
   c: OrderCase;
   isMobile: boolean;
   onClose: () => void;
   onChanged: () => void;
+  onMoved: (next: OrderCase) => void;
   onOpenConversation?: (id: string) => void;
 }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [events, setEvents] = useState<OrderEvent[]>([]);
-  const [ask, setAsk] = useState<Ask>('');
-  const [text, setText] = useState('');
-  const [amount, setAmount] = useState(c.amount ? String(c.amount / 100) : '');
-  const [disposition, setDisposition] = useState('restock');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [action, setAction] = useState<CaseAction | ''>('');
   const [done, setDone] = useState('');
   const [photo, setPhoto] = useState('');
   const [fullOrder, setFullOrder] = useState(false);
@@ -470,106 +965,37 @@ function CasePanel({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (photo) setPhoto('');
-      else onClose();
+      else if (!fullOrder) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [photo, onClose]);
+  }, [photo, fullOrder, onClose]);
 
-  const act = async (run: () => Promise<unknown>, ok: string) => {
-    setBusy(true);
-    setError('');
+  /** After an answer: the case's new state, its next step, and the timeline, without closing anything. */
+  const refreshCase = async (message: string) => {
+    setAction('');
+    setDone(message);
+    loadOrder();
     try {
-      await run();
-      setDone(ok);
-      setAsk('');
-      setText('');
-      onChanged();
-      loadOrder();
-    } catch (e) {
-      setError(apiError(e, 'That did not work. Try again.'));
-    } finally {
-      setBusy(false);
+      const r = await OrdersService.cases({ q: c.order_number });
+      const next = r.cases.find((x) => x.id === c.id);
+      if (next) onMoved(next);
+    } catch {
+      /* the list refresh below still runs */
     }
+    onChanged();
   };
 
-  const minor = Math.round(Number(amount) * 100);
-  const go = (a: CaseAction) => {
+  const start = (a: CaseAction) => {
     setDone('');
-    setError('');
-    if (a === 'ask_again')
-      return act(
-        () => OrdersService.askReceiptAgain(c.order_id),
-        'Asked the customer again. They have 3 days to answer.'
-      );
-    if (a === 'approve_return')
-      return act(
-        () => OrdersService.returnAction(c.ref, 'approve'),
-        'Return approved. The customer is told to send it back.'
-      );
-    if (a === 'receive_return') return act(() => OrdersService.returnAction(c.ref, 'receive'), 'Marked as received.');
-    if (a === 'approve_refund')
-      return act(
-        () => OrdersService.decideRefund(c.order_id, c.ref, 'approve'),
-        'Refund approved. Now send the money.'
-      );
-    if (a === 'open') return setFullOrder(true);
-    setAsk(a as Ask);
-  };
-
-  const confirmAsk = () => {
-    if (ask === 'cancel')
-      return act(
-        () => OrdersService.cancel(c.order_id, text.trim() || c.reason || 'The customer asked'),
-        'Order cancelled.'
-      );
-    if (ask === 'keep')
-      return act(() => OrdersService.keep(c.order_id, text.trim()), 'Order kept. The customer is told.');
-    if (ask === 'refund')
-      return act(
-        () => OrdersService.refund(c.order_id, minor, text.trim() || c.title),
-        'Refund started. It shows under Refunds until the money is sent.'
-      );
-    if (ask === 'reject_return')
-      return act(() => OrdersService.returnAction(c.ref, 'reject', { note: text.trim() }), 'Return turned down.');
-    if (ask === 'decline_refund')
-      return act(() => OrdersService.decideRefund(c.order_id, c.ref, 'decline', text.trim()), 'Refund declined.');
-    if (ask === 'refund_sent')
-      return act(
-        () => OrdersService.completeRefund(c.order_id, c.ref, text.trim()),
-        'Marked as sent. The customer is told.'
-      );
-    if (ask === 'resolve_return')
-      return act(() => OrdersService.returnAction(c.ref, 'resolve', { disposition }), 'Return finished.');
-  };
-
-  const BUTTONS: Record<CaseAction, { label: string; kind: 'primary' | 'outline' | 'danger' }> = {
-    cancel: { label: 'Cancel the order', kind: 'danger' },
-    keep: { label: 'Keep the order', kind: 'outline' },
-    refund: { label: 'Refund', kind: 'primary' },
-    ask_again: { label: 'Ask the customer again', kind: 'outline' },
-    approve_return: { label: 'Approve return', kind: 'primary' },
-    reject_return: { label: 'Turn down', kind: 'danger' },
-    receive_return: { label: 'Item is back', kind: 'primary' },
-    resolve_return: { label: 'Decide what happens to it', kind: 'outline' },
-    approve_refund: { label: 'Approve refund', kind: 'primary' },
-    decline_refund: { label: 'Decline', kind: 'danger' },
-    refund_sent: { label: 'Mark refund sent', kind: 'primary' },
-    open: { label: 'Open the order to rebook', kind: 'primary' },
-  };
-  const ASK_TEXT: Record<Exclude<Ask, ''>, { label: string; hint: string; button: string; needs?: boolean }> = {
-    cancel: { label: 'Reason (the customer sees it)', hint: c.reason || 'The customer asked', button: 'Cancel order' },
-    keep: { label: 'Tell the customer why', hint: "It's already on its way", button: 'Keep it' },
-    refund: { label: 'Reason', hint: 'Not received', button: 'Start refund' },
-    reject_return: { label: 'Why (the customer sees it)', hint: 'Outside the return window', button: 'Turn down' },
-    decline_refund: { label: 'Why', hint: 'Already refunded by transfer', button: 'Decline' },
-    refund_sent: { label: 'Transfer reference', hint: 'e.g. bank reference', button: 'Mark sent', needs: true },
-    resolve_return: { label: '', hint: '', button: 'Finish return' },
+    if (a === 'open') setFullOrder(true);
+    else setAction(a);
   };
 
   const t = typeOf(c.type);
   const look = STATE_LOOK[c.state];
-  const width = isMobile ? '100%' : 'min(520px, 100vw)';
+  const width = isMobile ? '100%' : 'min(540px, 100vw)';
+  const answered = !!c.note && c.type !== 'not_received' && c.status !== 'asked';
 
   return (
     <>
@@ -647,6 +1073,30 @@ function CasePanel({
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', padding: '16px 18px 24px' }}>
+              {done && (
+                <div
+                  role="status"
+                  style={{
+                    marginBottom: 14,
+                    fontSize: 13,
+                    color: '#1F5E24',
+                    background: '#EAF5EC',
+                    border: '1px solid #CFE8D3',
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'flex-start',
+                  }}
+                >
+                  <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>
+                    {done}
+                    {c.actions.length > 0 && c.state !== 'closed' ? ' Next step below.' : ''}
+                  </span>
+                </div>
+              )}
+
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700 }}>{c.customer_name || 'Customer'}</div>
@@ -660,185 +1110,102 @@ function CasePanel({
                 )}
               </div>
 
-              {(c.reason || c.note || c.amount > 0 || c.due_at) && (
-                <div
-                  style={{
-                    marginTop: 14,
-                    background: '#FBF8FA',
-                    border: `1px solid ${MSG_LINE}`,
-                    borderRadius: 12,
-                    padding: '12px 14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                    fontSize: 13,
-                  }}
-                >
-                  {c.reason && (
-                    <div>
-                      <span style={{ color: MSG_MUTED }}>Reason: </span>
-                      {c.reason}
-                    </div>
-                  )}
-                  {c.note && (
-                    <div>
-                      <span style={{ color: MSG_MUTED }}>
-                        {c.type === 'not_received' ? 'Customer said: ' : 'Note: '}
-                      </span>
-                      {c.note}
-                    </div>
-                  )}
-                  {c.amount > 0 && (
-                    <div>
-                      <span style={{ color: MSG_MUTED }}>Amount: </span>
-                      <b>{naira(c.amount, c.currency)}</b>
-                    </div>
-                  )}
-                  {c.due_at && c.state !== 'closed' && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#8A5A00' }}>
-                      <Clock size={13} />
-                      {dueIn(c.due_at)} ({when(c.due_at)})
-                    </div>
-                  )}
-                  <div style={{ fontSize: 11.5, color: MSG_MUTED }}>Opened {when(c.opened_at)}</div>
-                </div>
-              )}
+              <div
+                style={{
+                  marginTop: 14,
+                  background: '#FBF8FA',
+                  border: `1px solid ${MSG_LINE}`,
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  fontSize: 13,
+                }}
+              >
+                {c.reason && (
+                  <div>
+                    <span style={{ color: MSG_MUTED }}>{c.type === 'cancel' || c.type === 'return' ? 'Customer said: ' : 'Reason: '}</span>
+                    {c.reason}
+                  </div>
+                )}
+                {c.type === 'not_received' && c.note && (
+                  <div>
+                    <span style={{ color: MSG_MUTED }}>Customer said: </span>
+                    {c.note}
+                  </div>
+                )}
+                {c.amount > 0 && (
+                  <div>
+                    <span style={{ color: MSG_MUTED }}>Amount: </span>
+                    <b>{naira(c.amount, c.currency)}</b>
+                  </div>
+                )}
+                {c.due_at && c.state !== 'closed' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#8A5A00' }}>
+                    <Clock size={13} />
+                    {dueIn(c.due_at)} ({when(c.due_at)})
+                  </div>
+                )}
+                <div style={{ fontSize: 11.5, color: MSG_MUTED }}>Opened {when(c.opened_at)}</div>
+              </div>
 
               {c.photos.length > 0 && (
                 <Section title="Photos from the customer">
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {c.photos.map((u) => (
-                      <button
-                        key={u}
-                        type="button"
-                        onClick={() => setPhoto(u)}
-                        aria-label="See the photo bigger"
-                        style={{
-                          width: 92,
-                          height: 92,
-                          padding: 0,
-                          border: `1px solid ${MSG_LINE}`,
-                          borderRadius: 10,
-                          overflow: 'hidden',
-                          cursor: 'zoom-in',
-                          background: '#F7F4F6',
-                        }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      </button>
+                      <Thumb key={u} src={u} onOpen={() => setPhoto(u)} />
                     ))}
                   </div>
                 </Section>
               )}
 
+              {answered && (
+                <Section title="Your answer">
+                  <div style={{ fontSize: 13, lineHeight: 1.45 }}>{c.note}</div>
+                  {c.evidence.length > 0 && (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                      {c.evidence.map((u) => (
+                        <Thumb key={u} src={u} onOpen={() => setPhoto(u)} />
+                      ))}
+                    </div>
+                  )}
+                  {c.evidence.length > 0 && (
+                    <Muted style={{ marginTop: 6 }}>
+                      {c.evidence_shared ? 'These photos were sent to the customer.' : 'Kept in your records only.'}
+                    </Muted>
+                  )}
+                </Section>
+              )}
+
               {c.actions.length > 0 && (
-                <Section title="What to do">
-                  {!ask && (
+                <Section title={c.state === 'needs_action' ? 'What to do' : 'Next step'}>
+                  {action ? (
+                    <Decide
+                      key={action}
+                      c={c}
+                      action={action}
+                      order={order}
+                      onDone={refreshCase}
+                      onBack={() => setAction('')}
+                      onPhoto={setPhoto}
+                    />
+                  ) : (
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       {c.actions.map((a) => (
-                        <Btn key={a} kind={BUTTONS[a].kind} disabled={busy} onClick={() => go(a)}>
-                          {BUTTONS[a].label}
+                        <Btn key={a} kind={STEPS[a].kind} onClick={() => start(a)}>
+                          {STEPS[a].label}
                         </Btn>
                       ))}
                     </div>
                   )}
-                  {ask && (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                        border: `1px solid ${MSG_LINE}`,
-                        borderRadius: 12,
-                        padding: 12,
-                      }}
-                    >
-                      {ask === 'refund' && (
-                        <label
-                          style={{ fontSize: 12, color: MSG_MUTED, display: 'flex', flexDirection: 'column', gap: 5 }}
-                        >
-                          Amount to give back ({c.currency === 'NGN' ? '₦' : c.currency})
-                          <input
-                            type="number"
-                            min={0}
-                            value={amount}
-                            onChange={(e) => setAmount(e.target.value)}
-                            style={input}
-                          />
-                          {order && (
-                            <span>Paid {naira(order.paid_amount, order.currency)}. You can give back part of it.</span>
-                          )}
-                        </label>
-                      )}
-                      {ask === 'resolve_return' ? (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          {[
-                            ['restock', 'Back on sale'],
-                            ['damaged', 'Damaged'],
-                            ['write_off', 'Write it off'],
-                          ].map(([k, l]) => (
-                            <button
-                              key={k}
-                              type="button"
-                              onClick={() => setDisposition(k)}
-                              style={chip(disposition === k)}
-                            >
-                              {l}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <label
-                          style={{ fontSize: 12, color: MSG_MUTED, display: 'flex', flexDirection: 'column', gap: 5 }}
-                        >
-                          {ASK_TEXT[ask].label}
-                          <input
-                            value={text}
-                            onChange={(e) => setText(e.target.value)}
-                            placeholder={ASK_TEXT[ask].hint}
-                            style={input}
-                            autoFocus
-                          />
-                        </label>
-                      )}
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <Btn
-                          kind={
-                            ask === 'cancel' || ask === 'reject_return' || ask === 'decline_refund'
-                              ? 'danger'
-                              : 'primary'
-                          }
-                          disabled={
-                            busy || (ask === 'refund' && !(minor > 0)) || (!!ASK_TEXT[ask].needs && !text.trim())
-                          }
-                          onClick={confirmAsk}
-                        >
-                          {busy ? 'Working…' : ASK_TEXT[ask].button}
-                        </Btn>
-                        <Btn kind="ghost" onClick={() => setAsk('')}>
-                          Back
-                        </Btn>
-                      </div>
-                    </div>
-                  )}
                 </Section>
               )}
-              {done && (
-                <div
-                  style={{
-                    marginTop: 10,
-                    fontSize: 13,
-                    color: '#2E7D32',
-                    background: '#EAF5EC',
-                    borderRadius: 9,
-                    padding: '8px 10px',
-                  }}
-                >
-                  {done}
-                </div>
+              {c.actions.length === 0 && c.state === 'closed' && (
+                <Section title="Status">
+                  <Muted>This case is closed. Nothing more to do.</Muted>
+                </Section>
               )}
-              {error && <div style={{ marginTop: 10, fontSize: 13, color: '#C62828' }}>{error}</div>}
 
               <Section title="Order">
                 {!order ? (
@@ -865,7 +1232,10 @@ function CasePanel({
                         marginTop: 2,
                       }}
                     >
-                      <span style={{ color: MSG_MUTED }}>Total · paid {naira(order.paid_amount, order.currency)}</span>
+                      <span style={{ color: MSG_MUTED }}>
+                        Total · paid {naira(order.paid_amount, order.currency)}
+                        {order.refunded_amount ? ` · refunded ${naira(order.refunded_amount, order.currency)}` : ''}
+                      </span>
                       <b>{naira(order.total, order.currency)}</b>
                     </div>
                     <div>
@@ -882,31 +1252,60 @@ function CasePanel({
                   <Muted>Nothing yet.</Muted>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    {events.slice(0, 30).map((e, i) => (
-                      <div key={e.id} style={{ display: 'flex', gap: 10 }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 10 }}>
-                          <span
-                            style={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: 4,
-                              marginTop: 5,
-                              background: i === 0 ? MSG_PINK : '#D9D1DC',
-                            }}
-                          />
-                          {i < Math.min(events.length, 30) - 1 && (
-                            <span style={{ flex: 1, width: 1, background: MSG_LINE }} />
-                          )}
-                        </div>
-                        <div style={{ paddingBottom: 10, fontSize: 12.5 }}>
-                          <div style={{ fontWeight: 600 }}>{eventText(e)}</div>
-                          <div style={{ fontSize: 11.5, color: MSG_MUTED }}>
-                            {when(e.created_at)}
-                            {whoDid(e.actor)}
+                    {events.slice(0, 30).map((e, i) => {
+                      const note = typeof e.payload?.note === 'string' ? e.payload.note : '';
+                      const shotsHere = Array.isArray(e.payload?.evidence) ? (e.payload.evidence as string[]) : [];
+                      return (
+                        <div key={e.id} style={{ display: 'flex', gap: 10 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 10 }}>
+                            <span
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: 4,
+                                marginTop: 5,
+                                background: i === 0 ? MSG_PINK : '#D9D1DC',
+                              }}
+                            />
+                            {i < Math.min(events.length, 30) - 1 && (
+                              <span style={{ flex: 1, width: 1, background: MSG_LINE }} />
+                            )}
+                          </div>
+                          <div style={{ paddingBottom: 10, fontSize: 12.5, minWidth: 0 }}>
+                            <div style={{ fontWeight: 600 }}>{eventText(e)}</div>
+                            {note && <div style={{ color: '#3A3240', marginTop: 2 }}>&ldquo;{note}&rdquo;</div>}
+                            {shotsHere.length > 0 && (
+                              <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                                {shotsHere.map((u) => (
+                                  <button
+                                    key={u}
+                                    type="button"
+                                    onClick={() => setPhoto(u)}
+                                    aria-label="See the photo"
+                                    style={{
+                                      width: 36,
+                                      height: 36,
+                                      padding: 0,
+                                      border: `1px solid ${MSG_LINE}`,
+                                      borderRadius: 6,
+                                      overflow: 'hidden',
+                                      cursor: 'zoom-in',
+                                    }}
+                                  >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            <div style={{ fontSize: 11.5, color: MSG_MUTED }}>
+                              {when(e.created_at)}
+                              {whoDid(e.actor)}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </Section>

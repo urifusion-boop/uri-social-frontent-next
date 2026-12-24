@@ -432,6 +432,9 @@ export interface OrderCase {
   reason: string;
   note: string;
   photos: string[];
+  /** the shop's own photos behind its answer */
+  evidence: string[];
+  evidence_shared: boolean;
   /** minor units */
   amount: number;
   currency: string;
@@ -457,9 +460,24 @@ export interface CaseList {
   cases: OrderCase[];
   counts: Record<CaseState, number>;
   by_type: Record<CaseType, number>;
+  /** everything that needs the shop, whatever the filters */
+  needs_action: number;
 }
 
 export const OrdersService = {
+  /** a photo backing a decision; name it in the decision's `evidence` */
+  addEvidence: async (orderId: string, file: File): Promise<{ id: string; url: string }> => {
+    const form = new FormData();
+    form.append('file', file);
+    return (
+      await http().post(`/orders/${orderId}/evidence`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+    ).data;
+  },
+  /** the exact text the customer would get for an action, or '' when they get nothing */
+  preview: async (
+    orderId: string,
+    body: { action: string; note?: string; return_id?: string; refund_id?: string }
+  ): Promise<{ text: string; to: string }> => (await http().post(`/orders/${orderId}/message-preview`, body)).data,
   cases: async (params: { state?: CaseState; type?: CaseType; q?: string } = {}): Promise<CaseList> =>
     (await http().get('/orders/cases', { params })).data,
   list,
@@ -493,7 +511,8 @@ export const OrdersService = {
   askReceiptAgain: (id: string) => post(id, 'receipt/ask-again', {}),
   refund: async (id: string, amount: number, reason: string) =>
     (await http().post(`/orders/${id}/refund-requests`, { amount, reason })).data,
-  keep: (id: string, note: string) => post(id, 'keep', { note }),
+  keep: (id: string, note: string, evidence: string[] = [], share = false) =>
+    post(id, 'keep', { note, evidence, share }),
   /** yes to everything waiting for the shop's OK; the customer gets the link to pay */
   approve: (id: string) => post(id, 'approve', {}),
   /** open orders held for the shop's OK (items set to "You confirm each order first") */
@@ -503,8 +522,13 @@ export const OrdersService = {
     (await http().post('/orders/approve-all', {})).data,
   /** no: the order is cancelled and the customer told */
   decline: (id: string, reason: string) => post(id, 'decline', { reason }),
-  decideRefund: async (id: string, refundId: string, decision: 'approve' | 'decline', note = '') =>
-    (await http().post(`/orders/${id}/refunds/${refundId}/${decision}`, { note })).data,
+  decideRefund: async (
+    id: string,
+    refundId: string,
+    decision: 'approve' | 'decline',
+    note = '',
+    evidence: string[] = []
+  ) => (await http().post(`/orders/${id}/refunds/${refundId}/${decision}`, { note, evidence })).data,
   teamRules: async (): Promise<TeamRules> => (await http().get('/checkout-settings/team-rules')).data,
   saveTeamRules: async (
     body: Partial<Pick<TeamRules, 'manager_refund' | 'staff_refund' | 'manager_payments'>>
