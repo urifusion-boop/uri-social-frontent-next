@@ -46,8 +46,7 @@ export function Received({
 
   return (
     <section className={s.box} style={{ background: '#fff', marginBottom: 14 }} aria-label="Did you get your order?">
-      <b style={{ fontSize: 16 }}>Did you get your order?</b>
-      <p className={s.mute} style={{ margin: '4px 0 12px' }}>
+      <p className={s.mute} style={{ margin: '0 0 12px' }}>
         {shop} marked it {pickup ? 'collected' : 'delivered'}
         {r.asked_at ? ` on ${day(r.asked_at)}` : ''}. Only you can confirm it.
       </p>

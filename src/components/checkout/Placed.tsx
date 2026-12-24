@@ -157,17 +157,21 @@ export function Placed({
   const pickup = order.delivery_options.find((o) => o.method === 'pickup');
   const reached = order.progress.filter((x) => x.done).at(-1)?.key;
   const heading =
-    f === 'fulfilled'
-      ? 'All done. Enjoy!'
-      : order.delivery_failed
-        ? 'We couldn’t deliver it'
-        : reached === 'on_the_way'
-          ? 'It’s on the way'
-          : reached === 'packed' && order.delivery.method === 'pickup'
-            ? 'Ready to pick up'
-            : paid
-              ? 'Payment received'
-              : 'Your order is in';
+    order.receipt?.state === 'waiting'
+      ? 'Did you get your order?'
+      : order.receipt?.state === 'disputed'
+        ? 'We’re sorting it out'
+        : f === 'fulfilled'
+          ? 'All done. Enjoy!'
+          : order.delivery_failed
+            ? 'We couldn’t deliver it'
+            : reached === 'on_the_way'
+              ? 'It’s on the way'
+              : reached === 'packed' && order.delivery.method === 'pickup'
+                ? 'Ready to pick up'
+                : paid
+                  ? 'Payment received'
+                  : 'Your order is in';
 
   return (
     <>
