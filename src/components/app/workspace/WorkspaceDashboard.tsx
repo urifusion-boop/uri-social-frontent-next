@@ -964,7 +964,9 @@ const ContentManagerPage = ({
   // as a safety net — `contentWizardEnabled` is always true now, so it's
   // unreachable rather than removed.
   const contentWizardEnabled = true;
-  const [videoTab, setVideoTab] = useState<'generate' | 'studio' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat'>(
+  const [videoTab, setVideoTab] = useState<
+    'generate' | 'studio' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat'
+  >(
     // Edit Videos is hidden on prod, so prod opens on Generate.
     IS_PRODUCTION ? 'generate' : 'chat'
   );
@@ -1838,7 +1840,10 @@ const ContentManagerPage = ({
                   // { key: 'produce', label: '✨ Produce' },
                   // { key: 'zapcap', label: '⚡ Produce my video' },
                   // { key: 'compose', label: '🎞 Compose' },
-                ] as { key: 'generate' | 'studio' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat'; label: string }[]
+                ] as {
+                  key: 'generate' | 'studio' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat';
+                  label: string;
+                }[]
               )
                 // Edit Videos hidden on prod.
                 .filter((vt) => !(IS_PRODUCTION && vt.key === 'chat'))
@@ -11812,6 +11817,7 @@ export default function WorkspaceDashboard() {
       ['audience', 'users', 'Audience'],
       ['catalog', 'grid', 'Products & Services'],
       ['orders', 'grid', 'Orders'],
+      ['cases', 'grid', 'Compliance'],
       ['wallet', 'grid', 'Wallet'],
       ['voice', 'mic', 'Brand Voice'],
       ['insights', 'chart', 'Insights'],

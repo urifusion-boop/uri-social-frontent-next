@@ -8,6 +8,7 @@ import {
   Package,
   ShoppingBag,
   Settings,
+  ShieldCheck,
   SlidersHorizontal,
   Users,
   type LucideIcon,
@@ -31,6 +32,7 @@ export type MessagingSection =
   | 'audience'
   | 'catalog'
   | 'orders'
+  | 'cases'
   | 'wallet'
   | 'voice'
   | 'insights'
@@ -47,6 +49,7 @@ export const MESSAGING_TABS: { id: Exclude<MessagingSection, 'settings'>; label:
   { id: 'audience', label: 'Audience', icon: Users },
   { id: 'catalog', label: 'Products & Services', icon: Package },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
+  { id: 'cases', label: 'Compliance', icon: ShieldCheck },
   { id: 'wallet', label: 'Wallet', icon: Wallet },
   { id: 'voice', label: 'Brand Voice', icon: AudioLines },
   { id: 'insights', label: 'Insights', icon: ChartLine },
@@ -68,6 +71,7 @@ export default function MessagingHeader({
   connections,
   extra,
   compact = false,
+  badges,
 }: {
   active: MessagingSection;
   onSelect: (section: MessagingSection) => void;
@@ -76,6 +80,8 @@ export default function MessagingHeader({
   extra?: ReactNode;
   /** phones: smaller tile, no subtitle, the channels pill shrinks to its dot */
   compact?: boolean;
+  /** a small count on a tab, e.g. Compliance cases that need the shop */
+  badges?: Partial<Record<MessagingSection, number>>;
 }) {
   return (
     <div style={{ fontFamily: MSG_FONT, padding: compact ? '12px 14px 4px' : '16px 24px 0', background: MSG_BG }}>
@@ -199,6 +205,26 @@ export default function MessagingHeader({
               >
                 <Icon size={18} strokeWidth={1.8} />
                 {label}
+                {!!badges?.[id] && (
+                  <span
+                    aria-label={`${badges[id]} need you`}
+                    style={{
+                      minWidth: 18,
+                      height: 18,
+                      padding: '0 5px',
+                      borderRadius: 9,
+                      background: MSG_PINK,
+                      color: '#fff',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {badges[id]}
+                  </span>
+                )}
               </button>
             );
           })}
