@@ -1,7 +1,9 @@
 'use client';
 
+import { Mic, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { studioProblem, VideoStudioService, type StudioProblem } from '@/src/api/VideoStudioService';
+import css from './studio.module.css';
 import { QuietButton } from './ui';
 
 const MAX_MS = 2 * 60 * 1000;
@@ -68,12 +70,16 @@ export default function VoiceNote({
   };
 
   if (!supported) return null;
+  const recording = state === 'recording';
   return (
     <QuietButton
+      className={css.pill}
+      aria-pressed={recording}
       disabled={state === 'working'}
-      onClick={() => (state === 'recording' ? recorder.current?.stop() : start())}
+      onClick={() => (recording ? recorder.current?.stop() : start())}
     >
-      {state === 'recording' ? '⏹ Stop and use' : state === 'working' ? 'Writing it down…' : '🎙 Start talking'}
+      {recording ? <Square size={14} aria-hidden /> : <Mic size={16} aria-hidden />}
+      {recording ? 'Stop and use' : state === 'working' ? 'Writing it down…' : 'Voice note'}
     </QuietButton>
   );
 }

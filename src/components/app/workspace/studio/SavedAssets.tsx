@@ -1,7 +1,7 @@
 'use client';
 
+import { Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BORDER, DARK, GREY, LIGHT, PRIMARY } from '@/src/components/app/workspace/VideoStoryboardGenerator';
 import {
   studioProblem,
   VideoStudioService,
@@ -10,7 +10,8 @@ import {
   type StudioProblem,
   type StudioUpload,
 } from '@/src/api/VideoStudioService';
-import { Choices, input, PriceButton, Problem, QuietButton, TINT } from './ui';
+import css from './studio.module.css';
+import { Choices, PriceButton, Problem, QuietButton } from './ui';
 import Uploads, { RightsCheck } from './Uploads';
 
 const POLL_MS = 6000;
@@ -70,6 +71,7 @@ export default function SavedAssets({
   const copy = COPY[kind];
   const mine = saved.assets.filter((a) => a.kind === kind);
   const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState('');
   const [problem, setProblem] = useState<StudioProblem | null>(null);
 
   const toggle = (id: string) =>
@@ -86,89 +88,60 @@ export default function SavedAssets({
     }
   };
 
+  const shown = mine.filter((a) => a.name.toLowerCase().includes(search.trim().toLowerCase()));
   return (
-    <div>
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        {mine.map((a) => {
-          const on = picked.includes(a.id);
-          return (
-            <div key={a.id} style={{ width: 88, position: 'relative' }}>
-              <button
-                type="button"
-                aria-pressed={on}
-                aria-label={`Use ${a.name}`}
-                disabled={a.status !== 'ready'}
-                onClick={() => toggle(a.id)}
-                style={{
-                  width: 88,
-                  height: 88,
-                  padding: 0,
-                  borderRadius: 10,
-                  overflow: 'hidden',
-                  background: LIGHT,
-                  border: `2.5px solid ${on ? PRIMARY : BORDER}`,
-                  cursor: a.status === 'ready' ? 'pointer' : 'default',
-                  fontSize: 11.5,
-                  color: GREY,
-                  fontFamily: 'inherit',
-                }}
-              >
-                {a.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={a.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : a.status === 'drawing' ? (
-                  'Drawing…'
-                ) : (
-                  'Could not be drawn'
-                )}
-              </button>
-              <button
-                type="button"
-                aria-label={`Delete ${a.name}`}
-                onClick={() => remove(a)}
-                style={{
-                  position: 'absolute',
-                  top: 5,
-                  right: 5,
-                  width: 24,
-                  height: 24,
-                  borderRadius: 99,
-                  border: 'none',
-                  background: 'rgba(0,0,0,.6)',
-                  color: '#fff',
-                  cursor: 'pointer',
-                }}
-              >
-                ×
-              </button>
-              <p
-                title={a.name}
-                style={{
-                  fontSize: 12,
-                  color: on ? PRIMARY : DARK,
-                  fontWeight: on ? 700 : 500,
-                  margin: '4px 0 0',
-                  textAlign: 'center',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {a.name}
-              </p>
-            </div>
-          );
-        })}
-        {!adding && <QuietButton onClick={() => setAdding(true)}>+ New {copy.one}</QuietButton>}
+    <div className={css.stack} style={{ gap: 12 }}>
+      {mine.length > 6 && (
+        <input
+          className={css.field}
+          aria-label={`Search ${copy.many.toLowerCase()}`}
+          placeholder={`Search ${copy.many.toLowerCase()}`}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      )}
+      <div className={css.row} style={{ alignItems: 'flex-start' }}>
+        {shown.map((a) => (
+          <div key={a.id} className={css.asset}>
+            <button
+              type="button"
+              className={css.pick}
+              aria-pressed={picked.includes(a.id)}
+              aria-label={`Use ${a.name}`}
+              disabled={a.status !== 'ready'}
+              onClick={() => toggle(a.id)}
+            >
+              {a.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={a.image_url} alt="" />
+              ) : a.status === 'drawing' ? (
+                'Drawing…'
+              ) : (
+                'Could not be drawn'
+              )}
+            </button>
+            <button type="button" aria-label={`Delete ${a.name}`} className={css.remove} onClick={() => remove(a)}>
+              ×
+            </button>
+            <p
+              title={a.name}
+              className={css.ellipsis}
+              style={{ fontSize: 12.5, margin: '4px 0 0', textAlign: 'center' }}
+            >
+              {a.name}
+            </p>
+          </div>
+        ))}
       </div>
+      {!adding && (
+        <QuietButton onClick={() => setAdding(true)}>
+          <Plus size={15} aria-hidden /> New {copy.one}
+        </QuietButton>
+      )}
       {saved.failed && !mine.length && (
-        <p style={{ fontSize: 12.5, color: GREY, margin: '8px 0 0' }}>
+        <p className={css.muted}>
           Your saved {copy.many.toLowerCase()} could not be loaded.{' '}
-          <button
-            type="button"
-            onClick={saved.refresh}
-            style={{ border: 0, background: 'none', color: PRIMARY, fontWeight: 700, cursor: 'pointer' }}
-          >
+          <button type="button" className={css.link} onClick={saved.refresh}>
             Try again
           </button>
         </p>
@@ -234,8 +207,8 @@ function AddAsset({
   };
 
   return (
-    <div style={{ marginTop: 12, padding: 14, borderRadius: 12, background: TINT }}>
-      <div style={{ display: 'grid', gap: 10 }}>
+    <div className={css.composer}>
+      <div className={css.stack} style={{ gap: 10 }}>
         <Choices
           label={`How to add a ${copy.one}`}
           value={how}
@@ -251,13 +224,14 @@ function AddAsset({
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          style={input}
+          className={css.field}
         />
         {how === 'upload' ? (
           <>
             <Uploads
               kind="image"
               label="Add photo"
+              hint="JPG, PNG or WEBP"
               files={photos}
               max={1}
               onChange={setPhotos}
@@ -273,7 +247,7 @@ function AddAsset({
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            style={{ ...input, resize: 'vertical' }}
+            className={css.field}
           />
         )}
         <Problem problem={problem} />

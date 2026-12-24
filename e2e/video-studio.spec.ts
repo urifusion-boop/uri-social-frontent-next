@@ -140,7 +140,8 @@ test.describe('Video Studio', () => {
     const { clipsSent } = await setup(page);
     await expect(page.getByRole('button', { name: /Describe it first/ })).toBeDisabled();
     await page.getByLabel('Your idea').fill('A baker pulls bread from the oven');
-    await page.getByRole('group', { name: 'Length' }).first().getByRole('button', { name: '8s' }).click();
+    await page.getByRole('button', { name: /5s · 9:16 · 720p/ }).click();
+    await page.getByLabel('Length').first().selectOption('8');
     const go = page.getByRole('button', { name: /Generate video.*16 credits/ });
     await expect(go).toBeEnabled();
     await go.click();
@@ -169,7 +170,7 @@ test.describe('Video Studio', () => {
 
   test('a photo needs permission confirmed before it can be used', async ({ page }) => {
     const { clipsSent } = await setup(page);
-    await page.getByRole('button', { name: 'Image', exact: true }).click();
+    await page.getByRole('button', { name: 'Image to video' }).click();
     await expect(page.getByRole('button', { name: /Add a photo first/ })).toBeDisabled();
     await page
       .getByLabel('+ Add photo')
@@ -188,7 +189,8 @@ test.describe('Video Studio', () => {
 
   test('a new character is saved, picked, and used', async ({ page }) => {
     const { sent, clipsSent } = await setup(page);
-    await page.getByRole('button', { name: '+ New character' }).click();
+    await page.getByRole('button', { name: 'My characters' }).click();
+    await page.getByRole('button', { name: 'New character' }).click();
     await page.getByRole('button', { name: 'Describe it', exact: true }).click();
     await page.getByLabel('character name').fill('Amina');
     await page.getByLabel('Describe the character').fill('A student in her 20s');
@@ -204,9 +206,10 @@ test.describe('Video Studio', () => {
   test('an advert is written, reviewed, then made', async ({ page }) => {
     const { clipsSent } = await setup(page);
     await page.getByRole('button', { name: 'Advert', exact: true }).click();
+    await page.getByRole('button', { name: 'Choose Testimonial' }).click();
     await page.getByLabel('Tell us about it').fill('Sell our zobo for 1500 naira');
-    await page.getByRole('button', { name: /Testimonial/ }).click();
-    await page.getByRole('button', { name: 'Review advert' }).click();
+    await page.getByRole('button', { name: 'Continue to presenter' }).click();
+    await page.getByRole('button', { name: 'Write my script' }).click();
     await expect(page.getByLabel('What we see')).toHaveValue('A cold bottle on a table.');
     expect(clipsSent()).toHaveLength(0);
     await page.getByLabel('Exact words spoken').fill('Order your zobo now.');
@@ -225,7 +228,7 @@ test.describe('Video Studio', () => {
     await page.getByRole('article', { name: 'Clip one' }).getByRole('button', { name: 'Extend' }).click();
     await page.getByLabel('Your idea').fill('She walks out');
     await page.getByRole('checkbox').check();
-    await page.getByRole('button', { name: /Extend video/ }).click();
+    await page.getByRole('button', { name: /Extend video.*credits/ }).click();
     await expect.poll(() => clipsSent().length).toBe(1);
     expect(clipsSent()[0].body).toMatchObject({
       mode: 'extend',
