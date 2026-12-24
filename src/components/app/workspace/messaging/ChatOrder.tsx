@@ -43,6 +43,9 @@ export default function ChatOrder({
   refreshKey,
   canStart,
   onPutInReply,
+  inline = false,
+  onOpen,
+  onOrder,
 }: {
   conversationId: string;
   customer: string;
@@ -51,6 +54,12 @@ export default function ChatOrder({
   refreshKey: string;
   canStart: boolean;
   onPutInReply: (text: string) => void;
+  /** sits inside the chat's one-line bar: no padding or border of its own */
+  inline?: boolean;
+  /** open the order beside the chat instead of in a pop-up */
+  onOpen?: (id: string) => void;
+  /** tells the chat which order it is about, so its events can show in the thread */
+  onOrder?: (id: string | null) => void;
 }) {
   const [found, setFound] = useState<{ chat: string; order: Order | null; last?: Order | null }>({
     chat: '',
@@ -83,6 +92,15 @@ export default function ChatOrder({
 
   const order = found.chat === conversationId ? found.order : null;
   const last = found.chat === conversationId ? (found.last ?? null) : null;
+  const aboutId = (order || last)?.id ?? null;
+  useEffect(() => {
+    onOrder?.(aboutId);
+  }, [aboutId, onOrder]);
+  const openIt = () => {
+    const id = (order || last)?.id;
+    if (id && onOpen) onOpen(id);
+    else setOpen(true);
+  };
   if (!order && !last && !canStart) return null;
   const small = { height: 26, padding: '0 10px', fontSize: 12, flexShrink: 0 };
 
@@ -92,11 +110,11 @@ export default function ChatOrder({
         display: 'flex',
         alignItems: 'center',
         gap: 8,
-        padding: '5px 20px',
         whiteSpace: 'nowrap',
         fontSize: 12.5,
-        borderBottom: '1px solid #F1EBEE',
-        background: '#fff',
+        ...(inline
+          ? { flex: '1 1 auto', minWidth: 0 }
+          : { padding: '5px 20px', borderBottom: '1px solid #F1EBEE', background: '#fff' }),
       }}
     >
       {order ? (
@@ -112,7 +130,7 @@ export default function ChatOrder({
           <Btn kind="ghost" style={small} onClick={() => onPutInReply(customerLink(order))}>
             Add link
           </Btn>
-          <Btn kind="outline" style={small} onClick={() => setOpen(true)}>
+          <Btn kind="outline" style={small} onClick={openIt}>
             Open
           </Btn>
         </>
@@ -133,7 +151,7 @@ export default function ChatOrder({
           >
             {ended(last)}
           </span>
-          <Btn kind="outline" style={small} onClick={() => setOpen(true)}>
+          <Btn kind="outline" style={small} onClick={openIt}>
             Open
           </Btn>
           {canStart && (

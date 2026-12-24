@@ -129,8 +129,12 @@ const EVENT_LABEL: Record<string, string> = {
   quote_priced: 'Price quoted',
   adjusted: 'Order changed',
   assigned: 'Assigned',
+  receipt_asked: 'Asked the customer if it arrived',
+  receipt_reminder: 'Reminded the customer to confirm',
+  receipt_confirmed: 'Customer got the order',
+  receipt_disputed: 'Customer says it has not arrived',
 };
-const eventLabel = (type: string) => {
+export const eventLabel = (type: string) => {
   const plain = type.replace(/_/g, ' ');
   return EVENT_LABEL[type] ?? plain.charAt(0).toUpperCase() + plain.slice(1);
 };
@@ -387,7 +391,71 @@ function useLiveRefresh(fn: () => void, ms = 20000) {
   }, [ms]);
 }
 
-export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function Frame({
+  title,
+  onClose,
+  docked,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  docked: boolean;
+  children: React.ReactNode;
+}) {
+  return docked ? (
+    <DockedFrame title={title} onClose={onClose}>
+      {children}
+    </DockedFrame>
+  ) : (
+    <Modal title={title} onClose={onClose} width={760}>
+      {children}
+    </Modal>
+  );
+}
+
+/** The order window, docked in a side panel (the chat stays readable beside it) instead of a pop-up over everything. */
+function DockedFrame({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <b style={{ fontSize: 15, letterSpacing: -0.2 }}>{title}</b>
+        <button
+          type="button"
+          aria-label="Close the order"
+          onClick={onClose}
+          style={{
+            marginLeft: 'auto',
+            width: 28,
+            height: 28,
+            border: '1px solid #ECE6EA',
+            borderRadius: 8,
+            background: '#fff',
+            cursor: 'pointer',
+            fontSize: 15,
+            lineHeight: 1,
+            color: '#5C5460',
+          }}
+        >
+          ×
+        </button>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function OrderDetail({
+  id,
+  onClose,
+  onChanged,
+  docked = false,
+}: {
+  id: string;
+  onClose: () => void;
+  onChanged: () => void;
+  /** in the inbox's side panel rather than a pop-up */
+  docked?: boolean;
+}) {
   const [order, setOrder] = useState<Order | null>(null);
   const [events, setEvents] = useState<OrderEvent[]>([]);
   const [returns, setReturns] = useState<OrderReturn[]>([]);
@@ -447,9 +515,9 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
 
   if (!order)
     return (
-      <Modal title="Order" onClose={onClose}>
+      <Frame title="Order" onClose={onClose} docked={docked}>
         {error ? <div style={{ color: '#C62828' }}>{error}</div> : <Muted>Loading…</Muted>}
-      </Modal>
+      </Frame>
     );
 
   const cur = order.currency;
@@ -465,7 +533,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
   const publicLink = customerLink(order);
 
   return (
-    <Modal title={order.order_number} onClose={onClose} width={760}>
+    <Frame title={order.order_number} onClose={onClose} docked={docked}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <Tag tone={statusTone(order)} />
@@ -1126,7 +1194,7 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
           ))}
         </Section>
       </div>
-    </Modal>
+    </Frame>
   );
 }
 
