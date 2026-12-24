@@ -69,7 +69,10 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
       setBusy(false);
     }
   };
-  const send = (enabled: boolean) => act(async () => show(await DeliveryService.saveSettings({ enabled, ...draft })));
+  const send = (enabled: boolean, more: Partial<DeliverySettings> = {}) =>
+    act(async () => show(await DeliveryService.saveSettings({ enabled, ...draft, ...more })));
+  const auto = saved.auto_book !== false;
+  const missing = saved.auto_missing ?? [];
   const flip = (on: boolean) =>
     on ? (saved.pickup_address ? send(true) : setOpen(true)) : saved.enabled ? send(false) : setOpen(false);
   const topUp = () => {
@@ -109,6 +112,61 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
           <Btn kind="ghost" style={{ height: 26, padding: '0 6px' }} onClick={() => setOpen(true)}>
             Change
           </Btn>
+        </div>
+      )}
+      {saved.enabled && !open && (
+        <div style={{ borderTop: '1px solid #F7F2F5', marginTop: 10, paddingTop: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>Book riders by themselves</div>
+              <Muted style={{ marginTop: 1 }}>
+                {auto
+                  ? 'When an order is paid, the rider is booked for you after your packing time, while you’re open. You can still book or cancel from the order.'
+                  : 'Off: you book each rider from the order yourself.'}
+              </Muted>
+            </div>
+            <Toggle
+              on={auto}
+              onChange={!busy ? (on) => send(true, { auto_book: on }) : undefined}
+              label="Book riders by themselves"
+            />
+          </div>
+          {auto && (
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, flexWrap: 'wrap' }}
+            >
+              <label htmlFor="rider-packing" style={{ color: MSG_MUTED }}>
+                Packing time before the rider is booked
+              </label>
+              <select
+                id="rider-packing"
+                value={saved.packing_minutes ?? 30}
+                disabled={busy}
+                onChange={(e) => send(true, { packing_minutes: Number(e.target.value) })}
+                style={{ height: 28, border: '1px solid #EFE8EC', borderRadius: 6, fontSize: 12.5, padding: '0 6px' }}
+              >
+                {[0, 15, 30, 60, 120, 240].map((m) => (
+                  <option key={m} value={m}>
+                    {m === 0 ? 'Book straight away' : m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {auto && missing.length > 0 && (
+            <div
+              style={{
+                marginTop: 8,
+                fontSize: 12,
+                background: '#FFF8EB',
+                border: '1px solid #F5E1B8',
+                borderRadius: 8,
+                padding: '6px 8px',
+              }}
+            >
+              Add these and riders are booked by themselves: {missing.join(', ')}.
+            </div>
+          )}
         </div>
       )}
       {open && (

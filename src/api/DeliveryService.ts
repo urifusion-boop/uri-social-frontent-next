@@ -8,6 +8,12 @@ export interface DeliverySettings {
   pickup_address?: string;
   pickup_name?: string;
   pickup_phone?: string;
+  /** Riders booked by themselves once an order is paid. On unless the shop turns it off. */
+  auto_book?: boolean;
+  /** Minutes between the payment and the rider being booked, for packing. */
+  packing_minutes?: number;
+  /** What still has to be added before riders can be booked by themselves. */
+  auto_missing?: string[];
 }
 
 export interface DeliveryBalance {
