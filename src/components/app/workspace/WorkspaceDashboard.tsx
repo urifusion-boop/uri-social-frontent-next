@@ -75,6 +75,7 @@ import ContentWizard from '@/src/components/app/social-media/ContentWizard/Conte
 import ContentLibraryPage from '@/src/components/app/social-media/ContentLibrary/ContentLibraryPage';
 import AccountConnectionBanner from '@/src/components/app/social-media/AccountConnectionBanner';
 import DescribeVideoGenerator from '@/src/components/app/workspace/DescribeVideoGenerator';
+import VideoStudio from '@/src/components/app/workspace/studio/VideoStudio';
 import VisualEngineV2Panel from '@/src/components/app/workspace/visual-engine-v2/VisualEngineV2Panel';
 import MultiClipComposer from '@/src/components/app/workspace/MultiClipComposer';
 import JaneVideoChat from '@/src/components/app/workspace/JaneVideoChat';
@@ -963,7 +964,7 @@ const ContentManagerPage = ({
   // as a safety net — `contentWizardEnabled` is always true now, so it's
   // unreachable rather than removed.
   const contentWizardEnabled = true;
-  const [videoTab, setVideoTab] = useState<'generate' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat'>(
+  const [videoTab, setVideoTab] = useState<'generate' | 'studio' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat'>(
     // Edit Videos is hidden on prod, so prod opens on Generate.
     IS_PRODUCTION ? 'generate' : 'chat'
   );
@@ -1000,6 +1001,7 @@ const ContentManagerPage = ({
   const [pendingProduceUrl, setPendingProduceUrl] = useState<string | null>(null);
   // Keep JaneVideoChat mounted after first visit so in-progress sessions survive tab switches
   const [janeEverMounted, setJaneEverMounted] = useState(false);
+  const { flags: videoFlags } = useFeatures();
   const isJaneActive = activeTab === 'video' && videoTab === 'chat';
 
   const toggleDraftSelection = (id: string) => {
@@ -1832,13 +1834,15 @@ const ContentManagerPage = ({
                   // needs the URL-param side door it had before — un-hidden here.
                   { key: 'generate', label: '🎬 Generate Videos' },
                   { key: 'chat', label: '✦ Edit Videos' },
+                  { key: 'studio', label: '🎥 Studio' },
                   // { key: 'produce', label: '✨ Produce' },
                   // { key: 'zapcap', label: '⚡ Produce my video' },
                   // { key: 'compose', label: '🎞 Compose' },
-                ] as { key: 'generate' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat'; label: string }[]
+                ] as { key: 'generate' | 'studio' | 'produce' | 'submagic' | 'zapcap' | 'compose' | 'chat'; label: string }[]
               )
                 // Edit Videos hidden on prod.
                 .filter((vt) => !(IS_PRODUCTION && vt.key === 'chat'))
+                .filter((vt) => vt.key !== 'studio' || videoFlags.video_studio)
                 .map((vt) => (
                   <button
                     key={vt.key}
@@ -1884,6 +1888,9 @@ const ContentManagerPage = ({
               <>
                 <DescribeVideoGenerator onGoToDrafts={() => setActiveTab('library')} />
               </>
+            )}
+            {videoTab === 'studio' && videoFlags.video_studio && (
+              <VideoStudio onGoToDrafts={() => setActiveTab('library')} />
             )}
             {videoTab === 'produce' && (
               <VideoProductionForm
