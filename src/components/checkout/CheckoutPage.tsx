@@ -192,6 +192,7 @@ export default function CheckoutPage() {
           onTestTransfer={(n) => run(() => CheckoutService.testTransfer(token, n))}
           onReturn={(body) => run(() => CheckoutService.askReturn(token, body))}
           onCancel={(reason) => run(() => CheckoutService.cancel(token, reason))}
+          onReceived={(got, note) => run(() => CheckoutService.received(token, got, note))}
           errors={problem?.fields ?? NO_ERRORS}
         />
       ) : step === 'review' ? (
