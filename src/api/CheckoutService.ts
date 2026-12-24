@@ -115,6 +115,8 @@ export interface Checkout {
   subtotal: number;
   discount_total: number;
   fees_total: number;
+  /** Squad's and Uri's fees, added to the total when the shop lets customers pay them. */
+  payment_fee?: number;
   tax_total: number;
   total: number;
   paid_amount: number;
