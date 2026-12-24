@@ -293,6 +293,8 @@ export default function QuickClip({
             ? 'Starting…'
             : (missing ?? (mode === 'edit' ? 'Edit video' : mode === 'extend' ? 'Extend video' : 'Generate video'))}
         </PriceButton>
+      </div>
+      <div className={css.stack} style={{ gap: 8, marginTop: -8 }}>
         <QuietButton
           className={css.wide}
           disabled={!onNextShot}

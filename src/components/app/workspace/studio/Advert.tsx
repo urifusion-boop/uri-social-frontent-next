@@ -255,7 +255,7 @@ export default function Advert({
         onBack={() => go('product')}
       >
         <div className={css.sheet}>
-          <h4 style={{ margin: '0 0 10px' }}>Presenter</h4>
+          <h4>Presenter</h4>
           <SavedAssets
             kind="character"
             max={1}
@@ -266,7 +266,7 @@ export default function Advert({
           />
         </div>
         <div className={css.sheet}>
-          <h4 style={{ margin: '0 0 10px' }}>Location</h4>
+          <h4>Location</h4>
           <SavedAssets
             kind="location"
             max={1}
