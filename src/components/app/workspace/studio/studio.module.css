@@ -267,9 +267,7 @@ textarea.field {
   position: sticky;
   bottom: 0;
   z-index: 2;
-  display: grid;
-  gap: 8px;
-  padding: 12px 0 4px;
+  padding: 14px 0 6px;
   background: linear-gradient(transparent, var(--panel) 14px);
 }
 .settings {
@@ -481,6 +479,7 @@ textarea.field {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+  max-width: 880px;
 }
 .style {
   position: relative;
@@ -577,6 +576,11 @@ textarea.field {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.sheet h4 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
 .sheet {
   background: var(--panel);
   border-radius: 18px;
@@ -621,9 +625,18 @@ textarea.field {
   .big button {
     font-size: 16px;
   }
-  /* Stay above the app's own bottom menu. */
+  /* A phone has no room to spare: the button stays in its place. */
   .dock {
-    bottom: 64px;
+    position: static;
+    padding: 0;
+    background: none;
+  }
+  .shade {
+    padding: 12px;
+    font-size: 12.5px;
+  }
+  .shade strong {
+    font-size: 17px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
