@@ -91,7 +91,7 @@ export function Placed({
   onOnDelivery: () => void;
   onTestPay: () => void;
   onPay: (method: OnlineMethod) => void;
-  onTestTransfer: () => void;
+  onTestTransfer: (accountNumber?: string) => Promise<boolean>;
   onCancel: (reason: string) => Promise<boolean>;
   onReturn: (body: ReturnRequest) => Promise<boolean>;
   errors: Record<string, string>;
