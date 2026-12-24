@@ -371,7 +371,7 @@ type Panel = '' | 'payment' | 'discount' | 'cancel' | 'refund' | 'quote' | 'retu
 
 /** Re-runs `fn` every `ms` while the tab is visible, and as soon as the tab comes back, so a change the customer
  * makes on their phone (a cancel request, a payment) shows without a reload. */
-function useLiveRefresh(fn: () => void, ms = 20000) {
+export function useLiveRefresh(fn: () => void, ms = 20000) {
   const latest = useRef(fn);
   useEffect(() => {
     latest.current = fn;

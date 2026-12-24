@@ -407,7 +407,61 @@ const notificationsOf = async (id: string): Promise<OrderNotification[]> =>
   (await http().get(`/orders/${id}/notifications`)).data.notifications;
 const exportCsv = async (): Promise<string> => (await http().get('/orders/export', { responseType: 'text' })).data;
 
+export type CaseState = 'needs_action' | 'in_progress' | 'closed';
+export type CaseType = 'cancel' | 'return' | 'refund' | 'not_received' | 'delivery_failed' | 'cancelled';
+export type CaseAction =
+  | 'cancel'
+  | 'keep'
+  | 'refund'
+  | 'ask_again'
+  | 'approve_return'
+  | 'reject_return'
+  | 'receive_return'
+  | 'resolve_return'
+  | 'approve_refund'
+  | 'decline_refund'
+  | 'refund_sent'
+  | 'open';
+
+/** One thing to sort out after a sale: a cancel, return, refund, "not received" or failed delivery. */
+export interface OrderCase {
+  id: string;
+  type: CaseType;
+  state: CaseState;
+  title: string;
+  reason: string;
+  note: string;
+  photos: string[];
+  /** minor units */
+  amount: number;
+  currency: string;
+  /** the return or refund this case is about */
+  ref: string;
+  status: string;
+  order_id: string;
+  order_number: string;
+  order_status: string;
+  order_total: number;
+  paid_amount: number;
+  customer_name: string;
+  customer_phone: string;
+  conversation_id: string;
+  opened_at: string | null;
+  updated_at: string | null;
+  /** when it settles by itself, e.g. the customer's 3 days to confirm */
+  due_at: string | null;
+  actions: CaseAction[];
+}
+
+export interface CaseList {
+  cases: OrderCase[];
+  counts: Record<CaseState, number>;
+  by_type: Record<CaseType, number>;
+}
+
 export const OrdersService = {
+  cases: async (params: { state?: CaseState; type?: CaseType; q?: string } = {}): Promise<CaseList> =>
+    (await http().get('/orders/cases', { params })).data,
   list,
   get,
   create,

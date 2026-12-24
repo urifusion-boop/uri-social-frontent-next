@@ -36,6 +36,7 @@ import AudiencePage from './messaging/AudiencePage';
 import CatalogPage from './messaging/CatalogPage';
 import OrdersPage, { OrderDetail, eventLabel } from './messaging/OrdersPage';
 import ChatOrder from './messaging/ChatOrder';
+import CompliancePage from './messaging/CompliancePage';
 import InsightsPage from './messaging/InsightsPage';
 import { NavRow } from './messaging/ui';
 import { PlatformBadge, PLATFORM_LABEL } from './messaging/platform';
@@ -946,6 +947,7 @@ export function resolveView(view: string): { section: MessagingSection; settings
     case 'audience':
     case 'catalog':
     case 'orders':
+    case 'cases':
     case 'wallet':
     case 'voice':
     case 'insights':
@@ -1155,6 +1157,21 @@ export default function InboxDashboard({
   // links still use: "connections" and "usage" open Settings at that section, and the
   // old "Inbox Settings" ("settings" before the gear page existed) opens Automations.
   const [subView, setSection] = useState<MessagingSection>(() => resolveView(searchParams?.get('view') ?? '').section);
+  // Compliance cases that need the shop, for the count on its tab. Rechecked when the section changes and every minute.
+  const [casesWaiting, setCasesWaiting] = useState(0);
+  useEffect(() => {
+    let gone = false;
+    const check = () =>
+      OrdersService.cases({ state: 'needs_action' })
+        .then((r) => !gone && setCasesWaiting(r.counts.needs_action))
+        .catch(() => undefined);
+    check();
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && check(), 60000);
+    return () => {
+      gone = true;
+      window.clearInterval(timer);
+    };
+  }, [subView]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(
     () => resolveView(searchParams?.get('view') ?? '').settings ?? 'channels'
   );
@@ -1659,6 +1676,7 @@ export default function InboxDashboard({
             onSelect={(s) => setSubView(s)}
             connections={connectionsSummaryOf(channelConnections)}
             extra={notificationBell}
+            badges={{ cases: casesWaiting }}
             compact={isMobile}
           />
           <div style={{ height: 18 }} />
@@ -1688,6 +1706,15 @@ export default function InboxDashboard({
             <CatalogPage isMobile={isMobile} />
           ) : subView === 'orders' ? (
             <OrdersPage isMobile={isMobile} />
+          ) : subView === 'cases' ? (
+            <CompliancePage
+              isMobile={isMobile}
+              onOpenConversation={(id) => {
+                setSelectedId(id);
+                setSubView('inbox');
+                if (isMobile) setMobileScreen('thread');
+              }}
+            />
           ) : subView === 'wallet' ? (
             <WalletPage isMobile={isMobile} />
           ) : subView === 'insights' ? (
@@ -1723,6 +1750,7 @@ export default function InboxDashboard({
           onSelect={(s) => setSubView(s)}
           connections={connectionsSummaryOf(channelConnections)}
           extra={notificationBell}
+          badges={{ cases: casesWaiting }}
           compact={isMobile}
         />
         <div style={{ height: 16, flex: '0 0 16px' }} />
