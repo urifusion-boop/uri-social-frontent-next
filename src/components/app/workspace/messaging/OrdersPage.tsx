@@ -151,6 +151,7 @@ const needsYou = (o: Order) => {
   const open = o.status === 'confirmed' || o.status === 'in_progress';
   return (
     (open && o.cancel_request?.status === 'asked') ||
+    (open && o.receipt?.state === 'disputed') ||
     !!o.return_asked ||
     !!o.refund_due ||
     (open && !!o.payment_claimed_at && o.due_amount > 0) ||
@@ -624,6 +625,30 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
             )}
           </div>
         )}
+        {open && order.receipt?.state === 'waiting' && (
+          <div style={{ background: '#F4F8FF', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+            <b>Delivered. Waiting for the customer to confirm they got it.</b>
+            <Muted style={{ marginTop: 4 }}>
+              They were asked in the chat and on their order page. If they don’t answer, it completes by itself 3 days
+              after you marked it delivered.
+            </Muted>
+          </div>
+        )}
+        {open && order.receipt?.state === 'disputed' && (
+          <div style={{ background: '#FDECEC', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+            <b style={{ color: '#A12A22' }}>The customer says it hasn’t arrived</b>
+            {order.receipt.note ? `: “${order.receipt.note}”` : '.'}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+              <Btn disabled={busy} onClick={() => run(() => OrdersService.askReceiptAgain(order.id))}>
+                Sorted. Ask them again
+              </Btn>
+            </div>
+            <Muted style={{ marginTop: 6 }}>
+              Check with your rider first. Once it has reached them, ask again and they confirm it. To give their money
+              back instead, use Refunds below.
+            </Muted>
+          </div>
+        )}
         {open && order.way === 'delivery' && <RiderPanel order={order} onChanged={load} />}
         {open && order.next_step && (
           <div style={{ background: '#FDF5F8', borderRadius: 10, padding: 10 }}>
@@ -662,7 +687,9 @@ export function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: (
                 ? 'Record the payment first, then you can finish the order.'
                 : order.next_step === 'on_the_way'
                   ? 'The customer gets one message, with the rider’s details if you add them.'
-                  : 'The customer gets one message, and their order page updates.'}
+                  : order.next_step === 'fulfilled' && order.way !== 'service'
+                    ? 'The customer is asked to confirm they got it. The order completes once they do.'
+                    : 'The customer gets one message, and their order page updates.'}
             </Muted>
           </div>
         )}
@@ -1291,6 +1318,10 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
                 <td style={cell}>
                   {o.cancel_request?.status === 'asked' && ['confirmed', 'in_progress'].includes(o.status) ? (
                     <Tag tone={{ label: 'Wants to cancel', tone: 'amber' }} />
+                  ) : o.status === 'in_progress' && o.receipt?.state === 'disputed' ? (
+                    <Tag tone={{ label: 'Not received', tone: 'red' }} />
+                  ) : o.status === 'in_progress' && o.receipt?.state === 'waiting' ? (
+                    <Tag tone={{ label: 'Customer to confirm', tone: 'amber' }} />
                   ) : o.return_asked ? (
                     <Tag tone={{ label: 'Return asked', tone: 'amber' }} />
                   ) : waitingIds.has(o.id) ? (

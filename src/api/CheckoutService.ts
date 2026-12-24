@@ -168,6 +168,18 @@ export interface Checkout {
   /** "now" closes it at once, "ask" lets the shop decide */
   cancel: '' | 'now' | 'ask';
   cancel_request: { status: 'asked' | 'declined'; note: string; at: string } | null;
+  /** Once the shop marks it delivered: the customer says it arrived ("confirmed") or hasn't ("disputed"). */
+  receipt?: Receipt | null;
+}
+
+export interface Receipt {
+  state: 'waiting' | 'confirmed' | 'disputed';
+  by: '' | 'customer' | 'chat' | 'code' | 'auto';
+  note: string;
+  asked_at: string | null;
+  at: string | null;
+  /** waiting: when it counts as received if the customer says nothing */
+  auto_at: string | null;
 }
 
 export interface CheckoutDetails {
@@ -273,6 +285,7 @@ export const CheckoutService = {
   addPhoto,
   setCode: (token: string, code: string) => call(token, '/code', 'PUT', { code }),
   cancel: (token: string, reason: string) => call(token, '/cancel', 'POST', { reason }),
+  received: (token: string, got: boolean, note = '') => call(token, '/received', 'POST', { got, note }),
   get: (token: string) => call(token),
   setLine: (token: string, id: string, change: { quantity?: number; start_at?: string }) =>
     call(token, '/lines', 'PATCH', { lines: [{ id, ...change }] }),
