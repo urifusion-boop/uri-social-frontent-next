@@ -1163,7 +1163,7 @@ export default function InboxDashboard({
     let gone = false;
     const check = () =>
       OrdersService.cases({ state: 'needs_action' })
-        .then((r) => !gone && setCasesWaiting(r.counts.needs_action))
+        .then((r) => !gone && setCasesWaiting(r.needs_action ?? r.counts.needs_action))
         .catch(() => undefined);
     check();
     const timer = window.setInterval(() => document.visibilityState === 'visible' && check(), 60000);

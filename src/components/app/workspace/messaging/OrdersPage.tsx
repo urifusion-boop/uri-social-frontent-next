@@ -675,7 +675,7 @@ export function OrderDetail({
               </Btn>
               <Btn
                 kind="outline"
-                disabled={busy}
+                disabled={busy || !keepNote.trim()}
                 onClick={() =>
                   run(async () => {
                     await OrdersService.keep(order.id, keepNote);
@@ -1072,11 +1072,19 @@ export function OrderDetail({
                     >
                       Approve
                     </Btn>
+                    <Field
+                      value={answers[r.id] ?? ''}
+                      onChange={(v) => setAnswers((a) => ({ ...a, [r.id]: v }))}
+                      placeholder="Why decline?"
+                      style={{ marginLeft: 6, width: 150 }}
+                    />
                     <Btn
                       kind="outline"
                       style={{ marginLeft: 6, height: 26 }}
-                      disabled={busy}
-                      onClick={() => run(() => OrdersService.decideRefund(order.id, r.id, 'decline'))}
+                      disabled={busy || !(answers[r.id] ?? '').trim()}
+                      onClick={() =>
+                        run(() => OrdersService.decideRefund(order.id, r.id, 'decline', answers[r.id] ?? ''))
+                      }
                     >
                       Decline
                     </Btn>
@@ -1125,7 +1133,7 @@ export function OrderDetail({
                         <Field
                           value={answers[r.id] ?? ''}
                           onChange={(v) => setAnswers((a) => ({ ...a, [r.id]: v }))}
-                          placeholder="Message to the customer (optional)"
+                          placeholder="Message to the customer (needed to reject)"
                           style={{ flex: '1 1 100%', minWidth: 180 }}
                         />
                         <Btn
@@ -1140,7 +1148,7 @@ export function OrderDetail({
                         <Btn
                           kind="danger"
                           style={{ height: 28 }}
-                          disabled={busy}
+                          disabled={busy || !(answers[r.id] ?? '').trim()}
                           onClick={() =>
                             run(() => OrdersService.returnAction(r.id, 'reject', { note: answers[r.id] ?? '' }))
                           }
