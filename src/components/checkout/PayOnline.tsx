@@ -31,6 +31,41 @@ function Left({ until }: { until: string }) {
   );
 }
 
+/** Test mode only. Squad's own page gives out its account number in the browser, so the tester copies it there and
+ * pastes it here, and Squad's test bank pays it. Nothing like this shows when real money is involved. */
+function TestPage({ busy, onSend }: { busy: boolean; onSend: (number: string) => Promise<boolean> }) {
+  const [typed, setTyped] = useState('');
+  const digits = typed.replace(/\D/g, '');
+  return (
+    <form
+      className={s.box}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (digits.length === 10 && (await onSend(digits))) setTyped('');
+      }}
+    >
+      <b>Paying by transfer on Squad’s page? (test)</b>
+      <small>
+        Copy the account number Squad shows you, come back here and paste it. We’ll send the test money to it.
+      </small>
+      <div className={s.code}>
+        <input
+          aria-label="Account number from Squad's page"
+          placeholder="10-digit account number"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={16}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+        <button type="submit" className={s.copy} disabled={busy || digits.length !== 10} style={{ minHeight: 44 }}>
+          Send test transfer
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** Pay by card, transfer or USSD. The page turns to “Payment received” by itself once the bank confirms it. */
 export function PayOnline({
   pay,
@@ -43,7 +78,7 @@ export function PayOnline({
   currency: string;
   busy: boolean;
   onPay: (method: OnlineMethod) => void;
-  onTestTransfer: () => void;
+  onTestTransfer: (accountNumber?: string) => Promise<boolean>;
 }) {
   const a = pay.account;
   const methods = ORDER.filter((m) => pay.methods.includes(m) && !(a && m === 'transfer'));
@@ -73,12 +108,13 @@ export function PayOnline({
             Waiting for your transfer. This page updates by itself.
           </small>
           {pay.test && (
-            <button type="button" className={s.second} disabled={busy} onClick={onTestTransfer}>
+            <button type="button" className={s.second} disabled={busy} onClick={() => onTestTransfer()}>
               Pretend I sent it (test)
             </button>
           )}
         </div>
       )}
+      {pay.test && pay.test_page && !a && <TestPage busy={busy} onSend={onTestTransfer} />}
       {a && methods.length > 0 && <p className={s.mute}>Or pay another way:</p>}
       <div className={s.ways}>
         {methods.map((m) => (

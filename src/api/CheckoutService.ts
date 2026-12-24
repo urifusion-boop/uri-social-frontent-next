@@ -45,6 +45,8 @@ export interface OnlinePay {
   last: '' | 'failed' | 'returned';
   /** a payment was started and hasn't been settled yet */
   waiting: boolean;
+  /** test mode: a Squad page is open, so its test transfer can be sent from here */
+  test_page?: boolean;
   account: {
     bank_name: string;
     account_name: string;
@@ -279,5 +281,7 @@ export const CheckoutService = {
   testPay: (token: string) => call(token, '/test-pay', 'POST'),
   pay: (token: string, method: OnlineMethod) => call(token, '/pay', 'POST', { method }),
   askReturn: (token: string, body: ReturnRequest) => call(token, '/returns', 'POST', body),
-  testTransfer: (token: string) => call(token, '/pay/test-transfer', 'POST'),
+  /** test mode only: Squad's test bank pays our own account number, or the one Squad's page showed when given */
+  testTransfer: (token: string, accountNumber?: string) =>
+    call(token, '/pay/test-transfer', 'POST', accountNumber ? { account_number: accountNumber } : undefined),
 };

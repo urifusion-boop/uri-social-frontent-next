@@ -189,7 +189,7 @@ export default function CheckoutPage() {
           onOnDelivery={() => run(() => CheckoutService.payOnDelivery(token))}
           onTestPay={() => run(() => CheckoutService.testPay(token))}
           onPay={(method) => run(() => pay(method))}
-          onTestTransfer={() => run(() => CheckoutService.testTransfer(token))}
+          onTestTransfer={(n) => run(() => CheckoutService.testTransfer(token, n))}
           onReturn={(body) => run(() => CheckoutService.askReturn(token, body))}
           onCancel={(reason) => run(() => CheckoutService.cancel(token, reason))}
           errors={problem?.fields ?? NO_ERRORS}
