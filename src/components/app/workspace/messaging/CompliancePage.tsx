@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -180,9 +180,13 @@ export default function CompliancePage({
   // The open case, kept while it moves between tabs after an answer.
   const [held, setHeld] = useState<OrderCase | null>(null);
 
+  // Only the newest answer counts: a slow, older reply never overwrites the list for the tab you're on now.
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const mine = ++latest.current;
     OrdersService.cases({ state, type: type || undefined, q: q.trim() || undefined })
       .then((r) => {
+        if (mine !== latest.current) return;
         setRows(r.cases);
         setCounts(r.counts);
         setByType(r.by_type);
@@ -1125,7 +1129,9 @@ function CasePanel({
               >
                 {c.reason && (
                   <div>
-                    <span style={{ color: MSG_MUTED }}>{c.type === 'cancel' || c.type === 'return' ? 'Customer said: ' : 'Reason: '}</span>
+                    <span style={{ color: MSG_MUTED }}>
+                      {c.type === 'cancel' || c.type === 'return' ? 'Customer said: ' : 'Reason: '}
+                    </span>
                     {c.reason}
                   </div>
                 )}
