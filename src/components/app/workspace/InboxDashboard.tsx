@@ -14,6 +14,8 @@ import {
   type WhatsAppContacts,
   type PickedPicture,
   type SuggestionPicture,
+  type InboxTalking,
+  type InboxTeamTopic,
 } from '@/src/api/InboxService';
 import { INITIAL_CHANNEL_CONNECTIONS, channelsFromApi, type ChannelConnection } from './InboxConnectionsPage';
 import { InboxPersonalityPage } from './personality/InboxPersonalityPage';
@@ -43,6 +45,7 @@ import { PlatformBadge, PLATFORM_LABEL } from './messaging/platform';
 import { tagLook } from './messaging/SettingsPage';
 import {
   Check,
+  Sparkles,
   ChevronDown,
   Filter,
   List,
@@ -349,6 +352,8 @@ interface Conversation {
   /** why Jane stays out of this chat: its label, or who the brand lets her reply to */
   janeOff?: { code: string; label: string; text: string; auto?: boolean };
   labelSuggestion?: { label: string; why: string };
+  /** what people on the team are handling for this customer */
+  teamTopics?: InboxTeamTopic[];
   /** the column a person moved this chat to; without one, Uri picks it */
   savedQueue?: QueueKey;
   lastDirection?: string;
@@ -474,6 +479,24 @@ function buildGroups(items: Conversation[], mode: GroupMode): ConversationGroup[
 
 // ─── Small shared style helpers ─────────────────────────────────────────────
 const FONT = "'Urbanist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+
+/** "Jane is answering", "A person is in this chat · Jane back at 3:40pm"...: one short line for the chat header. */
+function talkingLine(t: InboxTalking | null | undefined): { text: string; dot: string } | null {
+  if (!t) return null;
+  if (t.by === 'jane') return { text: 'Jane is answering', dot: '#16A34A' };
+  if (t.by === 'person') {
+    const until = t.until ? new Date(t.until) : null;
+    if (until && until.getTime() <= Date.now()) return { text: 'Jane can answer again', dot: '#16A34A' };
+    const at = until ? fmtClock(`${until.getHours()}:${until.getMinutes()}`) : '';
+    return {
+      text: t.why.startsWith('Assigned')
+        ? 'Assigned to a team member'
+        : `A person is in this chat${at ? ` · Jane back at ${at}` : ''}`,
+      dot: '#D97706',
+    };
+  }
+  return { text: `Jane is off${t.why ? `: ${t.why.charAt(0).toLowerCase()}${t.why.slice(1)}` : ''}`, dot: '#A39BA8' };
+}
 
 // "18:00" → "6pm", "09:30" → "9:30am": the business's own clock time, as people say it.
 function fmtClock(t: string): string {
@@ -659,6 +682,7 @@ function toConversation(dto: InboxConversationDTO): Conversation {
     tags: dto.tags ?? [],
     janeOff: dto.jane_off ?? undefined,
     labelSuggestion: dto.label_suggestion ?? undefined,
+    teamTopics: dto.team_topics ?? [],
     savedQueue: (dto.queue as QueueKey) || undefined,
     messages: dto.kind === 'dm' ? [] : undefined,
     comments: dto.kind === 'comment' ? [] : undefined,
@@ -1277,6 +1301,11 @@ export default function InboxDashboard({
   const [sendError, setSendError] = useState('');
   const [sending, setSending] = useState(false);
   const [loadedThreads, setLoadedThreads] = useState<Record<string, boolean>>({});
+  // Who is answering each opened chat, from the same rules Jane's replies follow.
+  const [talkingFor, setTalkingFor] = useState<Record<string, InboxTalking | null>>({});
+  // Topics marked done here, until the chat list catches up.
+  const [topicOverrides, setTopicOverrides] = useState<Record<string, InboxTeamTopic[]>>({});
+  const [topicBusy, setTopicBusy] = useState('');
 
   // Real connections, so the page cannot show a channel nobody connected.
   const loadChannels = useCallback(async () => {
@@ -1350,8 +1379,9 @@ export default function InboxDashboard({
     let cancelled = false;
     (async () => {
       try {
-        const rows = await InboxService.listMessages(selectedId);
+        const { messages: rows, talking } = await InboxService.getThread(selectedId);
         if (cancelled) return;
+        setTalkingFor((prev) => ({ ...prev, [selectedId]: talking }));
         const conv = baseConversations.find((c) => c.id === selectedId);
         if (conv?.type === 'comment') {
           setCommentOverrides((prev) => ({ ...prev, [selectedId]: rows.map(toThreadComment) }));
@@ -2007,8 +2037,33 @@ export default function InboxDashboard({
         return copy;
       });
       await refreshConversations();
+      const id = selectedId;
+      InboxService.getThread(id)
+        .then(({ talking }) => setTalkingFor((prev) => ({ ...prev, [id]: talking })))
+        .catch(() => undefined);
     } catch {
       setAgentError("Couldn't hand this back to Jane. Try again.");
+    }
+  }
+
+  async function markTopicDone(topicId: string) {
+    if (!selectedId) return;
+    const id = selectedId;
+    setAgentError('');
+    setTopicBusy(topicId);
+    try {
+      const left = await InboxService.markTeamTopicDone(id, topicId);
+      setTopicOverrides((prev) => ({ ...prev, [id]: left }));
+      await refreshConversations();
+      setTopicOverrides((prev) => {
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+    } catch {
+      setAgentError("Couldn't mark that done. Try again.");
+    } finally {
+      setTopicBusy('');
     }
   }
 
@@ -3395,6 +3450,15 @@ export default function InboxDashboard({
   );
 
   const agentInfo = selectedConv.agent;
+  const teamTopics = topicOverrides[selectedConv.id] ?? selectedConv.teamTopics ?? [];
+  const talking = talkingFor[selectedConv.id];
+  const talk = talkingLine(talking);
+  const talkChip = talk ? (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+      <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: talk.dot, flexShrink: 0 }} />
+      {talk.text}
+    </span>
+  ) : null;
   const cid = selectedConv.id;
   const noticeIds = {
     blocked: `blocked:${cid}:${selectedConv.aiBlocked?.code ?? ''}:${selectedConv.aiBlocked?.reason ?? ''}`,
@@ -3448,6 +3512,25 @@ export default function InboxDashboard({
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 260px', minWidth: 0, display: 'flex' }}>{orderStrip}</div>
+        {talkChip && (
+          <span
+            title={talking?.why || 'Jane answers new messages in this chat'}
+            style={{ ...barChip, cursor: 'default', color: '#4A4250', whiteSpace: 'nowrap' }}
+          >
+            {talkChip}
+          </span>
+        )}
+        {talking?.by === 'person' && (
+          <button
+            type="button"
+            onClick={handBackToJane}
+            title="Jane answers the customer's next message, without waiting for the step-back time"
+            style={{ ...barChip, color: '#AD1457', borderColor: 'rgba(194,24,91,.3)', whiteSpace: 'nowrap' }}
+          >
+            <Sparkles size={12} />
+            Let Jane continue
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setLabelOpen((o) => !o)}
@@ -4351,6 +4434,92 @@ export default function InboxDashboard({
         since={selectedConv.contactSince ?? null}
       />
       <div style={{ height: 1, background: '#F1EBEE', margin: '14px 0' }} />
+      {teamTopics.length > 0 && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span style={detailsLabel}>With your team</span>
+            <span style={{ fontSize: 11.5, color: '#6D6572' }}>{teamTopics.length} open</span>
+          </div>
+          <div style={{ fontSize: 11.5, color: '#6D6572', marginTop: 4, lineHeight: 1.45 }}>
+            Jane keeps the rest of the chat going and tells the customer these are with you.
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            {teamTopics.map((topic) => {
+              const replied = topic.status === 'team_replied';
+              const said = topic.team_said[topic.team_said.length - 1]?.text ?? '';
+              return (
+                <div
+                  key={topic.id}
+                  style={{ border: '1px solid #F1EBEE', borderRadius: 9, padding: '9px 10px', background: '#FCFAFB' }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#2A2230', lineHeight: 1.35 }}>
+                    {topic.title}
+                  </div>
+                  {topic.summary && (
+                    <div style={{ fontSize: 11.5, color: '#4A4250', marginTop: 4, lineHeight: 1.45 }}>
+                      {topic.summary}
+                    </div>
+                  )}
+                  {said && (
+                    <div style={{ fontSize: 11.5, color: '#6D6572', marginTop: 5, lineHeight: 1.45 }}>
+                      <strong style={{ fontWeight: 600, color: '#4A4250' }}>Team said:</strong> “{said}”
+                    </div>
+                  )}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      marginTop: 8,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        padding: '2px 7px',
+                        borderRadius: 6,
+                        whiteSpace: 'nowrap',
+                        background: replied ? '#E7F7EE' : '#FFF4E5',
+                        color: replied ? '#15803D' : '#B45309',
+                      }}
+                    >
+                      {replied ? 'You replied' : 'Waiting for you'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={topicBusy === topic.id}
+                      onClick={() => markTopicDone(topic.id)}
+                      title="Settled: Jane stops telling the customer the team has it"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        border: '1px solid #ECE6EA',
+                        background: '#fff',
+                        borderRadius: 7,
+                        padding: '3px 8px',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        fontFamily: FONT,
+                        color: '#2A2230',
+                        whiteSpace: 'nowrap',
+                        cursor: topicBusy === topic.id ? 'default' : 'pointer',
+                        opacity: topicBusy === topic.id ? 0.6 : 1,
+                      }}
+                    >
+                      <Check size={13} />
+                      {topicBusy === topic.id ? 'Saving…' : 'Mark done'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}{' '}
+          </div>
+          <div style={{ height: 1, background: '#F1EBEE', margin: '14px 0' }} />
+        </>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={detailsLabel}>Status</span>
         <select
