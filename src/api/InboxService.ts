@@ -50,6 +50,27 @@ export interface InboxConversationDTO {
   situation?: string;
   situation_label?: string;
   voice_name?: string;
+  /** What people on the team are handling for this customer, oldest first. */
+  team_topics?: InboxTeamTopic[];
+}
+
+export interface InboxTeamTopic {
+  id: string;
+  title: string;
+  summary: string;
+  /** with_team: nobody has answered it yet; team_replied: someone on the team has */
+  status: 'with_team' | 'team_replied' | string;
+  opened_at?: string | null;
+  last_at?: string | null;
+  team_said: { text: string; at?: string | null }[];
+}
+
+/** Who is answering this chat right now, by the same rules Jane's replies follow. */
+export interface InboxTalking {
+  by: 'jane' | 'person' | 'off';
+  /** when a person is in the chat: when Jane picks it up again if nobody writes */
+  until: string | null;
+  why: string;
 }
 
 export interface InboxSuggestionDTO {
@@ -109,6 +130,7 @@ export type InboxAgentView = Pick<
   | 'situation'
   | 'situation_label'
   | 'voice_name'
+  | 'team_topics'
 >;
 
 export interface InboxFixedReply {
@@ -129,6 +151,8 @@ export interface InboxAgentSettings {
     day_hours?: Record<string, { open: string; close: string }>;
   };
   alert_emails: string[];
+  /** after someone on the team replies, how long Jane stays out of the chat (5 to 1440) */
+  step_back_minutes?: number;
   /** sent once when a DM arrives outside business hours */
   away_message?: InboxFixedReply;
   /** sent once on the first message from someone who came from an ad */
@@ -202,19 +226,29 @@ const listConversations = async (params?: {
   return r.data?.conversations ?? [];
 };
 
-const listMessages = async (conversationId: string): Promise<InboxMessageDTO[]> => {
+const listMessages = async (conversationId: string): Promise<InboxMessageDTO[]> =>
+  (await getThread(conversationId)).messages;
+
+/** One chat's messages, and who is answering it right now. */
+const getThread = async (
+  conversationId: string
+): Promise<{ messages: InboxMessageDTO[]; talking: InboxTalking | null }> => {
   const client = UriHttpClient.getClient();
   const r = await client.get(`/inbox/conversations/${conversationId}/messages`);
   const messages: InboxMessageDTO[] = r.data?.messages ?? [];
+  const talking: InboxTalking | null = r.data?.talking ?? null;
   // A customer's file comes back as a signed link on the API itself; <img> and <video> need it in full.
   const base = (client.defaults.baseURL || '').replace(/\/$/, '');
-  return messages.map((m) => ({
-    ...m,
-    attachments: (m.attachments || []).map((a) => ({
-      ...a,
-      url: a.url && a.url.startsWith('/') ? base + a.url : a.url,
+  return {
+    talking,
+    messages: messages.map((m) => ({
+      ...m,
+      attachments: (m.attachments || []).map((a) => ({
+        ...a,
+        url: a.url && a.url.startsWith('/') ? base + a.url : a.url,
+      })),
     })),
-  }));
+  };
 };
 
 // idempotencyKey is generated per composer submission, not per retry, so a
@@ -228,6 +262,15 @@ const answerLabelSuggestion = async (conversationId: string, accept: boolean): P
     accept,
   });
   return res.data;
+};
+
+/** Someone on the team settled one thing they were handling; returns what is still open. */
+const markTeamTopicDone = async (conversationId: string, topicId: string): Promise<InboxTeamTopic[]> => {
+  const res = await UriHttpClient.getClient().post(
+    `/inbox/conversations/${conversationId}/team-topics/${topicId}/done`,
+    {}
+  );
+  return res.data?.team_topics ?? [];
 };
 
 const handBack = async (conversationId: string): Promise<void> => {
@@ -829,6 +872,8 @@ export const InboxService = {
   sendWhatsAppTemplate,
   listConversations,
   listMessages,
+  getThread,
+  markTeamTopicDone,
   sendReply,
   listCatalogPictures,
   uploadTeamPhoto,

@@ -66,6 +66,18 @@ const DAY_NAMES: Record<string, string> = {
   Sun: 'Sunday',
 };
 // Always sent to a person, whatever the settings (the agent's own exclusions).
+// After someone on the team replies, how long Jane stays out of that chat (the backend allows 5 to 1440).
+const STEP_BACK_CHOICES: [number, string][] = [
+  [5, '5 minutes'],
+  [15, '15 minutes'],
+  [30, '30 minutes'],
+  [60, '1 hour'],
+  [120, '2 hours'],
+  [240, '4 hours'],
+  [720, '12 hours'],
+  [1440, '24 hours'],
+];
+
 const NEVER_AUTOMATED = ['Payment disputes', 'Refunds', 'Safety concerns', 'Legal threats', 'Ambiguous stock or price'];
 
 /** Turning a channel on turns auto-replies on; turning the last one off turns them off. */
@@ -395,6 +407,40 @@ export default function AutomationsPage({ isMobile }: { isMobile: boolean }) {
             style={{ width: '100%', accentColor: '#E0156B', marginTop: 6 }}
           />
           <Muted>Below this, a reply is drafted for you to check instead of sent.</Muted>
+          <div
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 16 }}
+          >
+            <Label>When your team replies, Jane steps back for</Label>
+            <select
+              aria-label="How long Jane steps back after your team replies"
+              value={draft.step_back_minutes ?? 30}
+              onChange={(e) => setDraft({ ...draft, step_back_minutes: Number(e.target.value) })}
+              style={{
+                border: '1px solid #ECE6EA',
+                borderRadius: 7,
+                padding: '5px 8px',
+                fontSize: 12.5,
+                fontWeight: 600,
+                fontFamily: 'inherit',
+                color: '#2A2230',
+                background: '#fff',
+                flexShrink: 0,
+              }}
+            >
+              {STEP_BACK_CHOICES.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+              {!STEP_BACK_CHOICES.some(([v]) => v === (draft.step_back_minutes ?? 30)) && (
+                <option value={draft.step_back_minutes}>{draft.step_back_minutes} minutes</option>
+              )}
+            </select>
+          </div>
+          <Muted>
+            She stays out of that chat while you&apos;re talking, then picks it up again by herself. Let Jane continue
+            in the chat hands it back sooner.
+          </Muted>
           <Label style={{ marginTop: 16 }}>Always sent to you, never automated</Label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
             {NEVER_AUTOMATED.map((t) => (
