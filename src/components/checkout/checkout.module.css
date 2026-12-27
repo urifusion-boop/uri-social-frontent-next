@@ -312,6 +312,21 @@
   background: #fdecea;
   color: #8c1d17;
 }
+.route {
+  margin: -4px 0 6px;
+  color: var(--mute);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.price {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.price b {
+  white-space: nowrap;
+}
 .box {
   margin-bottom: 8px;
   padding: 12px 14px;
