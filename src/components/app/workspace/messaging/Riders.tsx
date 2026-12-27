@@ -101,8 +101,11 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
         </span>
       </div>
       <Muted style={{ marginTop: 3 }}>
-        When an order is packed, book a rider from the order. It’s paid from your delivery balance
-        {wallet ? `: Chowdeck’s price plus ${wallet.margin_pct}%` : ''}. The customer gets the tracking link and a code.
+        Customers pay delivery by distance: once they type their address on the order page, they see the price from your
+        pickup address to theirs{wallet ? `, Chowdeck’s price plus ${wallet.margin_pct}%` : ''}, added to their total.
+        The rider is paid from your delivery balance priced the same way when it’s booked, so delivery about breaks even
+        for you. Any delivery fee you typed in Business details isn’t used. The customer gets the tracking link and a
+        code.
       </Muted>
       {saved.enabled && !open && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 12.5 }}>

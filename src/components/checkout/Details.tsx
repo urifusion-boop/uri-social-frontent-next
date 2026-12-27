@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { Checkout, CheckoutDetails, UpdateWay } from '@/src/api/CheckoutService';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { Checkout, CheckoutDetails, CheckoutProblem, DeliveryPrice, UpdateWay } from '@/src/api/CheckoutService';
 import { money } from './shared';
 import s from './checkout.module.css';
 
@@ -9,12 +9,15 @@ export function Details({
   errors: found,
   onBack,
   onSave,
+  onPrice,
 }: {
   order: Checkout;
   busy: boolean;
   errors: Record<string, string>;
   onBack: () => void;
   onSave: (details: CheckoutDetails) => void;
+  /** Delivery priced by distance: what delivery to this address costs. Kept stable by the page. */
+  onPrice: (address: string) => Promise<DeliveryPrice>;
 }) {
   const options = order.delivery_options;
   // Details typed on another phone arrive hidden, so they are never put back into the boxes.
@@ -36,6 +39,59 @@ export function Details({
     email: 'Email',
   };
   const times = options.find((o) => o.method === 'pickup')?.times ?? [];
+
+  // Delivery through Chowdeck: priced from the shop's pickup point to the address being typed, a moment after typing stops.
+  const deliver = options.find((o) => o.method === 'delivery');
+  const byDistance = !!deliver?.by_distance;
+  const tidy = (a: string) => a.replace(/\s+/g, ' ').trim();
+  const [quote, setQuote] = useState<
+    { state: 'idle' | 'checking' | 'bad'; message?: string } | ({ state: 'ok' } & DeliveryPrice)
+  >(() =>
+    byDistance && deliver?.fee && d.address
+      ? { state: 'ok', price: deliver.fee, from: deliver.from ?? '', to: tidy(d.address) }
+      : { state: 'idle' }
+  );
+  const priced = useRef(quote.state === 'ok' ? quote.to.toLowerCase() : '');
+  useEffect(() => {
+    if (!byDistance || d.method !== 'delivery') return;
+    const address = tidy(d.address);
+    if (address.length < 8) {
+      priced.current = '';
+      setQuote({ state: 'idle' });
+      return;
+    }
+    if (address.toLowerCase() === priced.current) return;
+    let live = true;
+    const wait = setTimeout(() => {
+      setQuote({ state: 'checking' });
+      onPrice(address).then(
+        (q) => {
+          if (!live) return;
+          priced.current = address.toLowerCase();
+          setQuote({ state: 'ok', ...q });
+        },
+        (e) => {
+          if (!live) return;
+          setQuote({
+            state: 'bad',
+            message: e instanceof CheckoutProblem ? e.message : 'We couldn’t get the delivery price. Try again.',
+          });
+        }
+      );
+    }, 900);
+    return () => {
+      live = false;
+      clearTimeout(wait);
+    };
+  }, [byDistance, d.method, d.address, onPrice]);
+  const deliveryPrice = (fee: number) =>
+    byDistance
+      ? quote.state === 'ok'
+        ? money(quote.price, order.currency)
+        : 'By distance'
+      : fee
+        ? money(fee, order.currency)
+        : '';
 
   // A warning goes as soon as its box is being fixed; saving again checks it afresh.
   const [errors, setErrors] = useState(found);
@@ -108,7 +164,7 @@ export function Details({
                     {o.method === 'pickup' ? o.where : [o.time, o.fees].filter(Boolean).join('\n') || o.areas}
                   </small>
                 </span>
-                <b>{o.method === 'pickup' ? 'Free' : o.fee ? money(o.fee, order.currency) : ''}</b>
+                <b>{o.method === 'pickup' ? 'Free' : deliveryPrice(o.fee)}</b>
               </button>
             ))}
             {errors.method && <span className={s.bad}>{errors.method}</span>}
@@ -141,6 +197,23 @@ export function Details({
               maxLength: 300,
               placeholder: 'House number, street, area and city',
             })}
+            {byDistance && (
+              <div className={s.box} aria-live="polite" data-testid="delivery-price">
+                <div className={s.price}>
+                  <b>Delivery fee</b>
+                  {quote.state === 'ok' && <b>{money(quote.price, order.currency)}</b>}
+                </div>
+                <small>
+                  {quote.state === 'ok'
+                    ? `From ${quote.from} to ${quote.to}`
+                    : quote.state === 'checking'
+                      ? 'Checking the delivery price…'
+                      : quote.state === 'bad'
+                        ? quote.message
+                        : `Worked out from ${deliver?.from || 'the shop'} to your address. Type your address to see it.`}
+                </small>
+              </div>
+            )}
             {box('landmark', 'Landmark (optional)', { maxLength: 300, placeholder: 'Beside the blue gate' })}
             {options.length === 1 && (options[0].areas || options[0].fees || options[0].time) && (
               <div className={s.box}>

@@ -17,6 +17,7 @@ const STEPS: Step[] = ['bag', 'details', 'review'];
 export default function CheckoutPage() {
   // Coming back from paying, the payment page can glue its own reference onto the link.
   const token = (useSearchParams()?.get('t') ?? '').split(/[^\w-]/)[0];
+  const price = useCallback((address: string) => CheckoutService.deliveryPrice(token, address), [token]);
   const [order, setOrder] = useState<Checkout | null>(null);
   const [step, setStep] = useState<Step>('bag');
   const [busy, setBusy] = useState(false);
@@ -178,6 +179,7 @@ export default function CheckoutPage() {
           errors={problem?.fields ?? NO_ERRORS}
           onBack={() => go('bag')}
           onSave={(d: CheckoutDetails) => run(() => CheckoutService.saveDetails(token, d), 'review')}
+          onPrice={price}
         />
       ) : !order.editable ? (
         <Placed
