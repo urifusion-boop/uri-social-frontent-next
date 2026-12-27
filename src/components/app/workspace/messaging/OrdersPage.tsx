@@ -954,7 +954,7 @@ export function OrderDetail({
             )}
             {order.fees_total > 0 && <Row label="Fees and delivery">{major(order.fees_total, cur)}</Row>}
             {(order.payment_fee ?? 0) > 0 && (
-              <Row label="Payment fee, paid by the customer">{major(order.payment_fee ?? 0, cur)}</Row>
+              <Row label="Processing fee, paid by the customer">{major(order.payment_fee ?? 0, cur)}</Row>
             )}
             <Row label="Total">
               <b>{major(order.total, cur)}</b>
