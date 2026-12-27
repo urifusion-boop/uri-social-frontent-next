@@ -1,49 +1,12 @@
-import { Checkout, OnlineMethod, PayMethod, ReturnRequest, Rider } from '@/src/api/CheckoutService';
+import { Checkout, OnlineMethod, ReturnRequest, Rider } from '@/src/api/CheckoutService';
 import { PayOnline } from './PayOnline';
 import { Cancel } from './Cancel';
 import { Received } from './Received';
 import { Returns } from './Returns';
-import { CopyRow, Items, Row, Totals, money, when } from './shared';
+import { Items, Row, Totals, money, when } from './shared';
 import s from './checkout.module.css';
 
 const ORDER_IN_CHAT = 'You can close this page and go back to your chat. This link keeps showing your order.';
-
-const TITLE: Record<PayMethod['type'], string> = {
-  bank: 'Bank transfer',
-  link: 'Pay online',
-  mobile: 'Mobile money',
-  cash: 'Cash or POS',
-  other: 'Other ways to pay',
-};
-
-function Method({ m }: { m: PayMethod }) {
-  const title = m.type === 'other' && m.name ? m.name : m.type === 'mobile' && m.provider ? m.provider : TITLE[m.type];
-  return (
-    <div className={s.box}>
-      <b>{title}</b>
-      {m.type === 'bank' && (
-        <>
-          <CopyRow label="account number" value={m.account_number ?? ''} />
-          <small>{[m.bank_name, m.account_name, m.extra].filter(Boolean).join('\n')}</small>
-        </>
-      )}
-      {m.type === 'mobile' && (
-        <>
-          <CopyRow label="number" value={m.number ?? ''} />
-          <small>{m.account_name}</small>
-        </>
-      )}
-      {m.type === 'link' && (
-        <small>
-          <a className={s.link} href={m.url} target="_blank" rel="noopener noreferrer">
-            {m.provider ? `Pay with ${m.provider}` : 'Open the payment page'}
-          </a>
-        </small>
-      )}
-      {(m.type === 'cash' || m.type === 'other') && <small>{[m.when, m.details].filter(Boolean).join('\n')}</small>}
-    </div>
-  );
-}
 
 function RiderCard({ rider: r }: { rider: Rider }) {
   return (
@@ -75,8 +38,6 @@ export function Placed({
   token,
   busy,
   onAddDetails,
-  onPaid,
-  onOnDelivery,
   onTestPay,
   onPay,
   onTestTransfer,
@@ -89,8 +50,6 @@ export function Placed({
   token: string;
   busy: boolean;
   onAddDetails: () => void;
-  onPaid: () => void;
-  onOnDelivery: () => void;
   onTestPay: () => void;
   onPay: (method: OnlineMethod) => void;
   onTestTransfer: (accountNumber?: string) => Promise<boolean>;
@@ -223,9 +182,9 @@ export function Placed({
                     transfer.
                   </p>
                 )}
-                {pay.state === 'shop_sends' && (
+                {(pay.state === 'unavailable' || pay.state === 'shop_sends') && (
                   <p className={s.note} style={{ background: '#fdf5f8' }}>
-                    {order.shop.name} will send the payment details in the chat.
+                    {order.shop.name} can’t take payments here yet. Ask in the chat and they’ll let you know.
                   </p>
                 )}
                 {pay.online && (
@@ -237,29 +196,7 @@ export function Placed({
                     onTestTransfer={onTestTransfer}
                   />
                 )}
-                {pay.online && pay.methods.length > 0 && <p className={s.mute}>Or pay {order.shop.name} directly:</p>}
-                {pay.methods.map((m, i) => (
-                  <Method key={i} m={m} />
-                ))}
-                {pay.note && (
-                  <p className={s.mute}>
-                    <b>Note from {order.shop.name}:</b> {pay.note}
-                  </p>
-                )}
-                {pay.reference && pay.methods.some((m) => m.type === 'bank' || m.type === 'mobile') && (
-                  <p className={s.mute}>
-                    Put <b>{pay.reference}</b> in the transfer note so the shop can find it.
-                  </p>
-                )}
-                {pay.state === 'ready' && pay.on_delivery && (
-                  <>
-                    {(pay.online || pay.methods.length > 0 || pay.note) && <p className={s.mute}>Or:</p>}
-                    <button type="button" className={s.second} disabled={busy} onClick={onOnDelivery}>
-                      {pay.on_delivery === 'pickup' ? 'Pay when I pick it up' : 'Pay when it arrives'}
-                    </button>
-                  </>
-                )}
-                {order.payment_due_at && pay.state !== 'claimed' && pay.state !== 'test' && (
+                {order.payment_due_at && pay.state === 'ready' && (
                   <p className={s.mute}>Pay by {when(order.payment_due_at)} or the order closes.</p>
                 )}
               </>
@@ -317,20 +254,11 @@ export function Placed({
         </p>
         <Cancel order={order} busy={busy} onCancel={onCancel} />
       </div>
-      {(order.details_editable ||
-        (pay?.state === 'ready' &&
-          order.due_amount > 0 &&
-          (pay.methods.length > 0 || (!pay.online && !!pay.note)))) && (
+      {order.details_editable && (
         <div className={s.foot}>
-          {order.details_editable ? (
-            <button type="button" className={s.cta} onClick={onAddDetails}>
-              {order.needs_address ? 'Add my address' : 'Add my details'}
-            </button>
-          ) : (
-            <button type="button" className={pay?.online ? s.second : s.cta} disabled={busy} onClick={onPaid}>
-              {pay?.online ? `I’ve paid ${order.shop.name} directly` : 'I’ve sent the payment'}
-            </button>
-          )}
+          <button type="button" className={s.cta} onClick={onAddDetails}>
+            {order.needs_address ? 'Add my address' : 'Add my details'}
+          </button>
         </div>
       )}
     </>

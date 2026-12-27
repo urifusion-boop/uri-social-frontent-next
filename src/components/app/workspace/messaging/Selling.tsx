@@ -141,13 +141,6 @@ export default function Selling({ isMobile }: { isMobile: boolean }) {
             on: saved.fees_on_customer,
             set: (on: boolean) => ({ fees_on_customer: on }),
           },
-          {
-            key: 'on_delivery',
-            title: 'Pay on delivery',
-            note: 'Customers pay your own rider, or pay when they pick it up. Chowdeck riders don’t collect money.',
-            on: saved.on_delivery,
-            set: (on: boolean) => ({ on_delivery: on }),
-          },
         ].map((row) => (
           <div key={row.key} style={line}>
             <div style={{ flex: 1, minWidth: 0 }}>
