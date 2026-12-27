@@ -123,6 +123,12 @@ test('a shop with Squad: pay online only, nothing else', async ({ page }) => {
   await expect(page.getByRole('button', { name: /I’ve (sent|paid)/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Pay when/ })).toHaveCount(0);
   await expect(page.getByText(/or the order closes/)).toBeVisible();
+  // The processing fee is one line in the totals: items total, processing fee, delivery fee, total
+  const rows = await page.locator('h2:has-text("Items") ~ div').last().innerText();
+  expect(rows.replace(/\s+/g, ' ')).toMatch(
+    /Items total ₦45,000 Processing fee ₦1,454 Delivery fee ₦1,700 Total ₦48,154/
+  );
+  await expect(page.getByText('Payment fee')).toHaveCount(0);
   await noSidewaysScroll(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/squad-ready.png`, fullPage: true });
 });
