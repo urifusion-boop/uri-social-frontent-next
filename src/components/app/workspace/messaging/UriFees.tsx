@@ -72,7 +72,6 @@ export default function UriFees({ isMobile }: { isMobile: boolean }) {
       setNext(page.next);
     });
   const lines = [...fees.lines, ...older];
-  const owed = fees.balance > 0;
 
   return (
     <div style={{ border: '1px solid #EFE8EC', borderRadius: 10, padding: isMobile ? 10 : 12, marginTop: 10 }}>
@@ -92,29 +91,9 @@ export default function UriFees({ isMobile }: { isMobile: boolean }) {
           </Btn>
         )}
       </div>
-      {fees.paused && fees.direct ? (
-        <div
-          role="status"
-          style={{
-            background: '#FFF4E5',
-            color: '#6F4100',
-            borderRadius: 8,
-            padding: 10,
-            fontSize: 12.5,
-            marginTop: 8,
-          }}
-        >
-          Customers don’t see your own bank details until this is paid.
-        </div>
-      ) : (
-        <Muted style={{ marginTop: 3 }}>
-          2% of the items on each sale from your chats or order page, at most ₦2,000. Given back on refunds.
-          {fees.direct &&
-            (owed && fees.pause_at
-              ? ` Pay before ${when(fees.pause_at)}, or before it reaches ${cash(fees.limit)}, to keep showing customers your own bank details.`
-              : ` If you owe ${cash(fees.limit)}, or a fee is ${fees.days} days old, customers stop seeing your own bank details until it’s paid.`)}
-        </Muted>
-      )}
+      <Muted style={{ marginTop: 3 }}>
+        2% of the items on each sale from your chats or order page, at most ₦2,000. Given back on refunds.
+      </Muted>
       {lines.length > 0 && (
         <button
           type="button"

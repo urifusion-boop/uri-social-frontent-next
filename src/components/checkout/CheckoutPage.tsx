@@ -185,8 +185,6 @@ export default function CheckoutPage() {
           token={token}
           busy={busy}
           onAddDetails={() => go('details')}
-          onPaid={() => run(() => CheckoutService.paymentSent(token))}
-          onOnDelivery={() => run(() => CheckoutService.payOnDelivery(token))}
           onTestPay={() => run(() => CheckoutService.testPay(token))}
           onPay={(method) => run(() => pay(method))}
           onTestTransfer={(n) => run(() => CheckoutService.testTransfer(token, n))}

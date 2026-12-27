@@ -141,9 +141,14 @@ export interface Checkout {
   needs_address: boolean;
   returns: string;
   pay: {
-    state: 'ready' | 'claimed' | 'shop_sends' | 'shop_first' | 'on_delivery' | 'test';
-    /** may be paid when it's handed over: "delivery" or "pickup", empty when not */
+    /**
+     * Customers pay only through Squad. "unavailable": the shop hasn't set Squad up yet. "claimed", "on_delivery" and
+     * "shop_sends" only come from orders made before paying the shop directly and paying on delivery were taken away.
+     */
+    state: 'ready' | 'unavailable' | 'claimed' | 'shop_sends' | 'shop_first' | 'on_delivery' | 'test';
+    /** set only on an order that chose to pay on delivery before it was taken away */
     on_delivery?: '' | 'delivery' | 'pickup';
+    /** always empty now: customers are never given a shop's own account */
     methods: PayMethod[];
     note: string;
     reference: string;
@@ -291,8 +296,6 @@ export const CheckoutService = {
     call(token, '/lines', 'PATCH', { lines: [{ id, ...change }] }),
   saveDetails: (token: string, details: CheckoutDetails) => call(token, '/details', 'PUT', details),
   place: (token: string, expectedTotal: number) => call(token, '/place', 'POST', { expected_total: expectedTotal }),
-  paymentSent: (token: string) => call(token, '/payment-sent', 'POST'),
-  payOnDelivery: (token: string) => call(token, '/pay-on-delivery', 'POST'),
   testPay: (token: string) => call(token, '/test-pay', 'POST'),
   pay: (token: string, method: OnlineMethod) => call(token, '/pay', 'POST', { method }),
   askReturn: (token: string, body: ReturnRequest) => call(token, '/returns', 'POST', body),
