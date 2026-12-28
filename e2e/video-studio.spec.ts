@@ -55,6 +55,11 @@ async function setup(page: Page, { clips = [] as object[], refuseClip = false } 
     );
     localStorage.setItem('@URI@ACTIVE_BRAND_ID', 'brnd_personal_u_test');
   });
+  // Anything not mocked below must not reach the real API: with a fake token it answers 403 and the app signs out.
+  await page.route('https://api-social-dev.urisocial.com/**', (r) =>
+    r.fulfill({ status: 404, json: { detail: 'Not mocked' } })
+  );
+  await page.route('**/brand-profile', (r) => r.fulfill(ok({ brand_name: 'Test Brand', onboarding_completed: true })));
   await page.route('**/connections', (r) =>
     r.fulfill(ok({ connections: {}, connected_platforms: [], total_connections: 0 }))
   );
@@ -73,7 +78,17 @@ async function setup(page: Page, { clips = [] as object[], refuseClip = false } 
       if (path === '/assets') return r.fulfill(ok({ assets }));
       return r.fulfill(ok({ clips: list }));
     }
-    if (path === '/upload') return r.fulfill(ok({ kind: 'image', url: 'https://fake-cdn.test/photo.png' }));
+    if (path === '/upload') {
+      // Like the real backend: a request without a multipart part named "file" is refused with FastAPI's 422.
+      const type = request.headers()['content-type'] ?? '';
+      const raw = request.postDataBuffer()?.toString('latin1') ?? '';
+      if (!type.startsWith('multipart/form-data') || !/name="file"; filename="/.test(raw))
+        return r.fulfill({
+          status: 422,
+          json: { detail: [{ type: 'missing', loc: ['body', 'file'], msg: 'Field required', input: null }] },
+        });
+      return r.fulfill(ok({ kind: 'image', url: 'https://fake-cdn.test/photo.png' }));
+    }
     const body = request.postDataJSON();
     sent.push({ path, body, key: request.headers()['idempotency-key'] });
     if (path === '/quote')
@@ -173,7 +188,7 @@ test.describe('Video Studio', () => {
     await page.getByRole('button', { name: 'Image to video' }).click();
     await expect(page.getByRole('button', { name: /Add a photo first/ })).toBeDisabled();
     await page
-      .getByLabel('+ Add photo')
+      .getByLabel(/Add a photo/)
       .first()
       .setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('x') });
     await expect(page.getByRole('button', { name: /Confirm you can use/ })).toBeDisabled();

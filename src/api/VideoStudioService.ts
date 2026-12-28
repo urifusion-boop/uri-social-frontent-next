@@ -112,10 +112,13 @@ async function get<T>(path: string): Promise<T> {
 }
 
 async function post<T>(path: string, body: unknown, timeout = 60000, idempotencyKey?: string): Promise<T> {
-  const response = await UriHttpClient.getClient().post<UriResponse<T>>(`${base()}${path}`, body, {
-    timeout,
-    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
-  });
+  // The shared client defaults to JSON, and axios turns a FormData body sent as JSON into JSON: the file
+  // is lost and the server answers "file: field required". Files go as multipart (axios adds the boundary).
+  const headers = {
+    ...(body instanceof FormData ? { 'Content-Type': 'multipart/form-data' } : {}),
+    ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+  };
+  const response = await UriHttpClient.getClient().post<UriResponse<T>>(`${base()}${path}`, body, { timeout, headers });
   return response.data.responseData as T;
 }
 
