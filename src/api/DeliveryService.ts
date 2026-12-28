@@ -70,6 +70,22 @@ export interface DeliveryJob {
   needs_review?: boolean;
 }
 
+/** Uri booking the rider by itself: held for something to fix, trying Chowdeck again, gave up, or done. */
+export interface AutoBooking {
+  auto: {
+    state: 'waiting' | 'retrying' | 'gave_up' | 'booked' | 'packing' | 'closed' | 'shop_booked' | string;
+    /** why it is waiting: low_balance, no_address, no_phone, not_set_up */
+    problem: string;
+    tries: number;
+    most_tries: number;
+    next_at: string | null;
+    /** what Chowdeck said, when it refused */
+    error: string;
+  } | null;
+  /** kobo, only when the balance is the problem */
+  balance?: number;
+}
+
 export const LIVE_JOB: JobStatus[] = ['booking', 'preparing', 'awaiting_pickup', 'in_transit'];
 
 const http = () => UriHttpClient.getClient();
@@ -96,6 +112,8 @@ export const DeliveryService = {
       throw e;
     }
   },
+  /** where Uri's own booking of this order's rider stands; `auto` is null when Uri never tried */
+  auto: async (orderId: string): Promise<AutoBooking> => (await http().get(`/delivery/orders/${orderId}/auto`)).data,
   book: async (orderId: string): Promise<DeliveryJob> => (await http().post(`/delivery/orders/${orderId}/book`)).data,
   cancel: async (orderId: string): Promise<DeliveryJob> =>
     (await http().post(`/delivery/orders/${orderId}/cancel`, { reason: 'Cancelled by the business' })).data,
