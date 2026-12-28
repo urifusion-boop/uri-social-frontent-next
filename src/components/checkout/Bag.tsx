@@ -19,6 +19,7 @@ export function Bag({
   busy,
   onChange,
   onNext,
+  onMore,
   onCode,
   errors,
 }: {
@@ -26,6 +27,8 @@ export function Bag({
   busy: boolean;
   onChange: (id: string, change: { quantity?: number; start_at?: string }) => void;
   onNext: () => void;
+  /** opens the shop's items, to add more to this order */
+  onMore: () => void;
   onCode: (code: string) => Promise<boolean>;
   errors: Record<string, string>;
 }) {
@@ -101,6 +104,9 @@ export function Bag({
             </div>
           </div>
         ))}
+        <button type="button" className={s.more} disabled={busy} onClick={onMore}>
+          + Add more items
+        </button>
         {order.lines.length > 0 && <Code order={order} busy={busy} error={errors.code} onCode={onCode} />}
         {order.returns && (
           <>

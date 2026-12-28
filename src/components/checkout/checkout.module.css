@@ -560,3 +560,121 @@
   background: #fdf5f8;
   font-weight: 700;
 }
+
+/* the shop page: everything the shop sells */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.shopList {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.shopItem {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.shopItem:last-child {
+  border-bottom: 0;
+}
+.soldOut .shopPic,
+.soldOut .shopWhat > b,
+.soldOut .shopPrice {
+  opacity: 0.5;
+}
+.shopPic {
+  width: 92px;
+  height: 104px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--blush);
+}
+.shopWhat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.shopWhat > b {
+  font-size: 15px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.shopText {
+  margin: 0;
+  color: var(--mute);
+  font-size: 13.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.shopPrice {
+  font-weight: 700;
+}
+.optionChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+.page .optionChips button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid #ecdfe5;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.page .optionChips button.picked {
+  border-color: var(--pink);
+  background: var(--blush);
+  color: var(--pink);
+}
+.page .shopAdd {
+  margin-top: 6px;
+  min-height: 40px;
+  min-width: 96px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff !important;
+  font-weight: 700;
+}
+.shopGone {
+  margin-top: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--mute);
+}
+.more {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  border: 1.5px dashed #e6cfd9;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--pink) !important;
+  font-weight: 700;
+}
+.page .bagBar {
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 18px;
+  text-decoration: none;
+}
+.bagBar span {
+  font-weight: 600;
+}
