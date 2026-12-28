@@ -162,8 +162,9 @@ const OWNER_ORDER = {
   revisions: [],
 };
 
-async function ownerOrder(page: Page, job: object) {
+async function ownerOrder(page: Page, job: object, balance = 500000, auto: object | null = null) {
   await signedIn(page);
+  await page.route(`${API}/delivery/orders/ord_1/auto`, (r) => r.fulfill({ json: { auto, balance } }));
   await page.route(`${API}/orders?**`, (r) => r.fulfill({ json: { orders: [OWNER_ORDER], total: 1 } }));
   await page.route(`${API}/orders/ord_1`, (r) => r.fulfill({ json: OWNER_ORDER }));
   await page.route(`${API}/orders/ord_1/events`, (r) => r.fulfill({ json: { events: [] } }));
@@ -173,7 +174,7 @@ async function ownerOrder(page: Page, job: object) {
     r.fulfill({ json: { enabled: true, pickup_address: '5 Allen Avenue' } })
   );
   await page.route(`${API}/delivery/balance`, (r) =>
-    r.fulfill({ json: { balance: 500000, currency: 'NGN', margin_pct: 10, history: [] } })
+    r.fulfill({ json: { balance, currency: 'NGN', margin_pct: 10, history: [] } })
   );
   await page.route(`${API}/delivery/orders/ord_1`, (r) => r.fulfill({ json: job }));
   await page.goto('/workspace/?tab=messages&view=orders');
@@ -343,4 +344,60 @@ test('a shared link shows the rider but not their phone, and before assignment s
     assigned: false,
   });
   await expect(page.getByTestId('rider')).toContainText('A rider is being found for your order');
+});
+
+// ── When Uri couldn't book the rider ─────────────────────────────────────────
+
+async function notBooked(page: Page, auto: object, balance: number) {
+  await ownerOrder(
+    page,
+    { id: 'job_1', status: 'failed', failure: 'low_balance', price: 693000, created_at: '2026-12-28T09:19:41Z' },
+    balance,
+    auto
+  );
+}
+
+test('a low balance is explained with the rider price and a top-up for the difference', async ({ page }) => {
+  await notBooked(
+    page,
+    { state: 'waiting', problem: 'low_balance', tries: 0, most_tries: 3, next_at: '2026-12-28T09:49:41Z', error: '' },
+    351500
+  );
+  const box = page.getByRole('alert').filter({ hasText: 'Rider not booked' });
+  await expect(box).toContainText('your delivery balance is too low');
+  await expect(box).toContainText('This rider costs ₦6,930 and your balance is ₦3,515');
+  await expect(box).toContainText('Uri books the rider by itself within seconds');
+  await expect(page.getByRole('button', { name: 'Top up ₦3,415' })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/rider-low-balance.png` });
+});
+
+test('chowdeck refusing says which try it was, when the next is, and lets the shop try now', async ({ page }) => {
+  await notBooked(
+    page,
+    {
+      state: 'retrying',
+      problem: '',
+      tries: 1,
+      most_tries: 3,
+      next_at: '2026-12-28T09:30:00Z',
+      error: 'no riders nearby',
+    },
+    900000
+  );
+  const box = page.getByRole('alert').filter({ hasText: 'Chowdeck couldn’t take it' });
+  await expect(box).toContainText('try 1 of 3');
+  await expect(box).toContainText('Chowdeck said: no riders nearby');
+  await expect(box).toContainText('Uri tries again at');
+  await expect(page.getByRole('button', { name: 'Try again: get a rider price' })).toBeVisible();
+});
+
+test('after Uri gives up the shop is told and can try again', async ({ page }) => {
+  await notBooked(
+    page,
+    { state: 'gave_up', problem: '', tries: 3, most_tries: 3, next_at: null, error: 'no riders nearby' },
+    900000
+  );
+  const box = page.getByRole('alert').filter({ hasText: 'Chowdeck refused 3 times' });
+  await expect(box).toContainText('Uri has stopped trying by itself');
+  await expect(page.getByRole('button', { name: 'Try again: get a rider price' })).toBeVisible();
 });

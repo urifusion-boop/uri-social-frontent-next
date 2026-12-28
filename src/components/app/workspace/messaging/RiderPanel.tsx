@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Order } from '@/src/api/OrdersService';
-import { DeliveryService, LIVE_JOB, type DeliveryJob, type JobStatus, type Rider } from '@/src/api/DeliveryService';
+import {
+  DeliveryService,
+  LIVE_JOB,
+  type AutoBooking,
+  type DeliveryJob,
+  type JobStatus,
+  type Rider,
+} from '@/src/api/DeliveryService';
 import { money } from './catalogUi';
 import { Btn, Muted, apiError } from './ui';
 
@@ -146,6 +153,68 @@ const HIDDEN: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/** What the shop has to fix before Uri can book the rider by itself (the server's PROBLEMS). */
+const FIX: Record<string, string> = {
+  no_address: 'The order has no delivery address. Add the customer’s address on the order.',
+  no_phone: 'The customer’s phone number is missing. Add it on the order so the rider can reach them.',
+  not_set_up: 'Delivery isn’t set up. Add your pickup address in Delivery settings.',
+};
+
+function clock(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+}
+
+/**
+ * Why the rider isn't booked yet, in plain words, and what happens next. Null when there's nothing to explain.
+ * `price` is the last rider price Uri tried (kobo).
+ */
+export function whyNotBooked(a: AutoBooking | null, last: DeliveryJob | null, naira: (k: number) => string) {
+  const s = a?.auto;
+  if (s?.state === 'waiting' && s.problem === 'low_balance') {
+    const cost = last?.price;
+    return {
+      title: 'Rider not booked: your delivery balance is too low',
+      text:
+        (cost && a?.balance !== undefined
+          ? `This rider costs ${naira(cost)} and your balance is ${naira(a.balance)}. `
+          : '') + 'Top up and Uri books the rider by itself within seconds. You haven’t been charged.',
+      topUp: true,
+    };
+  }
+  if (s?.state === 'waiting' && FIX[s.problem])
+    return {
+      title: 'Rider not booked yet',
+      text: `${FIX[s.problem]} Uri books it by itself once it’s fixed.`,
+      topUp: false,
+    };
+  if (s?.state === 'retrying')
+    return {
+      title: `Chowdeck couldn’t take it (try ${s.tries} of ${s.most_tries})`,
+      text:
+        (s.error ? `Chowdeck said: ${s.error}. ` : '') +
+        `Uri tries again${s.next_at ? ` at ${clock(s.next_at)}` : ' soon'}, or book it yourself now. You haven’t been charged.`,
+      topUp: false,
+    };
+  if (s?.state === 'gave_up')
+    return {
+      title: `Rider not booked: Chowdeck refused ${s.tries} times`,
+      text:
+        (s.error ? `Chowdeck said: ${s.error}. ` : '') +
+        'Uri has stopped trying by itself. Try again below when you’re ready. You haven’t been charged.',
+      topUp: false,
+    };
+  if (last?.status === 'failed')
+    return {
+      title: 'The last booking didn’t go through',
+      text:
+        last.failure === 'low_balance'
+          ? 'Your delivery balance was too low for this rider. Top up, then book it again. You haven’t been charged.'
+          : `${last.failure ? `Chowdeck said: ${last.failure}. ` : ''}Try again below. You haven’t been charged.`,
+      topUp: last.failure === 'low_balance',
+    };
+  return null;
+}
+
 function Steps({ job }: { job: DeliveryJob }) {
   return (
     <ol
@@ -188,6 +257,7 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
   const [error, setError] = useState('');
   const [on, setOn] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
+  const [auto, setAuto] = useState<AutoBooking | null>(null);
   const paying = useRef('');
   const address = order.delivery?.address ?? '';
 
@@ -195,6 +265,9 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
     DeliveryService.job(order.id)
       .then(setJob)
       .catch(() => setJob(null));
+    DeliveryService.auto(order.id)
+      .then(setAuto)
+      .catch(() => setAuto(null));
   }, [order.id]);
   useEffect(load, [load, order.fulfilment_status]);
   useEffect(() => {
@@ -218,11 +291,13 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
     return () => window.removeEventListener('focus', loadBalance);
   }, [loadBalance]);
   const live = !!job && LIVE_JOB.includes(job.status);
+  // Uri is still trying by itself: look again, so a top-up or the next try shows the booked rider here.
+  const trying = ['waiting', 'retrying', 'packing', 'closed'].includes(auto?.auto?.state ?? '');
   useEffect(() => {
-    if (!live) return;
+    if (!live && !trying) return;
     const timer = setInterval(() => document.visibilityState === 'visible' && load(), 15000);
     return () => clearInterval(timer);
-  }, [live, load]);
+  }, [live, trying, load]);
   if (job === undefined || !address || (!on && !job)) return null;
   if (job?.status === 'success')
     return (
@@ -250,7 +325,11 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
     }
   };
   const naira = (kobo: number) => money(kobo / 100, 'NGN');
-  const short = price !== null && balance !== null && balance < price ? price - balance : 0;
+  const last = !live && job && ['failed', 'cancelled', 'rejected'].includes(job.status) ? job : null;
+  const why = live ? null : whyNotBooked(auto, last, naira);
+  // Held for a low balance: the price Uri tried is the one to top up for, without asking for it again.
+  const need = price ?? (why?.topUp && last?.price ? last.price : null);
+  const short = need !== null && balance !== null && balance < need ? need - balance : 0;
   const topUpNgn = Math.max(MIN_TOPUP_NGN, Math.ceil(short / 100));
   const topUp = () => {
     const tab = window.open('', '_blank');
@@ -267,7 +346,6 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
     });
   };
   const unpaid = order.pay_on_delivery && order.payment_status !== 'paid';
-  const last = !live && job && ['failed', 'cancelled', 'rejected'].includes(job.status) ? job : null;
 
   return (
     <div style={{ background: error ? '#FFF4E5' : '#FDF5F8', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
@@ -313,14 +391,31 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
         </>
       ) : (
         <>
-          {last && (
-            <div style={{ color: '#6F4100', marginBottom: 6 }}>
-              {last.status === 'cancelled'
-                ? `The last rider was cancelled${last.refunded ? ` and ${naira(last.refunded)} went back to your balance` : ''}.`
-                : last.status === 'rejected'
-                  ? 'Chowdeck couldn’t deliver it. Uri is checking the cost with Chowdeck.'
-                  : 'The last booking didn’t go through, and you weren’t charged.'}
+          {why ? (
+            <div
+              role="alert"
+              style={{
+                background: '#FFF4E5',
+                border: '1px solid #F6D9A8',
+                borderRadius: 8,
+                padding: '8px 10px',
+                marginBottom: 8,
+                color: '#6F4100',
+              }}
+            >
+              <b style={{ display: 'block', marginBottom: 2 }}>{why.title}</b>
+              {why.text}
             </div>
+          ) : (
+            last && (
+              <div style={{ color: '#6F4100', marginBottom: 6 }}>
+                {last.status === 'cancelled'
+                  ? `The last rider was cancelled${last.refunded ? ` and ${naira(last.refunded)} went back to your balance` : ''}.`
+                  : last.status === 'rejected'
+                    ? 'Chowdeck couldn’t deliver it. Uri is checking the cost with Chowdeck.'
+                    : 'The last booking didn’t go through, and you weren’t charged.'}
+              </div>
+            )
           )}
           {unpaid && (
             <div style={{ color: '#6F4100', marginBottom: 6 }}>
@@ -329,13 +424,13 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
             </div>
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            {price === null ? (
+            {need === null ? (
               <Btn
                 kind="outline"
                 disabled={busy}
                 onClick={() => act(async () => setPrice((await DeliveryService.quote(address)).price))}
               >
-                {busy ? 'Getting the price…' : 'Get a Chowdeck rider price'}
+                {busy ? 'Getting the price…' : why ? 'Try again: get a rider price' : 'Get a Chowdeck rider price'}
               </Btn>
             ) : short ? (
               <>
@@ -343,8 +438,9 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
                   {`Top up ${naira(topUpNgn * 100)}`}
                 </Btn>
                 <Muted>
-                  The rider costs {naira(price)}. Your delivery balance is {naira(balance!)}, {naira(short)} short. Come
-                  back to this tab once you’ve paid.
+                  {why?.topUp
+                    ? 'Come back to this tab once you’ve paid.'
+                    : `The rider costs ${naira(need!)}. Your delivery balance is ${naira(balance!)}, ${naira(short)} short. Come back to this tab once you’ve paid.`}
                 </Muted>
               </>
             ) : (
@@ -359,11 +455,12 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
                         onChanged();
                       } finally {
                         loadBalance();
+                        load();
                       }
                     })
                   }
                 >
-                  {busy ? 'Booking…' : `Book the rider, ${naira(price)}`}
+                  {busy ? 'Booking…' : `Book the rider, ${naira(need!)}`}
                 </Btn>
                 <Muted>
                   {balance !== null && `Your delivery balance is ${naira(balance)}. `}
