@@ -71,6 +71,8 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
   };
   const send = (enabled: boolean, more: Partial<DeliverySettings> = {}) =>
     act(async () => show(await DeliveryService.saveSettings({ enabled, ...draft, ...more })));
+  /** One setting; the server keeps every other one as it was. */
+  const change = (one: Partial<DeliverySettings>) => act(async () => show(await DeliveryService.saveSettings(one)));
   const auto = saved.auto_book !== false;
   const missing = saved.auto_missing ?? [];
   const flip = (on: boolean) =>
@@ -116,42 +118,43 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
       )}
       {saved.enabled && !open && (
         <div style={{ borderTop: '1px solid #F7F2F5', marginTop: 10, paddingTop: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600 }}>Book riders by themselves</div>
-              <Muted style={{ marginTop: 1 }}>
-                {auto
-                  ? 'When an order is paid, the rider is booked for you after your packing time, while you’re open. You can still book or cancel from the order.'
-                  : 'Off: you book each rider from the order yourself.'}
-              </Muted>
-            </div>
+          <Setting
+            title="Book a Chowdeck rider for me when an order is paid"
+            note={
+              auto
+                ? 'Uri books the rider and pays it from your delivery balance. You can still book or cancel from the order.'
+                : 'Off: you book each rider from the order yourself.'
+            }
+          >
             <Toggle
               on={auto}
-              onChange={!busy ? (on) => send(true, { auto_book: on }) : undefined}
-              label="Book riders by themselves"
+              onChange={!busy ? (on) => change({ auto_book: on }) : undefined}
+              label="Book a Chowdeck rider for me when an order is paid"
             />
-          </div>
+          </Setting>
           {auto && (
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, flexWrap: 'wrap' }}
-            >
-              <label htmlFor="rider-packing" style={{ color: MSG_MUTED }}>
-                Packing time before the rider is booked
-              </label>
-              <select
-                id="rider-packing"
-                value={saved.packing_minutes ?? 30}
-                disabled={busy}
-                onChange={(e) => send(true, { packing_minutes: Number(e.target.value) })}
-                style={{ height: 28, border: '1px solid #EFE8EC', borderRadius: 6, fontSize: 12.5, padding: '0 6px' }}
+            <>
+              <Packing
+                minutes={saved.packing_minutes ?? 0}
+                busy={busy}
+                isMobile={isMobile}
+                onSave={(m) => change({ packing_minutes: m })}
+              />
+              <Setting
+                title="Only book riders during my opening hours"
+                note={
+                  saved.only_when_open !== false
+                    ? 'Your opening hours are your pickup times in Business details. An order paid after closing gets its rider when you open.'
+                    : 'Off: riders are booked any time, day or night.'
+                }
               >
-                {[0, 15, 30, 60, 120, 240].map((m) => (
-                  <option key={m} value={m}>
-                    {m === 0 ? 'Book straight away' : m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}`}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <Toggle
+                  on={saved.only_when_open !== false}
+                  onChange={!busy ? (on) => change({ only_when_open: on }) : undefined}
+                  label="Only book riders during my opening hours"
+                />
+              </Setting>
+            </>
           )}
           {auto && missing.length > 0 && (
             <div
@@ -253,6 +256,132 @@ export default function Riders({ isMobile }: { isMobile: boolean }) {
       {error && (
         <div role="alert" style={{ color: '#C62828', fontSize: 12.5, marginTop: 8 }}>
           {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Setting({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 12.5, fontWeight: 600 }}>{title}</div>
+        <Muted style={{ marginTop: 1 }}>{note}</Muted>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+const QUICK = [0, 5, 15, 30, 60];
+const MOST = 1440;
+
+export function minutesLabel(m: number): string {
+  if (m === 0) return 'Straight away';
+  if (m < 60) return `${m} minute${m === 1 ? '' : 's'}`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return `${h} hour${h === 1 ? '' : 's'}${rest ? ` ${rest} min` : ''}`;
+}
+
+/** How long after the payment the rider is booked: a quick pick or any number of minutes up to a day. */
+function Packing({
+  minutes,
+  busy,
+  isMobile,
+  onSave,
+}: {
+  minutes: number;
+  busy: boolean;
+  isMobile: boolean;
+  onSave: (m: number) => void;
+}) {
+  const [typed, setTyped] = useState(String(minutes));
+  useEffect(() => setTyped(String(minutes)), [minutes]);
+  const n = Number(typed);
+  const ok = typed.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= MOST;
+  const save = () => ok && n !== minutes && onSave(n);
+  const chip = (on: boolean): React.CSSProperties => ({
+    height: 30,
+    padding: '0 10px',
+    borderRadius: 999,
+    border: `1px solid ${on ? '#E91E63' : '#EFE8EC'}`,
+    background: on ? '#FDE7EF' : '#fff',
+    color: on ? '#AD1457' : '#3B2F35',
+    fontSize: 12.5,
+    fontWeight: on ? 600 : 500,
+    cursor: busy ? 'default' : 'pointer',
+  });
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 600 }}>When to book the rider</div>
+      <Muted style={{ marginTop: 1 }}>
+        {minutes === 0
+          ? 'The moment the payment is confirmed. Chowdeck then sends its nearest free rider.'
+          : `${minutesLabel(minutes)} after the payment is confirmed, so the order is packed when the rider arrives.`}
+      </Muted>
+      <div
+        role="radiogroup"
+        aria-label="When to book the rider"
+        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}
+      >
+        {QUICK.map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={minutes === m}
+            disabled={busy}
+            onClick={() => m !== minutes && onSave(m)}
+            style={chip(minutes === m)}
+          >
+            {m === 0 ? 'Straight away' : minutesLabel(m)}
+          </button>
+        ))}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: isMobile ? 'wrap' : 'nowrap' }}
+      >
+        <label htmlFor="rider-packing" style={{ fontSize: 12.5, color: MSG_MUTED }}>
+          Or after
+        </label>
+        <input
+          id="rider-packing"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={MOST}
+          step={1}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          onBlur={save}
+          style={{
+            width: 84,
+            height: 30,
+            border: '1px solid #EFE8EC',
+            borderRadius: 6,
+            padding: '0 8px',
+            fontSize: 12.5,
+          }}
+        />
+        <span style={{ fontSize: 12.5, color: MSG_MUTED }}>minutes</span>
+        <Btn
+          kind="ghost"
+          type="submit"
+          disabled={busy || !ok || n === minutes}
+          style={{ height: 30, padding: '0 10px' }}
+        >
+          Save
+        </Btn>
+      </form>
+      {!ok && (
+        <div role="alert" style={{ fontSize: 12, color: '#B42318', marginTop: 4 }}>
+          Type a whole number of minutes, from 0 to {MOST.toLocaleString()} (a day).
         </div>
       )}
     </div>

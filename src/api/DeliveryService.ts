@@ -8,10 +8,12 @@ export interface DeliverySettings {
   pickup_address?: string;
   pickup_name?: string;
   pickup_phone?: string;
-  /** Riders booked by themselves once an order is paid. On unless the shop turns it off. */
+  /** Uri books the Chowdeck rider once an order is paid. The shop's choice. */
   auto_book?: boolean;
-  /** Minutes between the payment and the rider being booked, for packing. */
+  /** Minutes between the payment and the rider being booked, 0 (straight away) to 1,440. */
   packing_minutes?: number;
+  /** Book only during the shop's opening hours (its pickup times); off books any time. */
+  only_when_open?: boolean;
   /** What still has to be added before riders can be booked by themselves. */
   auto_missing?: string[];
 }
@@ -41,13 +43,27 @@ export type JobStatus =
   | 'failed'
   | 'cancelled';
 
+export interface Rider {
+  name?: string;
+  phone?: string;
+  vehicle?: string;
+  plate?: string;
+  photo?: string;
+}
+
 export interface DeliveryJob {
   id: string;
   status: JobStatus;
   price: number;
   tracking_url?: string;
   delivery_pin?: string;
-  driver?: { name?: string; phone?: string };
+  /** Who Chowdeck assigned, once it has: only what Chowdeck sent. */
+  driver?: Rider;
+  /** When the rider was assigned. */
+  rider_at?: string;
+  /** Each step Chowdeck reported, oldest first. */
+  history?: { status: JobStatus; at: string }[];
+  booked_at?: string;
   dropoff_address?: string;
   refunded?: number;
   failure?: string;
@@ -60,7 +76,8 @@ const http = () => UriHttpClient.getClient();
 
 export const DeliveryService = {
   settings: async (): Promise<DeliverySettings> => (await http().get('/delivery/settings')).data,
-  saveSettings: async (body: DeliverySettings): Promise<DeliverySettings> =>
+  /** changes only the fields sent */
+  saveSettings: async (body: Partial<DeliverySettings>): Promise<DeliverySettings> =>
     (await http().put('/delivery/settings', body)).data,
   balance: async (): Promise<DeliveryBalance> => (await http().get('/delivery/balance')).data,
   /** opens Squad's page; the balance goes up once Squad confirms */
