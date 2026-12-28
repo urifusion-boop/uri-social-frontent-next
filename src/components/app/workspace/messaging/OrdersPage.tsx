@@ -946,13 +946,13 @@ export function OrderDetail({
             ))}
           </Table>
           <div style={{ marginTop: 8 }}>
-            <Row label="Subtotal">{major(order.subtotal, cur)}</Row>
+            <Row label="Items total">{major(order.subtotal, cur)}</Row>
             {order.discount_total > 0 && (
               <Row label={order.code?.amount ? `Discount, code ${order.code.code}` : 'Discount'}>
                 −{major(order.discount_total, cur)}
               </Row>
             )}
-            {order.fees_total > 0 && <Row label="Fees and delivery">{major(order.fees_total, cur)}</Row>}
+            {order.fees_total > 0 && <Row label="Delivery fee">{major(order.fees_total, cur)}</Row>}
             {(order.payment_fee ?? 0) > 0 && (
               <Row label="Payment fee, paid by the customer">{major(order.payment_fee ?? 0, cur)}</Row>
             )}
