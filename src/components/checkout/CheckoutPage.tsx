@@ -7,6 +7,7 @@ import { Bag } from './Bag';
 import { Details } from './Details';
 import { Placed } from './Placed';
 import { Review } from './Review';
+import { OrderShop } from './OrderShop';
 import s from './checkout.module.css';
 
 type Step = 'bag' | 'details' | 'review';
@@ -17,8 +18,10 @@ const STEPS: Step[] = ['bag', 'details', 'review'];
 export default function CheckoutPage() {
   // Coming back from paying, the payment page can glue its own reference onto the link.
   const token = (useSearchParams()?.get('t') ?? '').split(/[^\w-]/)[0];
+  const price = useCallback((address: string) => CheckoutService.deliveryPrice(token, address), [token]);
   const [order, setOrder] = useState<Checkout | null>(null);
   const [step, setStep] = useState<Step>('bag');
+  const [browsing, setBrowsing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<CheckoutProblem | null>(null);
   const [dead, setDead] = useState<'' | 'missing' | 'offline'>('');
@@ -171,13 +174,23 @@ export default function CheckoutPage() {
           {order.shop.name} isn’t taking orders here right now. Your bag is saved, so you can come back to it.
         </p>
       )}
-      {(order.editable && step === 'details') || adding ? (
+      {order.editable && browsing ? (
+        <OrderShop
+          token={token}
+          onDone={async () => {
+            await load();
+            setBrowsing(false);
+            top.current?.scrollIntoView();
+          }}
+        />
+      ) : (order.editable && step === 'details') || adding ? (
         <Details
           order={order}
           busy={busy}
           errors={problem?.fields ?? NO_ERRORS}
           onBack={() => go('bag')}
           onSave={(d: CheckoutDetails) => run(() => CheckoutService.saveDetails(token, d), 'review')}
+          onPrice={price}
         />
       ) : !order.editable ? (
         <Placed
@@ -185,8 +198,6 @@ export default function CheckoutPage() {
           token={token}
           busy={busy}
           onAddDetails={() => go('details')}
-          onPaid={() => run(() => CheckoutService.paymentSent(token))}
-          onOnDelivery={() => run(() => CheckoutService.payOnDelivery(token))}
           onTestPay={() => run(() => CheckoutService.testPay(token))}
           onPay={(method) => run(() => pay(method))}
           onTestTransfer={(n) => run(() => CheckoutService.testTransfer(token, n))}
@@ -208,6 +219,11 @@ export default function CheckoutPage() {
           busy={busy}
           onChange={(id, change) => run(() => CheckoutService.setLine(token, id, change))}
           onNext={() => go('details')}
+          onMore={() => {
+            setProblem(null);
+            setBrowsing(true);
+            top.current?.scrollIntoView();
+          }}
           onCode={(code) => run(() => CheckoutService.setCode(token, code))}
           errors={problem?.fields ?? NO_ERRORS}
         />

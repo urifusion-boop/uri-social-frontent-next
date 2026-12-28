@@ -29,20 +29,34 @@ export const when = (iso: string, timeZone = 'Africa/Lagos') => {
 export function Totals({ order }: { order: Checkout }) {
   const cur = order.currency;
   const later = order.needs_address && order.delivery.method !== 'pickup' && !order.fees_total && !order.paid_amount;
+  const route = order.delivery_options.find((o) => o.method === 'delivery' && o.by_distance);
+  const where = order.mine && order.delivery.method === 'delivery' ? order.delivery.address : '';
   return (
     <div>
+      {/* The one place the processing fee shows: a line in the totals, never a message in the chat. */}
       {(order.discount_total > 0 || order.fees_total > 0 || order.tax_total > 0 || (order.payment_fee ?? 0) > 0) && (
-        <Row label="Subtotal" value={money(order.subtotal, cur)} />
+        <Row label="Items total" value={money(order.subtotal, cur)} />
       )}
       {order.discount_total > 0 && <Row label="Discount" value={`−${money(order.discount_total, cur)}`} />}
-      {order.fees_total > 0 && <Row label="Delivery and fees" value={money(order.fees_total, cur)} />}
+      {(order.payment_fee ?? 0) > 0 && <Row label="Processing fee" value={money(order.payment_fee ?? 0, cur)} />}
+      {order.fees_total > 0 && <Row label="Delivery fee" value={money(order.fees_total, cur)} />}
+      {order.fees_total > 0 && route?.from && where && (
+        <p className={s.route}>
+          From {route.from} to {where}
+        </p>
+      )}
       {order.tax_total > 0 && <Row label="Tax" value={money(order.tax_total, cur)} />}
-      {(order.payment_fee ?? 0) > 0 && <Row label="Payment fee" value={money(order.payment_fee ?? 0, cur)} />}
       <div className={`${s.row} ${s.total}`}>
         <span>Total</span>
         <span>{money(order.total, cur)}</span>
       </div>
-      {later && <p className={s.mute}>Delivery isn’t included yet. The shop will confirm it in the chat.</p>}
+      {later && (
+        <p className={s.mute}>
+          {route
+            ? 'The delivery fee is added once you enter your address.'
+            : 'Delivery isn’t included yet. The shop will confirm it in the chat.'}
+        </p>
+      )}
     </div>
   );
 }
