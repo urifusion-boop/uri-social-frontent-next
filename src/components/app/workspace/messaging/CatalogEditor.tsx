@@ -723,7 +723,7 @@ export function CatalogEditor({
               hint={
                 f.order_via === 'link'
                   ? 'The assistant shares this link and never takes an order for it in the chat.'
-                  : 'The assistant reads back the order, gets their yes, and your team sends payment details.'
+                  : 'The assistant reads back the order, gets their yes, and sends the link to pay online.'
               }
             >
               <Select value={f.order_via} onChange={(v) => set('order_via', v)} options={ORDER_VIA} />

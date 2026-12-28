@@ -219,7 +219,7 @@ export default function TeamRules({ isMobile }: { isMobile: boolean }) {
       <Muted style={{ marginTop: 10 }}>
         Above their limit, a manager or support person can still ask for a refund. The owner is told and approves or
         declines it on the order; a manager can approve within their own limit. Payment settings are where money goes:
-        your online payment account and the bank details Jane gives customers.
+        the account Squad pays your sales into.
       </Muted>
       {edit && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
