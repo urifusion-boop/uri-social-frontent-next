@@ -1228,7 +1228,7 @@ export default function OrdersPage({ isMobile }: { isMobile?: boolean }) {
       })
       .catch((e) => setError(apiError(e, 'Could not load orders.')));
     OrdersService.waiting()
-      .then((r) => setWaiting(r.orders))
+      .then((r) => setWaiting(Array.isArray(r?.orders) ? r.orders : []))
       .catch(() => setWaiting([]));
   }, [status, q]);
   const waitingIds = new Set(waiting.map((w) => w.order_id));

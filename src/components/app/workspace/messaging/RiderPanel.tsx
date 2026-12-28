@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Order } from '@/src/api/OrdersService';
-import { DeliveryService, LIVE_JOB, type DeliveryJob } from '@/src/api/DeliveryService';
+import { DeliveryService, LIVE_JOB, type DeliveryJob, type JobStatus, type Rider } from '@/src/api/DeliveryService';
 import { money } from './catalogUi';
 import { Btn, Muted, apiError } from './ui';
 
@@ -20,9 +20,165 @@ const MIN_TOPUP_NGN = 2000;
 const WHERE: Record<string, string> = {
   booking: 'Booking the rider…',
   preparing: 'Chowdeck is finding a rider.',
-  awaiting_pickup: 'The rider is coming to you to collect it.',
+  awaiting_pickup: 'The rider is at your pickup. Hand the order over.',
   in_transit: 'The rider has the parcel and is on the way to the customer.',
+  success: 'Delivered.',
 };
+
+/** The steps a Chowdeck delivery goes through, as the owner reads them. */
+const STEPS: { key: string; label: string; done: (j: DeliveryJob) => boolean }[] = [
+  { key: 'booked', label: 'Booked', done: () => true },
+  {
+    key: 'assigned',
+    label: 'Rider assigned',
+    done: (j) => !!(j.driver?.name || j.driver?.phone) || reached(j, 'awaiting_pickup'),
+  },
+  { key: 'at_pickup', label: 'At your pickup', done: (j) => reached(j, 'awaiting_pickup') },
+  { key: 'on_the_way', label: 'Picked up', done: (j) => reached(j, 'in_transit') },
+  { key: 'delivered', label: 'Delivered', done: (j) => j.status === 'success' },
+];
+const ORDER: JobStatus[] = ['booking', 'preparing', 'awaiting_pickup', 'in_transit', 'success'];
+const reached = (j: DeliveryJob, s: JobStatus) =>
+  ORDER.indexOf(j.status) >= ORDER.indexOf(s) || !!j.history?.some((h) => h.status === s);
+
+const when = (iso?: string) =>
+  iso
+    ? new Date(iso.endsWith('Z') ? iso : `${iso}Z`).toLocaleString('en-NG', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : '';
+
+function stepTime(j: DeliveryJob, key: string): string {
+  const at = (s: JobStatus) => j.history?.find((h) => h.status === s)?.at;
+  return when(
+    {
+      booked: j.booked_at,
+      assigned: j.rider_at,
+      at_pickup: at('awaiting_pickup'),
+      on_the_way: at('in_transit'),
+      delivered: at('success'),
+    }[key]
+  );
+}
+
+/** Who is carrying it, as far as Chowdeck has said. */
+export function RiderCard({ rider }: { rider: Rider }) {
+  const ride = [rider.vehicle, rider.plate].filter(Boolean).join(' · ');
+  return (
+    <div
+      data-testid="rider-card"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        background: '#fff',
+        border: '1px solid #F3E3EB',
+        borderRadius: 10,
+        padding: 8,
+        marginTop: 8,
+      }}
+    >
+      {rider.photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={rider.photo}
+          alt=""
+          width={36}
+          height={36}
+          style={{ borderRadius: '50%', objectFit: 'cover', flex: 'none' }}
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: '50%',
+            background: '#FDE7EF',
+            color: '#AD1457',
+            display: 'grid',
+            placeItems: 'center',
+            fontWeight: 700,
+            flex: 'none',
+          }}
+        >
+          {(rider.name || 'R').trim().charAt(0).toUpperCase()}
+        </span>
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {rider.name || 'Your rider'}
+        </div>
+        {(rider.phone || ride) && (
+          <Muted style={{ marginTop: 1 }}>{[rider.phone, ride].filter(Boolean).join(' · ')}</Muted>
+        )}
+      </div>
+      {rider.phone && (
+        <a
+          href={`tel:${rider.phone.replace(/[^\d+]/g, '')}`}
+          style={{
+            color: '#CD1B78',
+            fontWeight: 600,
+            textDecoration: 'none',
+            padding: '6px 8px',
+            minHeight: 32,
+            display: 'inline-flex',
+            alignItems: 'center',
+          }}
+        >
+          Call
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** Read out by screen readers, not shown. */
+const HIDDEN: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+};
+
+function Steps({ job }: { job: DeliveryJob }) {
+  return (
+    <ol
+      aria-label="Delivery progress"
+      style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 4 }}
+    >
+      {STEPS.map((step) => {
+        const done = step.done(job);
+        const time = done ? stepTime(job, step.key) : '';
+        return (
+          <li
+            key={step.key}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, color: done ? '#1F1A1D' : '#9A8D94' }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: '50%',
+                flex: 'none',
+                background: done ? '#E91E63' : '#EBDDE4',
+              }}
+            />
+            <span style={{ fontWeight: done ? 600 : 400 }}>{step.label}</span>
+            {time && <Muted style={{ marginLeft: 'auto' }}>{time}</Muted>}
+            <span style={HIDDEN}>{done ? ' (done)' : ' (not yet)'}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 /** A Chowdeck rider for this order, paid from the delivery balance: get the price, book, follow, cancel. */
 export default function RiderPanel({ order, onChanged }: { order: Order; onChanged: () => void }) {
@@ -64,10 +220,17 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
   const live = !!job && LIVE_JOB.includes(job.status);
   useEffect(() => {
     if (!live) return;
-    const timer = setInterval(() => document.visibilityState === 'visible' && load(), 30000);
+    const timer = setInterval(() => document.visibilityState === 'visible' && load(), 15000);
     return () => clearInterval(timer);
   }, [live, load]);
-  if (job === undefined || !address || job?.status === 'success' || (!on && !job)) return null;
+  if (job === undefined || !address || (!on && !job)) return null;
+  if (job?.status === 'success')
+    return (
+      <div style={{ background: '#F1FAF4', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+        <b>Delivered by Chowdeck{job.driver?.name ? `, ${job.driver.name}` : ''}</b>
+        <Steps job={job} />
+      </div>
+    );
   if (order.test && !job)
     return (
       <div style={{ background: '#FDF5F8', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
@@ -110,14 +273,15 @@ export default function RiderPanel({ order, onChanged }: { order: Order; onChang
     <div style={{ background: error ? '#FFF4E5' : '#FDF5F8', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
       {live ? (
         <>
-          <b>{WHERE[job!.status]}</b>
-          <Muted style={{ marginTop: 4 }}>
-            {[
-              job!.driver?.name,
-              job!.driver?.phone,
-              job!.delivery_pin && `Customer’s code ${job!.delivery_pin}`,
-              `Cost ${naira(job!.price)}`,
-            ]
+          <b>
+            {job!.status === 'preparing' && (job!.driver?.name || job!.driver?.phone)
+              ? 'A rider is assigned and coming to you to collect it.'
+              : WHERE[job!.status]}
+          </b>
+          {(job!.driver?.name || job!.driver?.phone) && <RiderCard rider={job!.driver!} />}
+          <Steps job={job!} />
+          <Muted style={{ marginTop: 6 }}>
+            {[job!.delivery_pin && `Customer’s code ${job!.delivery_pin}`, `Cost ${naira(job!.price)}`]
               .filter(Boolean)
               .join(' · ')}
             {job!.tracking_url && (
