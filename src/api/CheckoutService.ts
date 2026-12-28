@@ -72,11 +72,16 @@ export interface DeliveryOption {
   where?: string;
 }
 
-/** The rider the shop booked. The code shows only on the browser that placed the order. */
+/** The rider the shop booked. The code and the rider's phone show only on the browser that placed the order. */
 export interface Rider {
   tracking_url: string;
   code: string;
   has_code: boolean;
+  /** booked: Chowdeck is finding a rider · at_pickup: at the shop · on_the_way: carrying it */
+  step?: 'booked' | 'at_pickup' | 'on_the_way';
+  /** Chowdeck has named a rider */
+  assigned?: boolean;
+  rider?: { name?: string; phone?: string; vehicle?: string; plate?: string; photo?: string };
 }
 
 export interface ProgressStep {

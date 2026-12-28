@@ -8,10 +8,43 @@ import s from './checkout.module.css';
 
 const ORDER_IN_CHAT = 'You can close this page and go back to your chat. This link keeps showing your order.';
 
+const HEADLINE: Record<NonNullable<Rider['step']>, [string, string]> = {
+  booked: ['A rider is being found for your order', 'Your rider is on the way to pick up your order'],
+  at_pickup: ['Your rider is picking up your order', 'Your rider is picking up your order'],
+  on_the_way: ['A rider is bringing your order', 'Your rider is bringing your order'],
+};
+
 function RiderCard({ rider: r }: { rider: Rider }) {
+  const who = r.rider;
+  const ride = [who?.vehicle, who?.plate].filter(Boolean).join(' · ');
   return (
-    <div className={s.box} role="status">
-      <b>A rider is bringing your order</b>
+    <div className={s.box} role="status" data-testid="rider">
+      <b>{HEADLINE[r.step ?? 'on_the_way'][r.assigned ? 1 : 0]}</b>
+      {who && (who.name || who.phone || ride) && (
+        <div className={s.riderWho}>
+          <span className={s.riderPic} aria-hidden="true">
+            {who.photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={who.photo} alt="" width={40} height={40} />
+            ) : (
+              (who.name || 'R').trim().charAt(0).toUpperCase()
+            )}
+          </span>
+          <span className={s.riderText}>
+            <strong>{who.name || 'Your rider'}</strong>
+            {ride && <small>{ride}</small>}
+          </span>
+          {who.phone && (
+            <a
+              className={s.riderCall}
+              href={`tel:${who.phone.replace(/[^\d+]/g, '')}`}
+              aria-label={`Call ${who.name || 'the rider'}`}
+            >
+              Call
+            </a>
+          )}
+        </div>
+      )}
       <small>
         <a className={s.link} href={r.tracking_url} target="_blank" rel="noopener noreferrer">
           Follow the rider
