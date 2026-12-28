@@ -5,7 +5,8 @@ import { CheckCircle2, ChevronDown, ChevronUp, Circle, Sparkles, X } from 'lucid
 import { InboxService, type SetupChecklist, type SetupItem } from '@/src/api/InboxService';
 import { BUSINESS_FOCUS_KEY } from './BusinessDetails';
 import { MSG_INK, MSG_MUTED, MSG_PINK } from './MessagingHeader';
-import { Bar, Btn } from './ui';
+import { OrdersService } from '@/src/api/OrdersService';
+import { Bar, Btn, apiError } from './ui';
 
 const INTRO_SEEN = 'onebox-jane-ready-intro';
 const SNOOZED_UNTIL = 'onebox-jane-ready-snoozed';
@@ -64,9 +65,26 @@ export default function JaneReady({ isMobile, onOpen }: { isMobile: boolean; onO
   }, []);
   useEffect(() => {
     load();
+    // Back from a test order in another tab: tick it off.
+    window.addEventListener('focus', load);
+    return () => window.removeEventListener('focus', load);
   }, [load]);
 
   const go = (item: Pick<SetupItem, 'where'>) => {
+    if (item.where === 'test_order') {
+      // Opened before asking, so the browser doesn't block it. The checklist ticks once it's placed.
+      const tab = window.open('', '_blank');
+      OrdersService.testOrder()
+        .then(({ url }) => {
+          if (tab) tab.location.href = url;
+          else window.location.href = url;
+        })
+        .catch((e) => {
+          tab?.close();
+          window.alert(apiError(e, 'Couldn’t start a test order. Try again.'));
+        });
+      return;
+    }
     if (BUSINESS.has(item.where)) {
       try {
         sessionStorage.setItem(BUSINESS_FOCUS_KEY, item.where);
@@ -220,7 +238,7 @@ export default function JaneReady({ isMobile, onOpen }: { isMobile: boolean; onO
                       </div>
                       {(!i.done || i.detail) && (
                         <Btn kind="outline" onClick={() => go(i)} style={{ height: 28, padding: '0 10px' }}>
-                          {i.done ? 'Fix' : 'Set up'}
+                          {i.done ? 'Fix' : i.where === 'test_order' ? 'Try it' : 'Set up'}
                         </Btn>
                       )}
                     </div>

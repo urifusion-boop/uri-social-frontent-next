@@ -8,6 +8,9 @@ import { AuthProvider } from '@/src/providers/AuthProvider';
 export default function PageLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
+  // A shop's customer finishing an order: no Uri menus, and nothing about signing in.
+  if (pathname === '/order' || pathname === '/order/') return <>{children}</>;
+
   // Don't show Navbar/Footer on app routes
   const isApp =
     pathname?.startsWith('/workspace') ||
