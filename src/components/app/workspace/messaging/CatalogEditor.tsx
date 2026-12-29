@@ -126,6 +126,8 @@ interface Form {
   requires_confirmation: boolean;
   reservation_minutes: string;
   sales_notes: string;
+  tags: string[];
+  attributes: { name: string; value: string }[];
   cost_price: string;
   cancellation_policy: string;
   order_via: 'chat' | 'link';
@@ -180,6 +182,8 @@ function initial(item: CatalogItem | null | undefined): Form {
     requires_confirmation: item?.requires_confirmation ?? false,
     reservation_minutes: str(item?.reservation_minutes, '30'),
     sales_notes: item?.sales_notes ?? '',
+    tags: item?.tags ?? [],
+    attributes: Object.entries(item?.attributes ?? {}).map(([name, value]) => ({ name, value: String(value) })),
     cost_price: str(item?.cost_price),
     cancellation_policy: item?.cancellation_policy ?? '',
     order_via: item?.order_via === 'link' ? 'link' : 'chat',
@@ -276,6 +280,13 @@ function inputOf(f: Form, isNew: boolean, showCost: boolean): CatalogItemInput {
     requires_confirmation: f.requires_confirmation,
     reservation_minutes: Number(f.reservation_minutes),
     sales_notes: f.sales_notes,
+    tags: f.tags.map((t) => t.trim()).filter(Boolean),
+    attributes: f.attributes.reduce<Record<string, string>>((acc, { name, value }) => {
+      const k = name.trim();
+      const v = value.trim();
+      if (k && v) acc[k] = v;
+      return acc;
+    }, {}),
     cancellation_policy: f.cancellation_policy,
     order_via: f.order_via,
     order_link: f.order_link.trim(),
@@ -406,6 +417,170 @@ function ImagePicker({ images, onChange }: { images: string[]; onChange: (v: str
   );
 }
 
+const norm = (s: string) => s.trim().toLowerCase();
+
+// Tags + name/value attributes. These sharpen how the assistant matches a product to what a
+// customer asks for, and let it suggest same-purpose alternatives when the exact item is out.
+// Jane can fill them in from the name, description, category and photo; the vendor edits freely.
+function TagsAttributes({
+  tags,
+  attributes,
+  onTags,
+  onAttributes,
+  context,
+}: {
+  tags: string[];
+  attributes: { name: string; value: string }[];
+  onTags: (v: string[]) => void;
+  onAttributes: (v: { name: string; value: string }[]) => void;
+  context: { name: string; description: string; category: string; image_url?: string };
+}) {
+  const [tagDraft, setTagDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+
+  const addTag = (raw: string) => {
+    const t = norm(raw);
+    if (t && !tags.map(norm).includes(t)) onTags([...tags, t]);
+    setTagDraft('');
+  };
+  const setAttr = (i: number, key: 'name' | 'value', v: string) =>
+    onAttributes(attributes.map((a, j) => (j === i ? { ...a, [key]: v } : a)));
+
+  const suggest = async () => {
+    if (!context.name.trim()) {
+      setNote('Add a name first, then I can suggest tags and details.');
+      return;
+    }
+    setBusy(true);
+    setNote('');
+    try {
+      const out = await CatalogService.suggestAttributes(context);
+      const merged = [...tags];
+      out.tags.forEach((t) => {
+        const x = norm(t);
+        if (x && !merged.map(norm).includes(x)) merged.push(x);
+      });
+      onTags(merged);
+      const have = new Set(attributes.map((a) => norm(a.name)).filter(Boolean));
+      const rows = attributes.filter((a) => a.name.trim() || a.value.trim());
+      Object.entries(out.attributes).forEach(([name, value]) => {
+        if (!have.has(norm(name))) rows.push({ name, value: String(value) });
+      });
+      onAttributes(rows);
+      const added = out.tags.length + Object.keys(out.attributes).length;
+      setNote(
+        added
+          ? 'Added suggestions — edit or remove anything that is not right.'
+          : 'Nothing to suggest yet. A description or a clear photo helps.',
+      );
+    } catch (e) {
+      setNote(apiError(e, 'Could not get suggestions just now.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <Label style={{ margin: 0 }}>Tags &amp; details</Label>
+        <Btn kind="outline" disabled={busy} onClick={suggest} style={{ height: 30 }}>
+          {busy ? 'Thinking…' : '✨ Suggest with AI'}
+        </Btn>
+      </div>
+      <Muted style={{ fontSize: 11.5, marginTop: -4 }}>
+        Keywords and specifics help the assistant match this to what customers ask for — and offer it when a
+        similar item is out of stock.
+      </Muted>
+
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        {tags.map((t, i) => (
+          <span
+            key={`${t}-${i}`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              background: '#FDEEF4',
+              color: '#D0145C',
+              border: '1px solid #F2B8CF',
+              borderRadius: 999,
+              padding: '3px 6px 3px 10px',
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            {t}
+            <button
+              type="button"
+              aria-label={`Remove ${t}`}
+              onClick={() => onTags(tags.filter((_, j) => j !== i))}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: '#D0145C',
+                cursor: 'pointer',
+                fontSize: 14,
+                lineHeight: '14px',
+                padding: 0,
+              }}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <div style={{ flex: 1, minWidth: 150 }}>
+          <Field
+            value={tagDraft}
+            onChange={setTagDraft}
+            placeholder={tags.length ? 'Add a tag…' : 'e.g. for dry skin, unisex, waterproof'}
+            onEnter={() => addTag(tagDraft)}
+            onBlur={() => tagDraft.trim() && addTag(tagDraft)}
+          />
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {attributes.map((a, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div style={{ width: 150 }}>
+              <Field value={a.name} onChange={(v) => setAttr(i, 'name', v)} placeholder="e.g. Material" />
+            </div>
+            <div style={{ flex: 1 }}>
+              <Field value={a.value} onChange={(v) => setAttr(i, 'value', v)} placeholder="e.g. Leather" />
+            </div>
+            <button
+              type="button"
+              aria-label="Remove detail"
+              onClick={() => onAttributes(attributes.filter((_, j) => j !== i))}
+              style={{
+                border: '1px solid #ECE6EA',
+                background: '#fff',
+                color: '#8A8290',
+                borderRadius: 8,
+                width: 30,
+                height: 30,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <div>
+          <Btn kind="ghost" onClick={() => onAttributes([...attributes, { name: '', value: '' }])} style={{ padding: 0 }}>
+            + Add a detail
+          </Btn>
+        </div>
+      </div>
+
+      {note && <Muted style={{ fontSize: 11.5 }}>{note}</Muted>}
+    </div>
+  );
+}
+
 export function CatalogEditor({
   item,
   canSeeCost,
@@ -473,6 +648,13 @@ export function CatalogEditor({
             <Field value={f.sku} onChange={(v) => set('sku', v)} placeholder={copy.skuPh} />
           </Row>
         </Grid>
+        <TagsAttributes
+          tags={f.tags}
+          attributes={f.attributes}
+          onTags={(v) => set('tags', v)}
+          onAttributes={(v) => set('attributes', v)}
+          context={{ name: f.name, description: f.description, category: f.category, image_url: f.images[0] }}
+        />
 
         <Grid cols={3}>
           <Row label="Pricing">
