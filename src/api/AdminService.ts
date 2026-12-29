@@ -28,6 +28,25 @@ export interface DeliveryConfig {
   updated_by: string;
 }
 
+/** Uri's delivery and commission money across every business, in kobo. */
+export interface DeliveryMoneyOverview {
+  currency: string;
+  /** Kobo in Uri's Chowdeck wallet (pays every rider). null when it can't be read. */
+  chowdeck_wallet: number | null;
+  /** Uri's 2% commission from sales, taken at the split. */
+  commission: number;
+  delivery: {
+    /** Delivery fees customers paid that were routed to Uri. */
+    collected: number;
+    /** What Uri paid Chowdeck for those riders. */
+    rider_cost: number;
+    /** collected − rider_cost (the margin and any spread). */
+    margin: number;
+    deliveries: number;
+    riders_booked: number;
+  };
+}
+
 export type AccountDeletionMode = 'everything' | 'keep_payments';
 
 export interface AccountDeletionCampaign {
@@ -811,6 +830,12 @@ export class AdminService {
 
   static async setDeliveryMargin(marginPct: number): Promise<DeliveryConfig> {
     const response = await UriHttpClient.getClient().put('/api/admin/delivery/config', { margin_pct: marginPct });
+    return response.data;
+  }
+
+  // Uri's delivery and commission money across every business (kobo).
+  static async getDeliveryMoneyOverview(): Promise<DeliveryMoneyOverview> {
+    const response = await UriHttpClient.getClient().get('/api/admin/money/overview');
     return response.data;
   }
 }
