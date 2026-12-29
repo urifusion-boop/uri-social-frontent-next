@@ -20,6 +20,33 @@ export interface AdminUser {
   is_admin?: boolean;
 }
 
+export interface DeliveryConfig {
+  margin_pct: number;
+  default_margin_pct: number;
+  is_custom: boolean;
+  updated_at: string | null;
+  updated_by: string;
+}
+
+/** Uri's delivery and commission money across every business, in kobo. */
+export interface DeliveryMoneyOverview {
+  currency: string;
+  /** Kobo in Uri's Chowdeck wallet (pays every rider). null when it can't be read. */
+  chowdeck_wallet: number | null;
+  /** Uri's 2% commission from sales, taken at the split. */
+  commission: number;
+  delivery: {
+    /** Delivery fees customers paid that were routed to Uri. */
+    collected: number;
+    /** What Uri paid Chowdeck for those riders. */
+    rider_cost: number;
+    /** collected − rider_cost (the margin and any spread). */
+    margin: number;
+    deliveries: number;
+    riders_booked: number;
+  };
+}
+
 export type AccountDeletionMode = 'everything' | 'keep_payments';
 
 export interface AccountDeletionCampaign {
@@ -148,6 +175,81 @@ export interface ModelRetirementItem {
   available: boolean | null;
   /** service name -> where in that service the model is used */
   used_in: Record<string, string[]>;
+}
+
+export type ImageLabEngine = 'gpt' | 'seedream';
+export type ImageLabVerdict = ImageLabEngine | 'same';
+export interface ImageLabResult {
+  url?: string;
+  cost?: number | null;
+  seconds?: number;
+  model?: string;
+  error?: string;
+}
+export interface ImageLabRun {
+  id: string;
+  at: string;
+  by: string;
+  prompt: string;
+  size: string;
+  engines: ImageLabEngine[];
+  references: string[];
+  results: Partial<Record<ImageLabEngine, ImageLabResult>>;
+  verdict: ImageLabVerdict | null;
+  /** 'app' when twin mode copied this picture from the app's own request. */
+  source?: string;
+  endpoint?: 'edit' | 'generate';
+  /** 'finished': GPT's final picture against Seedream's with the same logo step; 'raw': both before the logo. */
+  stage?: 'finished' | 'raw';
+}
+export interface ImageLabTwin {
+  on: boolean;
+  until: string | null;
+  max: number;
+}
+// Which model makes the app's pictures (app/core/image_engine.py) and what happened to today's.
+export interface ImageEngineRow {
+  engine: 'seedream' | 'gpt';
+  endpoint?: string;
+  reason?: string;
+  seconds?: number;
+  seedream_seconds?: number;
+  cost?: number;
+  references?: number;
+  at: string;
+}
+export interface ImageEngineInfo {
+  engine: { main: 'seedream' | 'gpt'; paused: string; timeout_seconds: number };
+  seedream_ready: boolean;
+  today: {
+    pictures: number;
+    seedream: number;
+    gpt: number;
+    gpt_reasons: Record<string, number>;
+    seedream_cost: number;
+    seedream_median_seconds: number | null;
+    recent: ImageEngineRow[];
+  };
+}
+export interface ImageLabTally {
+  gpt: number;
+  seedream: number;
+  same: number;
+  judged: number;
+  both_runs: number;
+  gpt_cost: number;
+  seedream_cost: number;
+}
+export interface ImageLabStatus {
+  seedream_ready: boolean;
+  gpt_models: { new_picture: string; with_pictures: string };
+  seedream_model: string;
+  used_today: number;
+  daily_limit: number;
+  sizes: string[];
+  max_references: number;
+  tally: ImageLabTally;
+  twin?: ImageLabTwin;
 }
 
 export interface ModelRetirementReport {
@@ -335,6 +437,58 @@ export class AdminService {
 
   static async dismissPlatformAlert(kind: string): Promise<{ alert: PlatformAlert }> {
     const response = await UriHttpClient.getClient().post(`/api/admin/alerts/${encodeURIComponent(kind)}/dismiss`);
+    return response.data;
+  }
+
+  /** Admin Image test page: status, tally and the recent tests. */
+  static async getImageLab(): Promise<{ status: ImageLabStatus; runs: ImageLabRun[] }> {
+    const response = await UriHttpClient.getClient().get('/api/admin/image-lab');
+    return response.data;
+  }
+
+  /** Send the same request to the chosen image models at once (10-60 seconds). */
+  static async runImageLab(input: {
+    prompt: string;
+    size: string;
+    engines: ImageLabEngine[];
+    images: File[];
+  }): Promise<{ run: ImageLabRun; status: ImageLabStatus }> {
+    const form = new FormData();
+    form.append('prompt', input.prompt);
+    form.append('size', input.size);
+    form.append('engines', input.engines.join(','));
+    input.images.forEach((f) => form.append('images', f));
+    const response = await UriHttpClient.getClient().post('/api/admin/image-lab/run', form, {
+      // The client defaults to JSON; the pictures must go as a form, like every other upload.
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 330000,
+    });
+    return response.data;
+  }
+
+  /** Record which picture looked better (null clears it). */
+  static async judgeImageLab(
+    runId: string,
+    verdict: ImageLabVerdict | null
+  ): Promise<{ run: ImageLabRun; tally: ImageLabTally }> {
+    const response = await UriHttpClient.getClient().post(
+      `/api/admin/image-lab/runs/${encodeURIComponent(runId)}/verdict`,
+      {
+        verdict,
+      }
+    );
+    return response.data;
+  }
+
+  /** Twin mode: pictures the app makes are also made by Seedream (minutes 0 turns it off). */
+  static async setImageTwin(minutes: number): Promise<{ twin: ImageLabTwin }> {
+    const response = await UriHttpClient.getClient().post('/api/admin/image-lab/twin', { minutes });
+    return response.data;
+  }
+
+  /** Which model makes the app's pictures, and today's pictures by model. */
+  static async getImageEngine(): Promise<ImageEngineInfo> {
+    const response = await UriHttpClient.getClient().get('/api/admin/image-lab/engine');
     return response.data;
   }
 
@@ -665,6 +819,23 @@ export class AdminService {
 
   static async resumeAccountDeletion(jobId: string): Promise<{ job_id: string; status: string }> {
     const response = await UriHttpClient.getClient().post(`/api/admin/account-deletions/${jobId}/resume`);
+    return response.data;
+  }
+
+  // Uri's delivery margin (its markup on Chowdeck's price). Set live, no deploy.
+  static async getDeliveryConfig(): Promise<DeliveryConfig> {
+    const response = await UriHttpClient.getClient().get('/api/admin/delivery/config');
+    return response.data;
+  }
+
+  static async setDeliveryMargin(marginPct: number): Promise<DeliveryConfig> {
+    const response = await UriHttpClient.getClient().put('/api/admin/delivery/config', { margin_pct: marginPct });
+    return response.data;
+  }
+
+  // Uri's delivery and commission money across every business (kobo).
+  static async getDeliveryMoneyOverview(): Promise<DeliveryMoneyOverview> {
+    const response = await UriHttpClient.getClient().get('/api/admin/money/overview');
     return response.data;
   }
 }

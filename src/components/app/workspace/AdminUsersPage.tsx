@@ -6,7 +6,7 @@
  * Only accessible by: urisocialingsight@gmail.com
  */
 
-import { useEffect, useState, useCallback, useRef, Fragment } from 'react';
+import { useEffect, useState, useCallback, useRef, Fragment, type CSSProperties } from 'react';
 import GoogleUriAccountsPanel from './GoogleUriAccountsPanel';
 import AiModelsPanel from './AiModelsPanel';
 import { useAuth } from '@/src/providers/AuthProvider';
@@ -20,6 +20,8 @@ import {
   AccessCode,
   AccessCodeRedemption,
   PlatformAlert,
+  DeliveryConfig,
+  DeliveryMoneyOverview,
 } from '@/src/api/AdminService';
 import { useRouter } from 'next/navigation';
 import ConfirmDialog from './ConfirmDialog';
@@ -195,7 +197,7 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
   const { isAdminUser, isAdminStatusPending } = useAuth();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<'stats' | 'all-users' | 'recent' | 'access-codes' | 'google-ads' | 'ai-models'>('stats');
+  const [activeTab, setActiveTab] = useState<'stats' | 'all-users' | 'recent' | 'access-codes' | 'google-ads' | 'ai-models' | 'delivery'>('stats');
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [platformAlerts, setPlatformAlerts] = useState<PlatformAlert[]>([]);
   const [dismissingAlert, setDismissingAlert] = useState<string | null>(null);
@@ -453,7 +455,7 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
           flexShrink: 0,
         }}
       >
-        {(['stats', 'all-users', 'recent', 'access-codes', 'google-ads', 'ai-models'] as const).map((tab) => {
+        {(['stats', 'all-users', 'recent', 'access-codes', 'google-ads', 'ai-models', 'delivery'] as const).map((tab) => {
           const labels = {
             stats: 'Overview',
             'all-users': 'All Users',
@@ -461,6 +463,7 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
             'access-codes': 'Access Codes',
             'google-ads': 'Google Ads accounts',
             'ai-models': 'AI models',
+            delivery: 'Delivery',
           };
           const active = activeTab === tab;
           return (
@@ -841,6 +844,14 @@ export default function AdminUsersPage({ onBack }: AdminUsersPageProps) {
         {activeTab === 'ai-models' && (
           <div style={{ maxWidth: 1200, margin: '0 auto' }}>
             <AiModelsPanel />
+          </div>
+        )}
+
+        {/* Uri's own delivery + commission money, and the delivery margin on top of Chowdeck's price */}
+        {activeTab === 'delivery' && (
+          <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <DeliveryMoneyPanel />
+            <DeliveryMarginPanel />
           </div>
         )}
       </div>
@@ -2184,6 +2195,281 @@ function StatCard({
         <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0, color: '#666' }}>{title}</h3>
       </div>
       <div style={{ fontSize: 32, fontWeight: 800, color: '#1a1a1a' }}>{value}</div>
+    </div>
+  );
+}
+
+// Delivery Money Panel — Uri's own delivery + commission money across every shop.
+// The delivery fee is routed to Uri at the split (Uri books and pays the rider through
+// its Chowdeck wallet), so this is where Uri sees what it collected, what the riders
+// cost, and the margin between them. None of this is ever shown to a shop.
+// See app/routers/admin_router.py (GET /api/admin/money/overview).
+function DeliveryMoneyPanel() {
+  const [data, setData] = useState<DeliveryMoneyOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      setData(await AdminService.getDeliveryMoneyOverview());
+    } catch (e) {
+      console.error('Failed to load delivery money overview:', e);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  // kobo -> "₦1,234" (no decimals; delivery money is whole naira in practice)
+  const naira = (kobo: number) => `₦${Math.round(kobo / 100).toLocaleString('en-NG')}`;
+
+  const card: CSSProperties = {
+    background: 'white',
+    border: '1px solid rgba(0,0,0,.08)',
+    borderRadius: 16,
+    padding: 28,
+  };
+
+  if (loading) {
+    return <div style={{ ...card, color: '#888', fontSize: 14 }}>Loading Uri&apos;s delivery money…</div>;
+  }
+  if (error || !data) {
+    return (
+      <div style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+        <span style={{ color: '#c62828', fontSize: 14, fontWeight: 600 }}>Could not load the delivery money overview.</span>
+        <button
+          onClick={load}
+          style={{ background: '#AD1457', color: 'white', border: 'none', borderRadius: 10, padding: '10px 20px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const d = data.delivery;
+  const marginPositive = d.margin >= 0;
+
+  const tiles: { label: string; value: string; sub?: string; color?: string }[] = [
+    { label: 'Chowdeck wallet', value: data.chowdeck_wallet == null ? '—' : naira(data.chowdeck_wallet), sub: 'Uri pays every rider from here' },
+    { label: 'Commission (2%)', value: naira(data.commission), sub: 'Uri’s cut of sales, taken at the split' },
+    { label: 'Delivery collected', value: naira(d.collected), sub: `${d.deliveries} paid ${d.deliveries === 1 ? 'delivery' : 'deliveries'}` },
+    { label: 'Rider cost', value: naira(d.rider_cost), sub: `${d.riders_booked} ${d.riders_booked === 1 ? 'rider' : 'riders'} booked` },
+    { label: 'Delivery margin', value: `${marginPositive ? '' : '−'}${naira(Math.abs(d.margin))}`, sub: 'Collected − rider cost', color: marginPositive ? '#2e7d32' : '#c62828' },
+  ];
+
+  return (
+    <div style={card}>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 6 }}>
+        <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0, color: '#1a1a1a' }}>Delivery money</h2>
+        <button
+          onClick={load}
+          style={{ background: 'transparent', color: '#AD1457', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer', padding: 0 }}
+        >
+          Refresh
+        </button>
+      </div>
+      <p style={{ fontSize: 14, lineHeight: 1.55, color: '#666', margin: '0 0 22px' }}>
+        Uri&apos;s own delivery and commission money across every business. The delivery fee is routed to Uri at
+        checkout because Uri books and pays the rider; shops never see any of this.
+      </p>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+        {tiles.map((t) => (
+          <div
+            key={t.label}
+            style={{ border: '1px solid rgba(0,0,0,.07)', borderRadius: 12, padding: '16px 18px', background: 'rgba(0,0,0,.015)' }}
+          >
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#888', letterSpacing: 0.3, textTransform: 'uppercase', marginBottom: 8 }}>
+              {t.label}
+            </div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: t.color || '#1a1a1a', lineHeight: 1.1 }}>{t.value}</div>
+            {t.sub ? <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>{t.sub}</div> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Delivery Margin Panel — Uri's markup on top of Chowdeck's delivery price.
+// It used to be hard-coded (10%), so changing it meant a deploy. Now a platform
+// admin sets it live and every new quote / rider booking uses it at once.
+// See app/routers/admin_router.py (GET/PUT /api/admin/delivery/config).
+function DeliveryMarginPanel() {
+  const [config, setConfig] = useState<DeliveryConfig | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const load = async () => {
+    try {
+      const cfg = await AdminService.getDeliveryConfig();
+      setConfig(cfg);
+      setDraft(String(cfg.margin_pct));
+    } catch (e) {
+      console.error('Failed to load delivery config:', e);
+      setMessage({ type: 'err', text: 'Could not load the delivery margin.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const parsed = Number(draft);
+  const valid = draft.trim() !== '' && Number.isFinite(parsed) && parsed >= 0 && parsed <= 100;
+  const changed = config != null && valid && parsed !== config.margin_pct;
+
+  const save = async () => {
+    if (!valid) {
+      setMessage({ type: 'err', text: 'Enter a margin between 0 and 100 percent.' });
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      const cfg = await AdminService.setDeliveryMargin(parsed);
+      setConfig(cfg);
+      setDraft(String(cfg.margin_pct));
+      setMessage({ type: 'ok', text: `Saved. Every new delivery quote now adds ${cfg.margin_pct}%.` });
+    } catch (e) {
+      console.error('Failed to save delivery margin:', e);
+      setMessage({ type: 'err', text: 'Could not save the delivery margin. Try again.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const card: CSSProperties = {
+    background: 'white',
+    border: '1px solid rgba(0,0,0,.08)',
+    borderRadius: 16,
+    padding: 28,
+    maxWidth: 560,
+  };
+
+  if (loading) {
+    return (
+      <div style={{ ...card, color: '#888', fontSize: 14 }}>Loading the delivery margin…</div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={card}>
+        <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 6px', color: '#1a1a1a' }}>Delivery margin</h2>
+        <p style={{ fontSize: 14, lineHeight: 1.55, color: '#666', margin: '0 0 24px' }}>
+          Uri&apos;s markup on Chowdeck&apos;s delivery price. The customer pays Chowdeck&apos;s quote plus this
+          percent, and Uri keeps the difference. A change applies to the next quote — no deploy.
+        </p>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            gap: 16,
+            padding: '20px 0',
+            borderTop: '1px solid rgba(0,0,0,.06)',
+            borderBottom: '1px solid rgba(0,0,0,.06)',
+            marginBottom: 20,
+          }}
+        >
+          <div style={{ flex: 1 }}>
+            <label
+              style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#888', marginBottom: 8, letterSpacing: 0.3 }}
+            >
+              MARGIN (%)
+            </label>
+            <div style={{ position: 'relative', maxWidth: 180 }}>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.5}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && changed && !saving) save();
+                }}
+                style={{
+                  width: '100%',
+                  fontSize: 28,
+                  fontWeight: 800,
+                  color: '#1a1a1a',
+                  padding: '10px 36px 10px 14px',
+                  border: `1.5px solid ${valid ? 'rgba(0,0,0,.14)' : '#e53935'}`,
+                  borderRadius: 12,
+                  outline: 'none',
+                }}
+              />
+              <span
+                style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 20, fontWeight: 700, color: '#aaa' }}
+              >
+                %
+              </span>
+            </div>
+          </div>
+          <button
+            onClick={save}
+            disabled={!changed || saving}
+            style={{
+              background: changed && !saving ? '#AD1457' : 'rgba(0,0,0,.08)',
+              color: changed && !saving ? 'white' : '#999',
+              border: 'none',
+              borderRadius: 12,
+              padding: '14px 28px',
+              fontSize: 14,
+              fontWeight: 700,
+              cursor: changed && !saving ? 'pointer' : 'default',
+              transition: 'all .2s',
+              height: 54,
+            }}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+
+        <div style={{ fontSize: 13, color: '#888', lineHeight: 1.6 }}>
+          {config?.is_custom ? (
+            <>
+              Set to <strong style={{ color: '#1a1a1a' }}>{config.margin_pct}%</strong>
+              {config.updated_by ? ` by ${config.updated_by}` : ''}
+              {config.updated_at ? ` on ${new Date(config.updated_at).toLocaleDateString()}` : ''}.
+            </>
+          ) : (
+            <>
+              Using the default <strong style={{ color: '#1a1a1a' }}>{config?.default_margin_pct}%</strong> (no admin
+              override set yet).
+            </>
+          )}
+        </div>
+
+        {message && (
+          <div
+            style={{
+              marginTop: 18,
+              padding: '12px 16px',
+              borderRadius: 10,
+              fontSize: 13.5,
+              fontWeight: 600,
+              background: message.type === 'ok' ? 'rgba(46,125,50,.08)' : 'rgba(229,57,53,.08)',
+              color: message.type === 'ok' ? '#2e7d32' : '#c62828',
+            }}
+          >
+            {message.text}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
