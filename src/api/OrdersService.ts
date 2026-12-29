@@ -565,6 +565,15 @@ export const OrdersService = {
     account_number: string;
     account_name: string;
   }): Promise<Payouts> => (await http().put('/checkout-settings/payouts', body)).data,
+  resolveAccount: async (
+    bank_code: string,
+    account_number: string,
+  ): Promise<{ account_name: string }> =>
+    (
+      await http().get('/checkout-settings/payouts/resolve', {
+        params: { bank_code, account_number },
+      })
+    ).data,
   assign: (id: string, assignee: string) =>
     http()
       .patch(`/orders/${id}`, { assignee })
