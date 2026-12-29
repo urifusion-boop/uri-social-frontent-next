@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { OrdersService, type Payouts } from '@/src/api/OrdersService';
 import { MSG_MUTED } from './MessagingHeader';
 import { Select } from './catalogUi';
@@ -13,17 +13,51 @@ export default function OnlinePayments({ isMobile }: { isMobile: boolean }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [lookup, setLookup] = useState(''); // friendly line under the number: "couldn't find…" etc.
+  const reqId = useRef(0);
 
   const show = (p: Payouts) => {
     setSaved(p);
     setDraft({ bank_code: p.bank_code, account_number: p.account_number, account_name: p.account_name });
     setOpen(false);
+    setLookup('');
+    setError('');
   };
   useEffect(() => {
     OrdersService.payouts()
       .then(show)
       .catch(() => {});
   }, []);
+
+  // As soon as a bank and a 10-digit number are in, look the real name up from the bank and fill it in.
+  // The person can still edit the name; changing the bank or number looks it up again.
+  useEffect(() => {
+    if (!open) return;
+    const { bank_code, account_number } = draft;
+    if (!bank_code || !/^\d{10}$/.test(account_number)) {
+      setChecking(false);
+      setLookup('');
+      return;
+    }
+    const mine = ++reqId.current;
+    setChecking(true);
+    setLookup('');
+    const t = setTimeout(async () => {
+      try {
+        const { account_name } = await OrdersService.resolveAccount(bank_code, account_number);
+        if (mine !== reqId.current) return; // a newer edit won
+        if (account_name) setDraft((d) => ({ ...d, account_name }));
+      } catch (e) {
+        if (mine !== reqId.current) return;
+        setLookup(apiError(e, "We couldn't check that account. You can still type the name and save."));
+      } finally {
+        if (mine === reqId.current) setChecking(false);
+      }
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, draft.bank_code, draft.account_number]);
   if (!saved?.available) return null;
 
   const send = async (on: boolean) => {
@@ -100,9 +134,13 @@ export default function OnlinePayments({ isMobile }: { isMobile: boolean }) {
               <Field
                 id="po-number"
                 value={draft.account_number}
-                onChange={(v) => setDraft({ ...draft, account_number: v })}
+                onChange={(v) => setDraft({ ...draft, account_number: v.replace(/\D/g, '').slice(0, 10) })}
                 placeholder="10 digits"
               />
+              {checking && <Muted style={{ marginTop: 4 }}>Checking account…</Muted>}
+              {!checking && lookup && (
+                <div style={{ color: '#C62828', fontSize: 12, marginTop: 4 }}>{lookup}</div>
+              )}
             </div>
             <div>
               {label('po-name', 'Name on the account')}
@@ -110,8 +148,9 @@ export default function OnlinePayments({ isMobile }: { isMobile: boolean }) {
                 id="po-name"
                 value={draft.account_name}
                 onChange={(v) => setDraft({ ...draft, account_name: v })}
-                placeholder="As the bank has it"
+                placeholder="Fills in from the number"
               />
+              <Muted style={{ marginTop: 4 }}>We fill this in from the bank. Edit it if it’s not right.</Muted>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
