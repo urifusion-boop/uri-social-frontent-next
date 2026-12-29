@@ -20,6 +20,14 @@ export interface AdminUser {
   is_admin?: boolean;
 }
 
+export interface DeliveryConfig {
+  margin_pct: number;
+  default_margin_pct: number;
+  is_custom: boolean;
+  updated_at: string | null;
+  updated_by: string;
+}
+
 export type AccountDeletionMode = 'everything' | 'keep_payments';
 
 export interface AccountDeletionCampaign {
@@ -792,6 +800,17 @@ export class AdminService {
 
   static async resumeAccountDeletion(jobId: string): Promise<{ job_id: string; status: string }> {
     const response = await UriHttpClient.getClient().post(`/api/admin/account-deletions/${jobId}/resume`);
+    return response.data;
+  }
+
+  // Uri's delivery margin (its markup on Chowdeck's price). Set live, no deploy.
+  static async getDeliveryConfig(): Promise<DeliveryConfig> {
+    const response = await UriHttpClient.getClient().get('/api/admin/delivery/config');
+    return response.data;
+  }
+
+  static async setDeliveryMargin(marginPct: number): Promise<DeliveryConfig> {
+    const response = await UriHttpClient.getClient().put('/api/admin/delivery/config', { margin_pct: marginPct });
     return response.data;
   }
 }
