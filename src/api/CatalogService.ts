@@ -52,6 +52,10 @@ export interface CatalogItem {
   availability_updated_at?: string | null;
   status: ItemStatus;
   sales_notes: string;
+  /** Free keywords for what the product is and what it's for, used to match customer asks. */
+  tags?: string[];
+  /** Name/value specifics (e.g. "material": "leather", "size": "200ml"). */
+  attributes?: Record<string, string>;
   cost_price?: number | null;
   requires_confirmation: boolean;
   reservation_minutes: number;
@@ -302,6 +306,17 @@ const importCsv = async (csv: string, dryRun: boolean): Promise<ImportResult> =>
 const exportCsv = async (): Promise<Blob> =>
   (await http().get('/catalog/export', { responseType: 'blob' })).data as Blob;
 
+export interface SuggestedAttributes {
+  tags: string[];
+  attributes: Record<string, string>;
+}
+const suggestAttributes = async (body: {
+  name: string;
+  description?: string;
+  category?: string;
+  image_url?: string;
+}): Promise<SuggestedAttributes> => (await http().post('/catalog/ai/suggest-attributes', body)).data;
+
 export const CatalogService = {
   listItems,
   getItem,
@@ -327,4 +342,5 @@ export const CatalogService = {
   report,
   importCsv,
   exportCsv,
+  suggestAttributes,
 };
