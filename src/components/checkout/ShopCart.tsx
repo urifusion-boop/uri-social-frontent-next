@@ -36,7 +36,7 @@ export function ShopCart({
     <>
       <button
         type="button"
-        className={`${s.cartBar} ${count > 0 ? s.cartBarShow : ''}`}
+        className={`${s.cartBar} ${s.cartBarShow} ${count === 0 ? s.cartBarEmpty : ''}`}
         onClick={() => setOpen(true)}
         aria-label="View cart"
       >
@@ -45,7 +45,7 @@ export function ShopCart({
           <span>{count === 1 ? 'item' : 'items'}</span>
         </span>
         <span className={s.cartRight}>
-          View cart · {money(bag.items_total, bag.currency)} ›
+          {count === 0 ? 'Your cart' : `View cart · ${money(bag.items_total, bag.currency)}`} ›
         </span>
       </button>
 
