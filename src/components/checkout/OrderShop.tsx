@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckoutProblem } from '@/src/api/CheckoutService';
 import { ShopBag, ShopItem, ShopService, ShopView } from '@/src/api/ShopService';
-import { ShopList } from './ShopList';
+import { ShopGrid } from './ShopGrid';
 import { money } from './shared';
 import s from './checkout.module.css';
 
@@ -51,7 +51,7 @@ export function OrderShop({ token, onDone }: { token: string; onDone: () => Prom
         ) : !view ? (
           <p className={s.mute}>Opening the shop…</p>
         ) : (
-          <ShopList items={view.items} disabled={view.stopped} onAdd={add} />
+          <ShopGrid items={view.items} initialQuery="" disabled={view.stopped} onAdd={add} />
         )}
       </div>
       <div className={s.foot}>

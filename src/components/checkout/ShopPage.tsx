@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CheckoutProblem } from '@/src/api/CheckoutService';
 import { ShopBag, ShopItem, ShopService, ShopView } from '@/src/api/ShopService';
-import { ShopList } from './ShopList';
+import { ShopGrid } from './ShopGrid';
 import { money } from './shared';
 import s from './checkout.module.css';
 
@@ -15,7 +15,10 @@ const newKey = () =>
 
 /** The shop page a chat links to: look through everything, add to this chat's order, then go to the order. */
 export default function ShopPage() {
-  const token = (useSearchParams()?.get('s') ?? '').split(/[^\w-]/)[0];
+  const params = useSearchParams();
+  const token = (params?.get('s') ?? '').split(/[^\w-]/)[0];
+  // What Jane filtered to, from &q= on the link (e.g. "silver wristwatch"); empty for the full shop.
+  const scope = (params?.get('q') ?? '').trim().slice(0, 80);
   const [view, setView] = useState<ShopView | null>(null);
   const [bag, setBag] = useState<ShopBag | null>(null);
   const [failed, setFailed] = useState('');
@@ -73,12 +76,13 @@ export default function ShopPage() {
           <div className={s.shop}>{view.shop.name}</div>
         </header>
         <div className={s.body}>
-          <h1>Everything we have</h1>
+          <h1>{scope ? `Showing “${scope}”` : 'Everything we have'}</h1>
           <p className={s.mute} style={{ marginBottom: 10 }}>
-            Tap Add on anything you want. It goes into your order with {view.shop.name}.
+            Tap the ones you want, then add them to your order with {view.shop.name}.
           </p>
-          <ShopList
+          <ShopGrid
             items={view.items}
+            initialQuery={scope}
             disabled={view.stopped ? `${view.shop.name} isn’t taking orders here right now.` : ''}
             onAdd={add}
           />
