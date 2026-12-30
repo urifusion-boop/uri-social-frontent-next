@@ -13,7 +13,9 @@ import { MSG_FONT, MSG_MUTED, MSG_PINK } from './MessagingHeader';
 import { Btn, Field, Label, Muted, Toggle, apiError } from './ui';
 
 const PERSONAL = 'personal';
-const CLIENTS = 'existing customers / clients';
+// Jane stays out of these two by default: Personal always (she can't be turned on), Team until the
+// business turns her on. Existing Customers / Clients and every other label get Jane unless turned off.
+const TEAM = 'team';
 
 const WHO: { id: JaneRepliesTo; title: string; text: string }[] = [
   { id: 'everyone', title: 'Everyone', text: 'Anyone who writes, unless their label says otherwise.' },
@@ -88,7 +90,7 @@ export default function JaneAccess({ tags }: { tags: string[] }) {
     const key = t.toLowerCase();
     if (key === PERSONAL) return false;
     const rule = prefs.label_rules.find((r) => r.label.toLowerCase() === key);
-    return rule ? rule.jane : key !== CLIENTS;
+    return rule ? rule.jane : key !== TEAM;
   };
   const setJane = (t: string, jane: boolean) =>
     save({
