@@ -23,8 +23,8 @@ export const MSG_INK = '#1B1520';
 export const MSG_MUTED = '#6D6572';
 export const MSG_LINE = '#F1EBEE';
 
-/** The Messaging sections, in the order the tabs and the sidebar show them. "settings" is
- *  the gear in the header (channels, AI usage, tags, alerts), not a tab. */
+/** The Messaging sections, in the order the tabs and the sidebar show them. "settings"
+ *  (channels, AI usage, tags, alerts) is both a tab and the gear in the header. */
 export type MessagingSection =
   | 'inbox'
   | 'automations'
@@ -43,7 +43,7 @@ export type MessagingSection =
  *  the saved replies stay; to bring it back, put the tab and sidebar entries back and flip this. */
 export const QUICK_REPLIES_ENABLED = false;
 
-export const MESSAGING_TABS: { id: Exclude<MessagingSection, 'settings'>; label: string; icon: LucideIcon }[] = [
+export const MESSAGING_TABS: { id: MessagingSection; label: string; icon: LucideIcon }[] = [
   { id: 'inbox', label: 'Inbox', icon: Mail },
   { id: 'automations', label: 'Automations', icon: SlidersHorizontal },
   { id: 'audience', label: 'Audience', icon: Users },
@@ -53,6 +53,7 @@ export const MESSAGING_TABS: { id: Exclude<MessagingSection, 'settings'>; label:
   { id: 'wallet', label: 'Wallet', icon: Wallet },
   { id: 'voice', label: 'Brand Voice', icon: AudioLines },
   { id: 'insights', label: 'Insights', icon: ChartLine },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export interface ConnectionsSummary {
