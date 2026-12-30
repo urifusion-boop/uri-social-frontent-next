@@ -12528,11 +12528,11 @@ export default function WorkspaceDashboard() {
                             // row itself now lands on Overview, not that page.
                             goTo(n.id === 'campaigns' ? 'campaign-overview' : n.id);
                             // goTo drops the `view` query param entirely (lands on
-                            // plain ?tab=messages) — reset the submenu's own state to
-                            // match, same as the page itself defaulting to Inbox with
-                            // no view param, so the sidebar highlight doesn't keep
-                            // showing whatever sub-view was open last time.
-                            if (n.id === 'messages') setMessagesViewState('inbox');
+                            // plain ?tab=messages) — match the submenu's own state to
+                            // the page's default with no view param, which is the
+                            // Overview, so clicking the Messaging row opens the Overview
+                            // page (and highlights it) instead of only toggling the menu.
+                            if (n.id === 'messages') setMessagesViewState('overview');
                           }}
                           style={{
                             display: 'flex',
