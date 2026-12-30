@@ -1181,21 +1181,6 @@ export default function InboxDashboard({
   // links still use: "connections" and "usage" open Settings at that section, and the
   // old "Inbox Settings" ("settings" before the gear page existed) opens Automations.
   const [subView, setSection] = useState<MessagingSection>(() => resolveView(searchParams?.get('view') ?? '').section);
-  // Compliance cases that need the shop, for the count on its tab. Rechecked when the section changes and every minute.
-  const [casesWaiting, setCasesWaiting] = useState(0);
-  useEffect(() => {
-    let gone = false;
-    const check = () =>
-      OrdersService.cases({ state: 'needs_action' })
-        .then((r) => !gone && setCasesWaiting(r.needs_action ?? r.counts.needs_action))
-        .catch(() => undefined);
-    check();
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && check(), 60000);
-    return () => {
-      gone = true;
-      window.clearInterval(timer);
-    };
-  }, [subView]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(
     () => resolveView(searchParams?.get('view') ?? '').settings ?? 'channels'
   );
@@ -1706,7 +1691,6 @@ export default function InboxDashboard({
             onSelect={(s) => setSubView(s)}
             connections={connectionsSummaryOf(channelConnections)}
             extra={notificationBell}
-            badges={{ cases: casesWaiting }}
             compact={isMobile}
           />
           <div style={{ height: 18 }} />
@@ -1780,7 +1764,6 @@ export default function InboxDashboard({
           onSelect={(s) => setSubView(s)}
           connections={connectionsSummaryOf(channelConnections)}
           extra={notificationBell}
-          badges={{ cases: casesWaiting }}
           compact={isMobile}
         />
         <div style={{ height: 16, flex: '0 0 16px' }} />
