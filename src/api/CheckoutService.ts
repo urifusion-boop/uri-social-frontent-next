@@ -115,7 +115,7 @@ export interface ReturnRequest {
 }
 
 export interface Checkout {
-  shop: { name: string; logo: string };
+  shop: { name: string; logo: string; color: string };
   channel: string;
   order_number: string;
   status: string;
