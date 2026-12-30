@@ -20,6 +20,8 @@ export interface ShopItem {
   price: number;
   from_price: boolean;
   options: ShopOption[];
+  /** colour/design words (photo labels, a colour attribute, option names) for the picker's filter chips */
+  labels: string[];
   sold_out: boolean;
   /** booked for a time: the time is chosen on the order page */
   needs_time: boolean;
