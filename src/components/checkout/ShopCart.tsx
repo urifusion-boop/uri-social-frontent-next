@@ -15,6 +15,9 @@ export function ShopCart({
   onOpen,
   onSetQty,
   onClear,
+  onCheckout,
+  checkoutLabel,
+  barless,
 }: {
   bag: ShopBag;
   busy: boolean;
@@ -22,6 +25,13 @@ export function ShopCart({
   onOpen: (open: boolean) => void;
   onSetQty: (lineId: string, quantity: number) => Promise<void>;
   onClear: () => Promise<void>;
+  /** when set, the sheet's bottom action is this button instead of the link to the order page
+   *  (used by "Add more items", where the customer is already inside the order) */
+  onCheckout?: () => void;
+  checkoutLabel?: string;
+  /** hide the standing bottom bar and show only the sheet — for when the page already has its own
+   *  bottom bar and a cart icon that opens this sheet */
+  barless?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const count = bag.count;
@@ -37,20 +47,22 @@ export function ShopCart({
 
   return (
     <>
-      <button
-        type="button"
-        className={`${s.cartBar} ${count > 0 ? s.cartBarShow : ''}`}
-        onClick={() => onOpen(true)}
-        aria-label="View cart"
-      >
-        <span className={s.cartLeft}>
-          <span className={s.cartCount}>{count}</span>
-          <span>{count === 1 ? 'item' : 'items'}</span>
-        </span>
-        <span className={s.cartRight}>
-          View cart · {money(bag.items_total, bag.currency)} ›
-        </span>
-      </button>
+      {!barless && (
+        <button
+          type="button"
+          className={`${s.cartBar} ${count > 0 ? s.cartBarShow : ''}`}
+          onClick={() => onOpen(true)}
+          aria-label="View cart"
+        >
+          <span className={s.cartLeft}>
+            <span className={s.cartCount}>{count}</span>
+            <span>{count === 1 ? 'item' : 'items'}</span>
+          </span>
+          <span className={s.cartRight}>
+            View cart · {money(bag.items_total, bag.currency)} ›
+          </span>
+        </button>
+      )}
 
       {open && (
         <div className={s.cartScrim} role="dialog" aria-label="Your cart" onClick={close}>
@@ -128,9 +140,15 @@ export function ShopCart({
                   <span>Subtotal</span>
                   <span>{money(bag.items_total, bag.currency)}</span>
                 </div>
-                <a className={s.cta} href={`/order/?t=${encodeURIComponent(bag.token)}`}>
-                  Checkout · {money(bag.items_total, bag.currency)} ›
-                </a>
+                {onCheckout ? (
+                  <button type="button" className={s.cta} onClick={() => { close(); onCheckout(); }}>
+                    {checkoutLabel ?? 'Back to your bag'} · {money(bag.items_total, bag.currency)} ›
+                  </button>
+                ) : (
+                  <a className={s.cta} href={`/order/?t=${encodeURIComponent(bag.token)}`}>
+                    Checkout · {money(bag.items_total, bag.currency)} ›
+                  </a>
+                )}
               </div>
             )}
 
