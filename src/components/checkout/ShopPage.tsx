@@ -27,6 +27,7 @@ export default function ShopPage() {
   const [failed, setFailed] = useState('');
   // a passing problem with one tap (sold out, etc.) — shown inline, doesn't blank the page
   const [note, setNote] = useState('');
+  const [cartOpen, setCartOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -107,13 +108,32 @@ export default function ShopPage() {
               {view.shop.name.slice(0, 1).toUpperCase()}
             </span>
           )}
-          <div className={s.shop}>{view.shop.name}</div>
+          <div className={s.shop}>
+            <span className={s.shopName}>{view.shop.name}</span>
+            <span className={s.shopHint}>Tap what you want · it drops into your cart</span>
+          </div>
+          <button
+            type="button"
+            className={s.cartBtn}
+            onClick={() => setCartOpen(true)}
+            aria-label={bag.count > 0 ? `View cart, ${bag.count} in it` : 'View cart'}
+          >
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" aria-hidden="true">
+              <path
+                d="M3 4h2l2.4 12.3a1 1 0 0 0 1 .8h8.2a1 1 0 0 0 1-.78L21 8H6"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="9.5" cy="20" r="1.4" fill="currentColor" />
+              <circle cx="17" cy="20" r="1.4" fill="currentColor" />
+            </svg>
+            {bag.count > 0 && <span className={s.cartBtnBadge}>{bag.count}</span>}
+          </button>
         </header>
         <div className={s.body}>
           <h1>{scope ? `Showing “${scope}”` : 'Everything we have'}</h1>
-          <p className={s.mute} style={{ marginBottom: 10 }}>
-            Tap the ones you want, then add them to your order with {view.shop.name}.
-          </p>
           {note && (
             <p className={s.shopNote} role="alert">
               {note}
@@ -128,7 +148,14 @@ export default function ShopPage() {
             onSetQty={setQty}
           />
         </div>
-        <ShopCart bag={bag} busy={busy} onSetQty={setQty} onClear={clear} />
+        <ShopCart
+          bag={bag}
+          busy={busy}
+          open={cartOpen}
+          onOpen={setCartOpen}
+          onSetQty={setQty}
+          onClear={clear}
+        />
       </div>
     </main>
   );
