@@ -37,6 +37,7 @@ export interface ShopLine {
   unit_amount: number;
   line_total: number;
   currency: string;
+  image: string;
 }
 
 export interface ShopBag {
