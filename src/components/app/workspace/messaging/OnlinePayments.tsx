@@ -15,6 +15,7 @@ export default function OnlinePayments({ isMobile }: { isMobile: boolean }) {
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   const [lookup, setLookup] = useState(''); // friendly line under the number: "couldn't find…" etc.
+  const [confirming, setConfirming] = useState(false); // the "really unlink?" step
   const reqId = useRef(0);
 
   const show = (p: Payouts) => {
@@ -22,6 +23,7 @@ export default function OnlinePayments({ isMobile }: { isMobile: boolean }) {
     setDraft({ bank_code: p.bank_code, account_number: p.account_number, account_name: p.account_name });
     setOpen(false);
     setLookup('');
+    setConfirming(false);
     setError('');
   };
   useEffect(() => {
@@ -71,6 +73,17 @@ export default function OnlinePayments({ isMobile }: { isMobile: boolean }) {
       setBusy(false);
     }
   };
+  const unlink = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      show(await OrdersService.unlinkPayouts());
+    } catch (e) {
+      setError(apiError(e, "Couldn't unlink. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
   const flip = (on: boolean) =>
     on ? (saved.account_number ? send(true) : setOpen(true)) : saved.on ? send(false) : setOpen(false);
   const bank = saved.banks.find((b) => b.code === saved.bank_code)?.name;
@@ -103,16 +116,82 @@ export default function OnlinePayments({ isMobile }: { isMobile: boolean }) {
         on refunds.{saved.test && ' No real money moves while this is in test mode.'}
       </Muted>
       {saved.on && !open && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 12.5 }}>
-          <span>
-            Paid to <b>{saved.account_name}</b>, {bank}, {saved.account_number}
-          </span>
-          {saved.can_edit && (
-            <Btn kind="ghost" style={{ height: 26, padding: '0 6px' }} onClick={() => setOpen(true)}>
-              Change
-            </Btn>
+        <div
+          style={{
+            marginTop: 8,
+            border: '1px solid #EFE8EC',
+            borderRadius: 10,
+            padding: isMobile ? 10 : 12,
+            background: '#FCFAFB',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Pill
+              fg={saved.linked ? '#1B7A3D' : '#8F5400'}
+              bg={saved.linked ? '#E7F7EE' : '#FFF4E5'}
+            >
+              {saved.linked ? 'Linked' : 'Linking…'}
+            </Pill>
+            {saved.can_edit && !confirming && (
+              <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                <Btn kind="ghost" style={{ height: 28, padding: '0 10px' }} onClick={() => setOpen(true)}>
+                  Change
+                </Btn>
+                <Btn
+                  kind="ghost"
+                  style={{ height: 28, padding: '0 10px', color: '#C62828' }}
+                  disabled={busy}
+                  onClick={() => setConfirming(true)}
+                >
+                  Unlink
+                </Btn>
+              </span>
+            )}
+          </div>
+          <div style={{ marginTop: 10, fontSize: 15, fontWeight: 600 }}>{saved.account_name}</div>
+          <div style={{ marginTop: 2, fontSize: 12.5, color: MSG_MUTED }}>
+            {bank}
+            {bank && saved.account_number ? ' · ' : ''}
+            {saved.account_number}
+          </div>
+          {saved.problem && (
+            <Muted style={{ marginTop: 8 }}>{saved.problem} Test payments still work.</Muted>
           )}
-          {saved.problem && <Muted>{saved.problem} Test payments still work.</Muted>}
+          {confirming && (
+            <div
+              style={{
+                marginTop: 10,
+                paddingTop: 10,
+                borderTop: '1px solid #EFE8EC',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: 12.5, color: MSG_MUTED }}>
+                Remove this account? Online payments turn off until you link another.
+              </span>
+              <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                <Btn
+                  kind="ghost"
+                  style={{ height: 28, padding: '0 10px', color: '#C62828' }}
+                  disabled={busy}
+                  onClick={unlink}
+                >
+                  {busy ? 'Removing…' : 'Yes, unlink'}
+                </Btn>
+                <Btn
+                  kind="outline"
+                  style={{ height: 28, padding: '0 10px' }}
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                >
+                  Keep
+                </Btn>
+              </span>
+            </div>
+          )}
         </div>
       )}
       {open && (
