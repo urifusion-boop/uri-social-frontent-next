@@ -40,6 +40,7 @@ import OrdersPage, { OrderDetail, eventLabel } from './messaging/OrdersPage';
 import ChatOrder from './messaging/ChatOrder';
 import CompliancePage from './messaging/CompliancePage';
 import InsightsPage from './messaging/InsightsPage';
+import OverviewPage from './messaging/OverviewPage';
 import { NavRow } from './messaging/ui';
 import { PlatformBadge, PLATFORM_LABEL } from './messaging/platform';
 import { tagLook } from './messaging/SettingsPage';
@@ -967,6 +968,8 @@ export function resolveView(view: string): { section: MessagingSection; settings
       return { section: 'automations' };
     case 'quick':
       return { section: QUICK_REPLIES_ENABLED ? 'quick' : 'inbox' };
+    case 'inbox':
+      return { section: 'inbox' };
     case 'automations':
     case 'audience':
     case 'catalog':
@@ -976,8 +979,9 @@ export function resolveView(view: string): { section: MessagingSection; settings
     case 'voice':
     case 'insights':
       return { section: view };
+    // Messaging opens on the Overview; an empty or unknown view lands here too.
     default:
-      return { section: 'inbox' };
+      return { section: 'overview' };
   }
 }
 
@@ -1694,7 +1698,17 @@ export default function InboxDashboard({
             compact={isMobile}
           />
           <div style={{ height: 18 }} />
-          {subView === 'settings' ? (
+          {subView === 'overview' ? (
+            <OverviewPage
+              isMobile={isMobile}
+              onGo={(view) => setSubView(view)}
+              onOpenConversation={(id) => {
+                setSelectedId(id);
+                setSubView('inbox');
+                if (isMobile) setMobileScreen('thread');
+              }}
+            />
+          ) : subView === 'settings' ? (
             <SettingsPage
               isMobile={isMobile}
               section={settingsSection}

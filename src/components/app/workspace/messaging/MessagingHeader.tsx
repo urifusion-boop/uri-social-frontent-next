@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import {
   AudioLines,
   ChartLine,
+  LayoutDashboard,
   Mail,
   Package,
   ShoppingBag,
@@ -26,6 +27,7 @@ export const MSG_LINE = '#F1EBEE';
 /** The Messaging sections, in the order the sidebar shows them. "settings"
  *  (channels, AI usage, tags, alerts) is both a sidebar item and the gear in the header. */
 export type MessagingSection =
+  | 'overview'
   | 'inbox'
   | 'automations'
   | 'quick'
@@ -46,6 +48,7 @@ export const QUICK_REPLIES_ENABLED = false;
 /** The sections and their labels/icons, in sidebar order. Drives the header title for
  *  the active section. (Navigation itself is the sidebar; there is no in-page tab row.) */
 export const MESSAGING_TABS: { id: MessagingSection; label: string; icon: LucideIcon }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'inbox', label: 'Inbox', icon: Mail },
   { id: 'automations', label: 'Automations', icon: SlidersHorizontal },
   { id: 'audience', label: 'Audience', icon: Users },
@@ -70,6 +73,7 @@ export interface ConnectionsSummary {
  *  (Settings) and the "customers waiting" bell. */
 /** One line under each section's title, so the header says where you are. */
 const SECTION_SUB: Partial<Record<MessagingSection, string>> = {
+  overview: 'Your whole conversation-to-sale operation at a glance.',
   inbox: 'Every conversation across your channels, in one place.',
   automations: 'The rules Jane follows when she replies on her own.',
   audience: 'The people who message you — grouped, tagged and searchable.',
