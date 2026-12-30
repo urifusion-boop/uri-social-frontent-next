@@ -543,6 +543,18 @@ export interface OverviewData {
     asked: { section: string; title: string; chats: number }[];
   };
   wallet: { balance: number; currency: string; low: boolean };
+  /** The Onebox plan, so the overview can warn when AI replies aren't covered. */
+  subscription: {
+    status: 'trial' | 'active' | 'expired' | 'none' | 'unknown';
+    active: boolean;
+    plan: string;
+    allowance: number;
+    used: number;
+    remaining: number;
+    ends_at: string | null;
+    exhausted: boolean;
+    message: string;
+  };
 }
 
 /** The Messaging Overview: one read for the whole landing page. */
