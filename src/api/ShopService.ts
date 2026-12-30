@@ -50,7 +50,7 @@ export interface ShopBag {
 }
 
 export interface ShopView {
-  shop: { name: string; logo: string };
+  shop: { name: string; logo: string; color: string };
   items: ShopItem[];
   bag: ShopBag;
   /** why nothing can be added here right now, empty when it can */

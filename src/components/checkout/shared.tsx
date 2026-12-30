@@ -1,8 +1,24 @@
-import { useState } from 'react';
+import { CSSProperties, useState } from 'react';
 import { Checkout } from '@/src/api/CheckoutService';
 import s from './checkout.module.css';
 
 const SYMBOL: Record<string, string> = { NGN: '₦', USD: '$', GBP: '£', EUR: '€' };
+
+/**
+ * Theme the page in the vendor's own brand colour. The server only sends a colour dark enough to carry
+ * white text, so we just set --pink (the accent used across the page) to it. A light guard keeps a bad
+ * value from washing the page out. Returns undefined to leave the default Uri pink in place.
+ */
+export function brandVars(color?: string): CSSProperties | undefined {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((color ?? '').trim());
+  if (!m) return undefined;
+  const h = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  if ((0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.72) return undefined; // too light to theme with
+  return { ['--pink' as string]: `#${h}` } as CSSProperties;
+}
 
 export const money = (minor: number, currency: string) =>
   `${SYMBOL[currency] ?? `${currency} `}${(minor / 100).toLocaleString('en-NG', {
