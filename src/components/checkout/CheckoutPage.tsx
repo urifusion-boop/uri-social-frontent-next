@@ -8,6 +8,7 @@ import { Details } from './Details';
 import { Placed } from './Placed';
 import { Review } from './Review';
 import { OrderShop } from './OrderShop';
+import { brandVars } from './shared';
 import s from './checkout.module.css';
 
 type Step = 'bag' | 'details' | 'review';
@@ -131,12 +132,12 @@ export default function CheckoutPage() {
   const at = STEPS.indexOf(step);
 
   return (
-    <Frame>
+    <Frame color={order.shop.color}>
       <div ref={top} />
       <header className={s.head}>
         {order.shop.logo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className={s.logo} src={order.shop.logo} alt="" />
+          <img className={s.logoImg} src={order.shop.logo} alt="" />
         ) : (
           <span className={s.logo} aria-hidden="true">
             {order.shop.name.slice(0, 1).toUpperCase()}
@@ -232,9 +233,9 @@ export default function CheckoutPage() {
   );
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({ children, color }: { children: React.ReactNode; color?: string }) {
   return (
-    <main className={s.page}>
+    <main className={s.page} style={brandVars(color)}>
       <div className={s.sheet}>{children}</div>
     </main>
   );
