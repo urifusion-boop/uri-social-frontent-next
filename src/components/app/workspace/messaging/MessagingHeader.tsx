@@ -23,8 +23,8 @@ export const MSG_INK = '#1B1520';
 export const MSG_MUTED = '#6D6572';
 export const MSG_LINE = '#F1EBEE';
 
-/** The Messaging sections, in the order the tabs and the sidebar show them. "settings"
- *  (channels, AI usage, tags, alerts) is both a tab and the gear in the header. */
+/** The Messaging sections, in the order the sidebar shows them. "settings"
+ *  (channels, AI usage, tags, alerts) is both a sidebar item and the gear in the header. */
 export type MessagingSection =
   | 'inbox'
   | 'automations'
@@ -43,6 +43,8 @@ export type MessagingSection =
  *  the saved replies stay; to bring it back, put the tab and sidebar entries back and flip this. */
 export const QUICK_REPLIES_ENABLED = false;
 
+/** The sections and their labels/icons, in sidebar order. Drives the header title for
+ *  the active section. (Navigation itself is the sidebar; there is no in-page tab row.) */
 export const MESSAGING_TABS: { id: MessagingSection; label: string; icon: LucideIcon }[] = [
   { id: 'inbox', label: 'Inbox', icon: Mail },
   { id: 'automations', label: 'Automations', icon: SlidersHorizontal },
@@ -63,16 +65,29 @@ export interface ConnectionsSummary {
   dot: string;
 }
 
-/** The page header and section tabs shared by every Messaging screen: the pink mail
- *  tile, "Automated Messaging", the channels pill (opens Settings › Channels), the gear
- *  (Settings) and the tabs. */
+/** The page header shared by every Messaging screen: the pink mail tile, the active
+ *  section's title + subtitle, the channels pill (opens Settings › Channels), the gear
+ *  (Settings) and the "customers waiting" bell. */
+/** One line under each section's title, so the header says where you are. */
+const SECTION_SUB: Partial<Record<MessagingSection, string>> = {
+  inbox: 'Every conversation across your channels, in one place.',
+  automations: 'The rules Jane follows when she replies on her own.',
+  audience: 'The people who message you — grouped, tagged and searchable.',
+  catalog: 'What Jane can show, recommend and sell for you.',
+  orders: 'Track and manage every order placed from a chat.',
+  cases: 'Conversations Jane handed to you to take over.',
+  wallet: 'Your balance, payouts and delivery funds.',
+  voice: 'How Jane sounds when she speaks for your brand.',
+  insights: 'How your messaging and sales are performing.',
+  settings: 'Channels, business details, team, AI usage, tags and alerts.',
+};
+
 export default function MessagingHeader({
   active,
   onSelect,
   connections,
   extra,
   compact = false,
-  badges,
 }: {
   active: MessagingSection;
   onSelect: (section: MessagingSection) => void;
@@ -81,9 +96,12 @@ export default function MessagingHeader({
   extra?: ReactNode;
   /** phones: smaller tile, no subtitle, the channels pill shrinks to its dot */
   compact?: boolean;
-  /** a small count on a tab, e.g. Compliance cases that need the shop */
-  badges?: Partial<Record<MessagingSection, number>>;
 }) {
+  // The title reflects the section you're in (Inbox, Orders, Settings…), so every
+  // page says where you are. Navigation lives in the sidebar, not an in-page tab row.
+  const sectionTitle = MESSAGING_TABS.find((t) => t.id === active)?.label ?? 'Automated Messaging';
+  const sectionSub =
+    SECTION_SUB[active] ?? 'Manage conversations, automate replies and turn messages into customers.';
   return (
     <div style={{ fontFamily: MSG_FONT, padding: compact ? '12px 14px 4px' : '16px 24px 0', background: MSG_BG }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 10 : 18 }}>
@@ -115,11 +133,11 @@ export default function MessagingHeader({
               color: MSG_INK,
             }}
           >
-            Automated Messaging
+            {sectionTitle}
           </h1>
           {!compact && (
             <div style={{ fontSize: 12.5, color: MSG_MUTED, marginTop: 2 }}>
-              Manage conversations, automate replies and turn messages into customers.
+              {sectionSub}
             </div>
           )}
         </div>
@@ -170,67 +188,6 @@ export default function MessagingHeader({
           <Settings size={18} color={active === 'settings' ? MSG_PINK : '#3A3240'} strokeWidth={1.8} />
         </button>
       </div>
-
-      {/* Phones already have the app's own section menu at the top; no second tab row. */}
-      {!compact && (
-        <div
-          role="tablist"
-          style={{ display: 'flex', gap: compact ? 4 : 14, marginTop: compact ? 10 : 12, overflowX: 'auto' }}
-        >
-          {MESSAGING_TABS.map(({ id, label, icon: Icon }) => {
-            const on = active === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => onSelect(id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 9,
-                  height: 38,
-                  padding: compact ? '0 12px' : '0 18px',
-                  border: 'none',
-                  borderBottom: on ? `3px solid ${MSG_PINK}` : '3px solid transparent',
-                  borderRadius: '8px 8px 0 0',
-                  background: on ? '#fff' : 'transparent',
-                  color: on ? MSG_PINK : '#3A3240',
-                  fontWeight: on ? 600 : 500,
-                  fontSize: 13.5,
-                  fontFamily: MSG_FONT,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                <Icon size={18} strokeWidth={1.8} />
-                {label}
-                {!!badges?.[id] && (
-                  <span
-                    aria-label={`${badges[id]} need you`}
-                    style={{
-                      minWidth: 18,
-                      height: 18,
-                      padding: '0 5px',
-                      borderRadius: 9,
-                      background: MSG_PINK,
-                      color: '#fff',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {badges[id]}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }
