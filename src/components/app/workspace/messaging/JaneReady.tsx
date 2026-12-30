@@ -10,6 +10,7 @@ import { Bar, Btn, apiError } from './ui';
 
 const INTRO_SEEN = 'onebox-jane-ready-intro';
 const SNOOZED_UNTIL = 'onebox-jane-ready-snoozed';
+const ASKED_DISMISSED = 'onebox-jane-ready-asked-dismissed';
 const DAY = 24 * 60 * 60 * 1000;
 
 const BUSINESS = new Set(['payments', 'delivery', 'orders', 'returns', 'contact']);
@@ -54,6 +55,21 @@ export default function JaneReady({ isMobile, onOpen }: { isMobile: boolean; onO
   const [open, setOpen] = useState(false);
   const [snoozed, setSnoozed] = useState(() => Number(read(SNOOZED_UNTIL) || 0) > Date.now());
   const [intro, setIntro] = useState(false);
+  const [nowMs] = useState(() => Date.now());
+  const [dismissed, setDismissed] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(read(ASKED_DISMISSED) || '{}') as Record<string, number>;
+    } catch {
+      return {};
+    }
+  });
+  const dismissAsked = (section: string) => {
+    setDismissed((prev) => {
+      const next = { ...prev, [section]: Date.now() + 3 * DAY };
+      write(ASKED_DISMISSED, JSON.stringify(next));
+      return next;
+    });
+  };
 
   const load = useCallback(() => {
     InboxService.getSetup()
@@ -106,7 +122,7 @@ export default function JaneReady({ isMobile, onOpen }: { isMobile: boolean; onO
 
   if (!data || data.done >= data.total) return null;
   const missing = data.items.filter((i) => !i.done).sort((a, b) => Number(b.important) - Number(a.important));
-  const asked = data.asked.filter((a) => ASKED[a.section]);
+  const asked = data.asked.filter((a) => ASKED[a.section] && (dismissed[a.section] || 0) < nowMs);
   // Snoozed: only what customers are actually asking about still shows.
   if (snoozed && !asked.length && !intro) return null;
   const pad = isMobile ? '0 12px' : '0 28px';
@@ -149,6 +165,23 @@ export default function JaneReady({ isMobile, onOpen }: { isMobile: boolean; onO
               <Btn onClick={() => go({ where: a.section })} style={{ height: 30 }}>
                 Add {a.title.toLowerCase()}
               </Btn>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                title="Dismiss"
+                onClick={() => dismissAsked(a.section)}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  cursor: 'pointer',
+                  color: '#7A4B00',
+                  display: 'flex',
+                  flexShrink: 0,
+                  padding: 2,
+                }}
+              >
+                <X size={15} />
+              </button>
             </div>
           ))}
           {!snoozed && (

@@ -4951,17 +4951,23 @@ export default function InboxDashboard({
 
   if (isMobile) {
     return (
+      // Mobile Inbox is a full-screen panel: it covers the dashboard's top chrome so the chats get the
+      // whole screen (the section tabs below stay the hub — Inbox, Orders, Settings…), and it stops just
+      // above the app's bottom nav so you can still leave Messages. Desktop is unchanged.
       <div
         style={{
-          width: '100%',
-          height: '100%',
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 'calc(54px + env(safe-area-inset-bottom, 0px))',
+          zIndex: 40,
           display: 'flex',
           flexDirection: 'column',
           fontFamily: FONT,
           background: MSG_BG,
           color: '#1a1a1a',
           overflow: 'hidden',
-          position: 'relative',
         }}
       >
         {mobileScreen === 'list' ? (
