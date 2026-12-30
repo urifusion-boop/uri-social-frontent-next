@@ -1,9 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   AudioLines,
   ChartLine,
+  Check,
+  ChevronDown,
   LayoutDashboard,
   Mail,
   Package,
@@ -12,6 +14,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Users,
+  X,
   type LucideIcon,
   Wallet,
 } from 'lucide-react';
@@ -106,6 +109,36 @@ export default function MessagingHeader({
   const sectionTitle = MESSAGING_TABS.find((t) => t.id === active)?.label ?? 'Automated Messaging';
   const sectionSub =
     SECTION_SUB[active] ?? 'Manage conversations, automate replies and turn messages into customers.';
+  // Phones have no sidebar, so the section title doubles as the switcher: tap it to jump between
+  // Overview, Inbox, Orders, Insights, Settings and the rest. Desktop keeps the sidebar untouched.
+  const [navOpen, setNavOpen] = useState(false);
+  const titleInner = (
+    <>
+      <h1
+        style={{
+          margin: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 5,
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          fontSize: compact ? 17 : 20,
+          fontWeight: 700,
+          letterSpacing: -0.3,
+          color: MSG_INK,
+        }}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{sectionTitle}</span>
+        {compact && <ChevronDown size={17} color={MSG_PINK} strokeWidth={2.4} style={{ flexShrink: 0 }} />}
+      </h1>
+      {compact ? (
+        <div style={{ fontSize: 11.5, color: MSG_MUTED, marginTop: 1 }}>Tap to switch section</div>
+      ) : (
+        <div style={{ fontSize: 12.5, color: MSG_MUTED, marginTop: 2 }}>{sectionSub}</div>
+      )}
+    </>
+  );
   return (
     <div style={{ fontFamily: MSG_FONT, padding: compact ? '12px 14px 4px' : '16px 24px 0', background: MSG_BG }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 10 : 18 }}>
@@ -124,27 +157,28 @@ export default function MessagingHeader({
         >
           <Mail size={compact ? 19 : 21} color="#fff" strokeWidth={1.8} />
         </div>
-        <div style={{ minWidth: 0 }}>
-          <h1
+        {compact ? (
+          <button
+            type="button"
+            onClick={() => setNavOpen(true)}
+            aria-haspopup="menu"
+            aria-expanded={navOpen}
+            aria-label={`${sectionTitle} — switch messaging section`}
             style={{
-              margin: 0,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              fontSize: compact ? 17 : 20,
-              fontWeight: 700,
-              letterSpacing: -0.3,
-              color: MSG_INK,
+              minWidth: 0,
+              textAlign: 'left',
+              border: 'none',
+              background: 'transparent',
+              padding: 0,
+              cursor: 'pointer',
+              fontFamily: MSG_FONT,
             }}
           >
-            {sectionTitle}
-          </h1>
-          {!compact && (
-            <div style={{ fontSize: 12.5, color: MSG_MUTED, marginTop: 2 }}>
-              {sectionSub}
-            </div>
-          )}
-        </div>
+            {titleInner}
+          </button>
+        ) : (
+          <div style={{ minWidth: 0 }}>{titleInner}</div>
+        )}
         <div style={{ flex: 1 }} />
         <button
           type="button"
@@ -192,6 +226,110 @@ export default function MessagingHeader({
           <Settings size={18} color={active === 'settings' ? MSG_PINK : '#3A3240'} strokeWidth={1.8} />
         </button>
       </div>
+      {compact && navOpen && (
+        <div
+          role="dialog"
+          aria-label="Go to messaging section"
+          onClick={() => setNavOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000,
+            background: 'rgba(20,16,26,.38)',
+            display: 'flex',
+            flexDirection: 'column',
+            fontFamily: MSG_FONT,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              borderRadius: '0 0 20px 20px',
+              boxShadow: '0 18px 40px rgba(20,16,26,.22)',
+              padding: '10px 10px 14px',
+              maxHeight: '82vh',
+              overflowY: 'auto',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '6px 8px 8px',
+              }}
+            >
+              <b style={{ fontSize: 13, color: MSG_INK }}>Go to…</b>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setNavOpen(false)}
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#F3EEF1',
+                  color: MSG_MUTED,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={16} strokeWidth={2.2} />
+              </button>
+            </div>
+            {MESSAGING_TABS.filter((t) => QUICK_REPLIES_ENABLED || t.id !== 'quick').map((t) => {
+              const Icon = t.icon;
+              const current = t.id === active;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setNavOpen(false);
+                    onSelect(t.id);
+                  }}
+                  aria-current={current || undefined}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '12px 11px',
+                    border: 'none',
+                    borderRadius: 13,
+                    background: current ? MSG_BG : 'transparent',
+                    cursor: 'pointer',
+                    fontFamily: MSG_FONT,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 10,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      background: current ? MSG_PINK : '#F3EEF5',
+                      color: current ? '#fff' : '#6B5F71',
+                    }}
+                  >
+                    <Icon size={18} strokeWidth={1.9} />
+                  </span>
+                  <span style={{ flex: 1, fontWeight: 700, fontSize: 14, color: MSG_INK }}>{t.label}</span>
+                  {current && <Check size={18} color={MSG_PINK} strokeWidth={2.4} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
