@@ -5,13 +5,11 @@ import s from './checkout.module.css';
 
 const LABEL: Record<OnlineMethod, [string, string]> = {
   transfer: ['Bank transfer', 'Get an account number for this order'],
+  any: ['Pay online', 'Card, OPay, PalmPay, bank transfer or USSD'],
   card: ['Card', 'Visa, Mastercard or Verve'],
   ussd: ['USSD', 'Dial a code, no internet banking needed'],
 };
-const ORDER: OnlineMethod[] = ['transfer', 'card', 'ussd'];
-// Card acquiring isn't live on the account yet, so card is shown but not pickable. Flip to false the
-// moment Paystack enables card, and it becomes a normal option again — no other change needed.
-const CARD_SOON = true;
+const ORDER: OnlineMethod[] = ['transfer', 'any', 'card', 'ussd'];
 
 function Left({ until }: { until: string }) {
   const end = utc(until).getTime();
@@ -120,25 +118,21 @@ export function PayOnline({
       {pay.test && pay.test_page && !a && <TestPage busy={busy} onSend={onTestTransfer} />}
       {a && methods.length > 0 && <p className={s.mute}>Or pay another way:</p>}
       <div className={s.ways}>
-        {methods.map((m) => {
-          const soon = m === 'card' && CARD_SOON;
-          return (
-            <button
-              key={m}
-              type="button"
-              className={`${s.option} ${soon ? s.optionSoon : ''}`}
-              disabled={busy || soon}
-              aria-disabled={soon || undefined}
-              onClick={() => !soon && onPay(m)}
-            >
-              <span>
-                <b>{LABEL[m][0]}</b>
-                <small>{LABEL[m][1]}</small>
-              </span>
-              {soon ? <em className={s.soonTag}>Coming soon</em> : <i aria-hidden="true">›</i>}
-            </button>
-          );
-        })}
+        {methods.map((m) => (
+          <button
+            key={m}
+            type="button"
+            className={s.option}
+            disabled={busy}
+            onClick={() => onPay(m)}
+          >
+            <span>
+              <b>{LABEL[m][0]}</b>
+              <small>{LABEL[m][1]}</small>
+            </span>
+            <i aria-hidden="true">›</i>
+          </button>
+        ))}
       </div>
     </>
   );
