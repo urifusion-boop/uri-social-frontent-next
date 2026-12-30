@@ -27,12 +27,26 @@ export interface ShopItem {
   needs_time: boolean;
 }
 
+export interface ShopLine {
+  id: string;
+  item_id: string;
+  variant_id: string | null;
+  name: string;
+  variant: string;
+  quantity: number;
+  unit_amount: number;
+  line_total: number;
+  currency: string;
+}
+
 export interface ShopBag {
   count: number;
   items_total: number;
   currency: string;
   /** the order's private link token, empty until something is added */
   token: string;
+  /** what's in the cart right now, for the live cart on the page */
+  lines: ShopLine[];
 }
 
 export interface ShopView {
@@ -51,11 +65,11 @@ export interface ShopAdd {
   key: string;
 }
 
-async function call<T>(path: string, body?: object): Promise<T> {
+async function call<T>(path: string, body?: object, method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${process.env.NEXT_PUBLIC_URI_API_BASE_URL ?? ''}${path}`, {
-      method: body ? 'POST' : 'GET',
+      method: method ?? (body ? 'POST' : 'GET'),
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
@@ -81,6 +95,11 @@ export const ShopService = {
   /** from a chat's own link */
   get: (token: string) => call<ShopView>(`/shop/${enc(token)}`),
   add: (token: string, add: ShopAdd) => call<{ bag: ShopBag }>(`/shop/${enc(token)}/items`, add),
+  /** change a line's quantity in the cart (0 removes it) */
+  setQty: (token: string, id: string, quantity: number) =>
+    call<{ bag: ShopBag }>(`/shop/${enc(token)}/items`, { lines: [{ id, quantity }] }, 'PATCH'),
+  /** empty the whole cart */
+  clear: (token: string) => call<{ bag: ShopBag }>(`/shop/${enc(token)}/items`, undefined, 'DELETE'),
   /** "Add more items" on the order page */
   forOrder: (orderToken: string) => call<ShopView>(`/checkout/${enc(orderToken)}/shop`),
   addToOrder: (orderToken: string, add: ShopAdd) =>
