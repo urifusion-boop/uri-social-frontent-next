@@ -205,6 +205,14 @@ export default function CheckoutPage() {
           onReturn={(body) => run(() => CheckoutService.askReturn(token, body))}
           onCancel={(reason) => run(() => CheckoutService.cancel(token, reason))}
           onReceived={(got, note) => run(() => CheckoutService.received(token, got, note))}
+          onAddMore={() =>
+            run(async () => {
+              const v = await CheckoutService.reopen(token);
+              setStep('bag');
+              setBrowsing(true);
+              return v;
+            })
+          }
           errors={problem?.fields ?? NO_ERRORS}
         />
       ) : step === 'review' ? (

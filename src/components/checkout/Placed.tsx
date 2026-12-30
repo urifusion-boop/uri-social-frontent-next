@@ -77,6 +77,7 @@ export function Placed({
   onReturn,
   onCancel,
   onReceived,
+  onAddMore,
   errors,
 }: {
   order: Checkout;
@@ -89,6 +90,7 @@ export function Placed({
   onCancel: (reason: string) => Promise<boolean>;
   onReceived: (got: boolean, note?: string) => Promise<boolean>;
   onReturn: (body: ReturnRequest) => Promise<boolean>;
+  onAddMore: () => void;
   errors: Record<string, string>;
 }) {
   if (order.status === 'cancelled' || order.status === 'expired') {
@@ -261,6 +263,12 @@ export function Placed({
               {where}
             </div>
           </details>
+          {order.cancel === 'now' && (
+            <button type="button" className={s.second} style={{ marginTop: 12 }} disabled={busy} onClick={onAddMore}>
+              Add more items
+            </button>
+          )}
+          <Cancel order={order} busy={busy} onCancel={onCancel} />
           <p className={s.mute} style={{ marginTop: 10 }}>
             {ORDER_IN_CHAT}
           </p>
