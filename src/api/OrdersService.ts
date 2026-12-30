@@ -565,6 +565,8 @@ export const OrdersService = {
     account_number: string;
     account_name: string;
   }): Promise<Payouts> => (await http().put('/checkout-settings/payouts', body)).data,
+  unlinkPayouts: async (): Promise<Payouts> =>
+    (await http().delete('/checkout-settings/payouts')).data,
   resolveAccount: async (
     bank_code: string,
     account_number: string,
