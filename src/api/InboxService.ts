@@ -513,6 +513,44 @@ const getSetup = async (): Promise<SetupChecklist> => {
   return r.data;
 };
 
+export interface OverviewData {
+  currency: string;
+  counts: { open: number; waiting: number; team: number; compliance: number };
+  today: { orders: number; money_in: number };
+  jane_handled_pct: number | null;
+  activity: { days: string[]; conversations: number[]; orders: number[]; revenue: number[] };
+  recent_conversations: {
+    id: string;
+    name: string;
+    platform: string;
+    excerpt: string;
+    at: string | null;
+    tag: 'waiting' | 'team' | 'suggestion' | 'handled';
+  }[];
+  recent_orders: {
+    id: string;
+    number: string;
+    customer: string;
+    amount: number;
+    currency: string;
+    tag: 'paid' | 'delivered' | 'cancelled' | 'open';
+    at: string | null;
+  }[];
+  setup: {
+    done: number;
+    total: number;
+    items: { key: string; title: string; done: boolean; important: boolean }[];
+    asked: { section: string; title: string; chats: number }[];
+  };
+  wallet: { balance: number; currency: string; low: boolean };
+}
+
+/** The Messaging Overview: one read for the whole landing page. */
+const getOverview = async (): Promise<OverviewData> => {
+  const r = await UriHttpClient.getClient().get('/inbox/overview');
+  return r.data;
+};
+
 const getAgentSettings = async (): Promise<InboxAgentSettings> => {
   const r = await UriHttpClient.getClient().get('/inbox/agent/settings');
   return r.data.settings;
@@ -895,6 +933,7 @@ export const InboxService = {
   getBusinessDetails,
   saveBusinessDetails,
   getSetup,
+  getOverview,
   getHoursNow,
   saveAgentSettings,
   listKnowledge,
