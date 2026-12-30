@@ -11792,7 +11792,7 @@ export default function WorkspaceDashboard() {
   // in the same click as the navigation (same pattern `nav` itself already
   // uses), has no such lag — the URL still carries the view for deep links
   // and the back button; it's just not this state's own source of truth.
-  const [messagesViewState, setMessagesViewState] = useState(() => searchParams?.get('view') || 'inbox');
+  const [messagesViewState, setMessagesViewState] = useState(() => searchParams?.get('view') || 'overview');
   const goToMessagesView = (view: string) => {
     setNav('messages');
     setMessagesViewState(view);
@@ -11807,6 +11807,7 @@ export default function WorkspaceDashboard() {
   // "connections" and "usage" to Settings.
   const messagesSubNav = (
     [
+      ['overview', 'grid', 'Overview'],
       ['inbox', 'inbox', 'Inbox'],
       ['automations', 'sliders', 'Automations'],
       ['audience', 'users', 'Audience'],
