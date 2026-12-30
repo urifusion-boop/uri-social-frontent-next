@@ -105,4 +105,10 @@ export const ShopService = {
   forOrder: (orderToken: string) => call<ShopView>(`/checkout/${enc(orderToken)}/shop`),
   addToOrder: (orderToken: string, add: ShopAdd) =>
     call<{ bag: ShopBag }>(`/checkout/${enc(orderToken)}/shop/items`, add),
+  /** change a line's quantity while adding more (0 removes it) */
+  setQtyInOrder: (orderToken: string, id: string, quantity: number) =>
+    call<{ bag: ShopBag }>(`/checkout/${enc(orderToken)}/shop/items`, { lines: [{ id, quantity }] }, 'PATCH'),
+  /** empty what's being added back to the order */
+  clearOrder: (orderToken: string) =>
+    call<{ bag: ShopBag }>(`/checkout/${enc(orderToken)}/shop/items`, undefined, 'DELETE'),
 };

@@ -141,6 +141,27 @@
   flex: 1;
   padding: 14px 16px 16px;
 }
+/* "Add more items" header: the title with the cart icon on the right, like the shop link's header */
+.addHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 2px;
+}
+.addHeadText {
+  flex: 1;
+  min-width: 0;
+}
+.addHeadText h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
+}
+.addHead .shopHint {
+  margin-top: 3px;
+}
 .body h1 {
   margin: 0 0 8px;
   font-size: 22px;
