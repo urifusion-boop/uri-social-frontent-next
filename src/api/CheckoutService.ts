@@ -35,7 +35,8 @@ export interface PayMethod {
   details?: string;
 }
 
-export type OnlineMethod = 'card' | 'transfer' | 'ussd';
+// 'any' opens the gateway's own page, where card, bank transfer, OPay, PalmPay and USSD are all offered.
+export type OnlineMethod = 'card' | 'transfer' | 'ussd' | 'any';
 
 export interface OnlinePay {
   /** no real money moves */
