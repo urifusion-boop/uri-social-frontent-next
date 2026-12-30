@@ -11,21 +11,24 @@ import s from './checkout.module.css';
 export function ShopCart({
   bag,
   busy,
+  open,
+  onOpen,
   onSetQty,
   onClear,
 }: {
   bag: ShopBag;
   busy: boolean;
+  open: boolean;
+  onOpen: (open: boolean) => void;
   onSetQty: (lineId: string, quantity: number) => Promise<void>;
   onClear: () => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const count = bag.count;
 
   const close = () => {
     setAsking(false);
-    setOpen(false);
+    onOpen(false);
   };
   const clear = async () => {
     await onClear();
@@ -36,8 +39,8 @@ export function ShopCart({
     <>
       <button
         type="button"
-        className={`${s.cartBar} ${s.cartBarShow} ${count === 0 ? s.cartBarEmpty : ''}`}
-        onClick={() => setOpen(true)}
+        className={`${s.cartBar} ${count > 0 ? s.cartBarShow : ''}`}
+        onClick={() => onOpen(true)}
         aria-label="View cart"
       >
         <span className={s.cartLeft}>
@@ -45,7 +48,7 @@ export function ShopCart({
           <span>{count === 1 ? 'item' : 'items'}</span>
         </span>
         <span className={s.cartRight}>
-          {count === 0 ? 'Your cart' : `View cart · ${money(bag.items_total, bag.currency)}`} ›
+          View cart · {money(bag.items_total, bag.currency)} ›
         </span>
       </button>
 

@@ -57,15 +57,64 @@
 }
 .shop {
   flex: 1;
+  min-width: 0;
   font-weight: 700;
   font-size: 16px;
   overflow-wrap: anywhere;
+}
+.shopName {
+  display: block;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.shopHint {
+  display: block;
+  margin-top: 2px;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: var(--mute);
 }
 .shop small {
   display: block;
   font-weight: 500;
   font-size: 13px;
   color: var(--mute);
+}
+/* the cart in the header: always there, with a count once something's in it */
+.cartBtn {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 13px;
+  background: #fdeef4;
+  color: var(--pink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.cartBtn:active {
+  transform: scale(0.94);
+}
+.cartBtnBadge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #fff;
 }
 .steps {
   display: flex;
@@ -1011,17 +1060,6 @@
   color: #9f1250;
   font-size: 13px;
   font-weight: 600;
-}
-/* always on the page, but quiet until something is in it */
-.page .cartBar.cartBarEmpty {
-  background: #fff;
-  color: var(--pink);
-  border: 1px solid rgba(194, 24, 91, 0.28);
-  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.1);
-}
-.page .cartBar.cartBarEmpty .cartCount {
-  background: rgba(194, 24, 91, 0.1);
-  color: var(--pink);
 }
 .cartLeft {
   display: flex;
