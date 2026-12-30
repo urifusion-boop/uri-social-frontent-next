@@ -1205,6 +1205,7 @@
   height: 42px;
   border-radius: 10px;
   background: var(--blush);
+  object-fit: cover;
   flex: none;
 }
 .cartMid {
