@@ -1002,6 +1002,27 @@
   transform: translateY(0);
   opacity: 1;
 }
+.shopNote {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fff4f8;
+  border: 1px solid rgba(194, 24, 91, 0.25);
+  color: #9f1250;
+  font-size: 13px;
+  font-weight: 600;
+}
+/* always on the page, but quiet until something is in it */
+.page .cartBar.cartBarEmpty {
+  background: #fff;
+  color: var(--pink);
+  border: 1px solid rgba(194, 24, 91, 0.28);
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.1);
+}
+.page .cartBar.cartBarEmpty .cartCount {
+  background: rgba(194, 24, 91, 0.1);
+  color: var(--pink);
+}
 .cartLeft {
   display: flex;
   align-items: center;

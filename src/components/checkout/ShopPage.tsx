@@ -25,6 +25,8 @@ export default function ShopPage() {
   const [bag, setBag] = useState<ShopBag>(emptyBag);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
+  // a passing problem with one tap (sold out, etc.) — shown inline, doesn't blank the page
+  const [note, setNote] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -42,13 +44,21 @@ export default function ShopPage() {
   }, [token, load]);
 
   const add = async (item: ShopItem, variantId: string) => {
-    const got = await ShopService.add(token, {
-      item_id: item.id,
-      variant_id: variantId || undefined,
-      quantity: 1,
-      key: newKey(),
-    });
-    setBag(got.bag);
+    setBusy(true);
+    setNote('');
+    try {
+      const got = await ShopService.add(token, {
+        item_id: item.id,
+        variant_id: variantId || undefined,
+        quantity: 1,
+        key: newKey(),
+      });
+      setBag(got.bag);
+    } catch (e) {
+      setNote(e instanceof CheckoutProblem ? e.message : 'That didn’t add. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   // the cart mirrors the real order: every change writes to the server
@@ -104,6 +114,11 @@ export default function ShopPage() {
           <p className={s.mute} style={{ marginBottom: 10 }}>
             Tap the ones you want, then add them to your order with {view.shop.name}.
           </p>
+          {note && (
+            <p className={s.shopNote} role="alert">
+              {note}
+            </p>
+          )}
           <ShopGrid
             items={view.items}
             bag={bag}
@@ -113,7 +128,7 @@ export default function ShopPage() {
             onSetQty={setQty}
           />
         </div>
-        {bag.token && <ShopCart bag={bag} busy={busy} onSetQty={setQty} onClear={clear} />}
+        <ShopCart bag={bag} busy={busy} onSetQty={setQty} onClear={clear} />
       </div>
     </main>
   );
