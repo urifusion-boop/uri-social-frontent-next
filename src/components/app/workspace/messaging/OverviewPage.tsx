@@ -47,6 +47,15 @@ function ago(at: string | null) {
   if (h < 24) return `${h}h`;
   return `${Math.round(h / 24)}d`;
 }
+/** Give each person a stable, distinct avatar colour from their name (not their channel,
+ *  so a list of WhatsApp contacts isn't a wall of green). */
+const AVATAR_COLORS = ['#E0156B', '#7A3FF2', '#2E8B8B', '#D98324', '#3B6FD4', '#1F8E63', '#B23A6F', '#C2185B', '#5B6CF0', '#C9476B'];
+function avatarColor(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
 const CHANNEL: Record<string, { label: string; dot: string }> = {
   instagram: { label: 'Instagram', dot: '#E1306C' },
   whatsapp: { label: 'WhatsApp', dot: '#25D366' },
@@ -416,7 +425,7 @@ export default function OverviewPage({
                 const tg = CONV_TAG[cv.tag] || CONV_TAG.handled;
                 return (
                   <button key={cv.id} className="ovw-row" onClick={() => onOpenConversation(cv.id)}>
-                    <span className="ovw-av" style={{ background: ch.dot }}>
+                    <span className="ovw-av" style={{ background: avatarColor(cv.name || '?') }}>
                       {(cv.name || '?').slice(0, 1).toUpperCase()}
                     </span>
                     <span className="ovw-rmid">
@@ -452,15 +461,20 @@ export default function OverviewPage({
               data.recent_orders.map((o) => {
                 const tg = ORDER_TAG[o.tag] || ORDER_TAG.open;
                 return (
-                  <button key={o.id} className="ovw-row" onClick={() => onGo('orders')}>
-                    <span className="ovw-av num">#{o.number || '—'}</span>
-                    <span className="ovw-rmid">
-                      <span className="who">{o.customer || 'Customer'}</span>
-                      <span className="msg">{shortNaira(o.amount)}</span>
+                  <button key={o.id} className="ovw-orow" onClick={() => onGo('orders')}>
+                    <span className="ovw-obadge">
+                      <ShoppingBag size={15} />
                     </span>
-                    <span className="ovw-meta">
-                      <span className="time">{ago(o.at)}</span>
-                      <span className="tag" style={{ background: tg.bg, color: tg.fg }}>
+                    <span className="ovw-omid">
+                      <span className="ovw-otop">
+                        {o.number ? `#${o.number}` : 'Order'}
+                        {o.customer ? <span className="ovw-ocust">· {o.customer}</span> : null}
+                      </span>
+                      <span className="ovw-oamt">{shortNaira(o.amount)}</span>
+                    </span>
+                    <span className="ovw-ometa">
+                      <span className="ovw-otime">{ago(o.at)}</span>
+                      <span className="ovw-otag" style={{ background: tg.bg, color: tg.fg }}>
                         {tg.label}
                       </span>
                     </span>
@@ -475,7 +489,7 @@ export default function OverviewPage({
         <div className="ovw-stack">
           <div className="ovw-card ovw-jane">
             <div className="jr">
-              <div className="ring">
+              <div className="ovw-ring">
                 <svg viewBox="0 0 56 56">
                   <circle cx="28" cy="28" r="24" fill="none" stroke="#eadfe6" strokeWidth="6" />
                   <circle
@@ -547,7 +561,7 @@ export default function OverviewPage({
             <div className="ovw-c-h">
               <h3>Jump to</h3>
             </div>
-            <div className="grid">
+            <div className="ovw-grid">
               {[
                 { v: 'inbox', icon: <Inbox size={16} />, t: 'Inbox', s: `${c.open} open` },
                 { v: 'orders', icon: <ShoppingBag size={16} />, t: 'Orders', s: `${data.today.orders} today` },
@@ -633,11 +647,22 @@ function Styles() {
       .ovw-meta .tag{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:999px;margin-top:3px}
       .ovw-empty{padding:22px 16px;text-align:center;color:#9a909a;font-size:12.5px}
 
+      .ovw-orow{width:100%;text-align:left;display:flex;align-items:center;gap:13px;padding:12px 16px;border:none;border-top:1px solid #f6f1f4;cursor:pointer;background:#fff;font-family:inherit}
+      .ovw-orow:hover{background:#fffafc}
+      .ovw-obadge{width:36px;height:36px;border-radius:10px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#FDF1F6;color:${MSG_PINK_DARK}}
+      .ovw-omid{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+      .ovw-otop{font-size:13px;font-weight:650;color:#1B1520;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .ovw-ocust{color:${MSG_MUTED};font-weight:500;margin-left:6px}
+      .ovw-oamt{font-size:15px;font-weight:800;letter-spacing:-.3px;color:#1B1520}
+      .ovw-ometa{margin-left:auto;text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+      .ovw-otime{font-size:11.5px;color:#9a909a}
+      .ovw-otag{font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:999px}
+
       .ovw-jane{padding:16px}
       .ovw-jane .jr{display:flex;align-items:center;gap:13px}
-      .ovw-jane .ring{position:relative;width:56px;height:56px;flex-shrink:0}
-      .ovw-jane .ring svg{width:56px;height:56px;transform:rotate(-90deg)}
-      .ovw-jane .ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+      .ovw-jane .ovw-ring{position:relative;width:56px;height:56px;flex-shrink:0}
+      .ovw-jane .ovw-ring svg{width:56px;height:56px;transform:rotate(-90deg)}
+      .ovw-jane .ovw-ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
       .ovw-jane .big{font-weight:700;font-size:15px}
       .ovw-jane .small{font-size:12px;color:${MSG_MUTED};margin-top:1px}
       .ovw-jane .bars{margin-top:14px;display:flex;flex-direction:column;gap:2px}
@@ -659,7 +684,7 @@ function Styles() {
 
       .ovw-btn{margin-top:13px;display:inline-flex;align-items:center;gap:7px;background:${MSG_PINK};color:#fff;border:none;border-radius:11px;padding:10px 15px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit}
 
-      .ovw-quick .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 16px}
+      .ovw-quick .ovw-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 16px}
       .ovw-ql{display:flex;align-items:center;gap:11px;border:1px solid #F1EBEE;border-radius:12px;padding:11px 12px;cursor:pointer;background:#fff;transition:.13s;text-align:left;font-family:inherit}
       .ovw-ql:hover{border-color:#f0c3d8;background:#fffafc;transform:translateY(-1px)}
       .ovw-ql .qi{width:32px;height:32px;border-radius:9px;background:#FDF1F6;display:flex;align-items:center;justify-content:center;color:${MSG_PINK_DARK};flex-shrink:0}
@@ -669,7 +694,7 @@ function Styles() {
       @media(max-width:1060px){.ovw-cols{grid-template-columns:1fr}.ovw-kpis{grid-template-columns:repeat(2,1fr)}}
       @media(max-width:600px){
         .ovw-kpis{grid-template-columns:1fr 1fr;gap:10px}.ovw-kpi{padding:12px 13px}.ovw-kpi .val{font-size:22px}
-        .ovw-plot{height:160px}.ovw-rmid .msg{max-width:50vw}.ovw-quick .grid{grid-template-columns:1fr}
+        .ovw-plot{height:160px}.ovw-rmid .msg{max-width:50vw}.ovw-quick .ovw-grid{grid-template-columns:1fr}
         .ovw-chips{margin-left:0;width:100%}
       }
       @media(max-width:380px){.ovw-kpis{grid-template-columns:1fr}}
