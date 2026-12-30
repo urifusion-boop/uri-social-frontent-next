@@ -6,6 +6,7 @@ import { CheckoutProblem } from '@/src/api/CheckoutService';
 import { ShopBag, ShopItem, ShopService, ShopView } from '@/src/api/ShopService';
 import { ShopGrid } from './ShopGrid';
 import { ShopCart } from './ShopCart';
+import { brandVars } from './shared';
 import s from './checkout.module.css';
 
 const emptyBag: ShopBag = { count: 0, items_total: 0, currency: 'NGN', token: '', lines: [] };
@@ -97,12 +98,12 @@ export default function ShopPage() {
     );
 
   return (
-    <main className={s.page}>
+    <main className={s.page} style={brandVars(view.shop.color)}>
       <div className={s.sheet}>
         <header className={s.head}>
           {view.shop.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className={s.logo} src={view.shop.logo} alt="" />
+            <img className={s.logoImg} src={view.shop.logo} alt="" />
           ) : (
             <span className={s.logo} aria-hidden="true">
               {view.shop.name.slice(0, 1).toUpperCase()}
