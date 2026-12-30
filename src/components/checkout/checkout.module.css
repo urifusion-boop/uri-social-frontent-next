@@ -1164,15 +1164,17 @@
 .cartHeadRight {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
 }
+/* Clear cart: an outlined pill so it reads as its own action, clearly apart from the close ✕ */
 .page .cartClear {
-  border: 0;
+  border: 1px solid rgba(194, 24, 91, 0.35);
   background: none;
   color: var(--pink);
-  font-weight: 800;
-  font-size: 13px;
-  padding: 0;
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 5px 11px;
+  border-radius: 999px;
 }
 .page .cartX {
   border: 0;
@@ -1180,7 +1182,8 @@
   color: var(--mute);
   font-size: 19px;
   line-height: 1;
-  padding: 0;
+  padding: 0 2px;
+  margin-left: 2px;
 }
 .cartLines {
   flex: 1;
@@ -1290,11 +1293,11 @@
   font-weight: 800;
   font-size: 15px;
 }
-.btnKeep {
+.page .btnKeep {
   background: #f3eef1;
   color: var(--ink);
 }
-.btnEmpty {
+.page .btnEmpty {
   background: var(--pink);
   color: #fff;
 }
