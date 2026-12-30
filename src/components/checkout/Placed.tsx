@@ -148,6 +148,129 @@ export function Placed({
   const pay = order.pay;
   const pickup = order.delivery_options.find((o) => o.method === 'pickup');
   const reached = order.progress.filter((x) => x.done).at(-1)?.key;
+
+  // Two views on one link: pay first while an online payment is still owed, status once it’s paid (or the
+  // order moves on its own, as with pay on delivery).
+  const payFirst = !!pay && !paid && pay.state !== 'on_delivery';
+
+  const where = order.has_details ? (
+    <>
+      <h2>{order.delivery.method === 'pickup' ? 'Pick up from' : order.needs_address ? 'Deliver to' : 'For'}</h2>
+      <p className={s.mute} style={{ whiteSpace: 'pre-line' }}>
+        {[
+          order.delivery.method === 'pickup' ? pickup?.where : `${order.customer.name}, ${order.customer.phone}`,
+          order.delivery.method === 'pickup' && order.delivery.pickup_label,
+          order.mine ? order.delivery.address : '',
+          order.mine ? order.delivery.landmark : '',
+        ]
+          .filter(Boolean)
+          .join('\n')}
+      </p>
+      {!order.mine && order.delivery.method !== 'pickup' && (
+        <p className={s.mute}>
+          The full address and phone number only show on the phone that placed the order, so they stay private if
+          this link is shared.
+        </p>
+      )}
+    </>
+  ) : null;
+
+  const needDetails = order.details_editable ? (
+    <p className={`${s.note} ${s.warn}`}>
+      {order.needs_address ? 'The shop still needs your address.' : 'The shop still needs your phone number.'}
+    </p>
+  ) : null;
+
+  const cancelAsk = order.cancel_request ? (
+    <p className={`${s.note} ${s.warn}`} role="status">
+      {order.cancel_request.status === 'asked'
+        ? `You asked to cancel. ${order.shop.name} will answer here and in your chat.`
+        : `${order.shop.name} couldn’t cancel this order, so it’s still going ahead.${order.cancel_request.note ? ` “${order.cancel_request.note}”` : ''}`}
+    </p>
+  ) : null;
+
+  const detailsFoot = order.details_editable ? (
+    <div className={s.foot}>
+      <button type="button" className={s.cta} onClick={onAddDetails}>
+        {order.needs_address ? 'Add my address' : 'Add my details'}
+      </button>
+    </div>
+  ) : null;
+
+  // ── Pay view: the only job is to pay ────────────────────────────────────────
+  if (payFirst && pay) {
+    const blocked = pay.state === 'unavailable' || pay.state === 'shop_sends';
+    const heading =
+      pay.state === 'shop_first'
+        ? 'One moment'
+        : pay.state === 'claimed'
+          ? 'Almost there'
+          : blocked
+            ? 'Pay in the chat'
+            : 'Complete your order';
+    return (
+      <>
+        <div className={s.body}>
+          <h1>{heading}</h1>
+          {cancelAsk}
+          {needDetails}
+          <section aria-label="Payment">
+            <Row
+              label={order.paid_amount > 0 ? 'Still to pay' : 'To pay'}
+              value={money(order.due_amount, order.currency)}
+            />
+            {pay.state === 'shop_first' ? (
+              <p className={`${s.note} ${s.warn}`}>
+                {order.shop.name} has to confirm this first. Don’t pay yet, you’ll get a message.
+              </p>
+            ) : pay.state === 'claimed' ? (
+              <p className={`${s.note} ${s.good}`} role="status">
+                {order.shop.name} is checking for your payment. This page updates once it’s confirmed.
+              </p>
+            ) : blocked ? (
+              <p className={s.note} style={{ background: 'var(--blush)' }}>
+                {order.shop.name} can’t take payments here yet. Ask in the chat and they’ll let you know.
+              </p>
+            ) : (
+              <>
+                {pay.state === 'test' && (
+                  <button type="button" className={s.cta} disabled={busy} onClick={onTestPay}>
+                    Pay (test)
+                  </button>
+                )}
+                {pay.online && (
+                  <PayOnline
+                    pay={pay.online}
+                    currency={order.currency}
+                    busy={busy}
+                    onPay={onPay}
+                    onTestTransfer={onTestTransfer}
+                  />
+                )}
+                {order.payment_due_at && pay.state === 'ready' && (
+                  <p className={s.mute}>Pay by {when(order.payment_due_at)} or the order closes.</p>
+                )}
+              </>
+            )}
+          </section>
+          <details className={s.summary}>
+            <summary>Order summary</summary>
+            <div className={s.summaryBody}>
+              <Items order={order} />
+              <Totals order={order} />
+              {where}
+            </div>
+          </details>
+          <p className={s.mute} style={{ marginTop: 10 }}>
+            {ORDER_IN_CHAT}
+          </p>
+        </div>
+        {detailsFoot}
+      </>
+    );
+  }
+
+  // ── Status view: where the order has got to ─────────────────────────────────
   const heading =
     order.receipt?.state === 'waiting'
       ? 'Did you get your order?'
@@ -169,72 +292,18 @@ export function Placed({
     <>
       <div className={s.body}>
         <h1>{heading}</h1>
-        {order.cancel_request && (
-          <p className={`${s.note} ${s.warn}`} role="status">
-            {order.cancel_request.status === 'asked'
-              ? `You asked to cancel. ${order.shop.name} will answer here and in your chat.`
-              : `${order.shop.name} couldn’t cancel this order, so it’s still going ahead.${order.cancel_request.note ? ` “${order.cancel_request.note}”` : ''}`}
-          </p>
-        )}
-        {order.details_editable && (
-          <p className={`${s.note} ${s.warn}`}>
-            {order.needs_address ? 'The shop still needs your address.' : 'The shop still needs your phone number.'}
-          </p>
-        )}
+        {cancelAsk}
+        {needDetails}
         {order.delivery_failed && (
           <p className={`${s.note} ${s.error}`}>
             The delivery didn’t go through. {order.shop.name} will message you to sort it out.
           </p>
         )}
-        {pay && (
-          <section aria-label="Payment">
-            <Row
-              label={order.paid_amount > 0 ? 'Still to pay' : 'To pay'}
-              value={money(order.due_amount, order.currency)}
-            />
-            {pay.state === 'shop_first' ? (
-              <p className={`${s.note} ${s.warn}`}>
-                {order.shop.name} has to confirm this first. Don’t pay yet, you’ll get a message.
-              </p>
-            ) : (
-              <>
-                {pay.state === 'claimed' && (
-                  <p className={`${s.note} ${s.good}`} role="status">
-                    {order.shop.name} is checking for your payment. This page updates once it’s confirmed.
-                  </p>
-                )}
-                {pay.state === 'test' && (
-                  <button type="button" className={s.cta} disabled={busy} onClick={onTestPay}>
-                    Pay (test)
-                  </button>
-                )}
-                {pay.state === 'on_delivery' && (
-                  <p className={`${s.note} ${s.good}`} role="status">
-                    You’ll pay {money(order.due_amount, order.currency)}{' '}
-                    {order.delivery.method === 'pickup' ? 'when you pick it up' : 'when it arrives'}, in cash or by
-                    transfer.
-                  </p>
-                )}
-                {(pay.state === 'unavailable' || pay.state === 'shop_sends') && (
-                  <p className={s.note} style={{ background: '#fdf5f8' }}>
-                    {order.shop.name} can’t take payments here yet. Ask in the chat and they’ll let you know.
-                  </p>
-                )}
-                {pay.online && (
-                  <PayOnline
-                    pay={pay.online}
-                    currency={order.currency}
-                    busy={busy}
-                    onPay={onPay}
-                    onTestTransfer={onTestTransfer}
-                  />
-                )}
-                {order.payment_due_at && pay.state === 'ready' && (
-                  <p className={s.mute}>Pay by {when(order.payment_due_at)} or the order closes.</p>
-                )}
-              </>
-            )}
-          </section>
+        {pay && pay.state === 'on_delivery' && (
+          <p className={`${s.note} ${s.good}`} role="status">
+            You’ll pay {money(order.due_amount, order.currency)}{' '}
+            {order.delivery.method === 'pickup' ? 'when you pick it up' : 'when it arrives'}, in cash or by transfer.
+          </p>
         )}
         <Received order={order} busy={busy} onReceived={onReceived} />
         <h2>Progress</h2>
@@ -252,27 +321,7 @@ export function Placed({
             <b>From {order.shop.name}:</b> {order.delivery_note}
           </p>
         )}
-        {order.has_details && (
-          <>
-            <h2>{order.delivery.method === 'pickup' ? 'Pick up from' : order.needs_address ? 'Deliver to' : 'For'}</h2>
-            <p className={s.mute} style={{ whiteSpace: 'pre-line' }}>
-              {[
-                order.delivery.method === 'pickup' ? pickup?.where : `${order.customer.name}, ${order.customer.phone}`,
-                order.delivery.method === 'pickup' && order.delivery.pickup_label,
-                order.mine ? order.delivery.address : '',
-                order.mine ? order.delivery.landmark : '',
-              ]
-                .filter(Boolean)
-                .join('\n')}
-            </p>
-            {!order.mine && order.delivery.method !== 'pickup' && (
-              <p className={s.mute}>
-                The full address and phone number only show on the phone that placed the order, so they stay private if
-                this link is shared.
-              </p>
-            )}
-          </>
-        )}
+        {where}
         <h2>Items</h2>
         <Items order={order} />
         <Totals order={order} />
@@ -287,13 +336,7 @@ export function Placed({
         </p>
         <Cancel order={order} busy={busy} onCancel={onCancel} />
       </div>
-      {order.details_editable && (
-        <div className={s.foot}>
-          <button type="button" className={s.cta} onClick={onAddDetails}>
-            {order.needs_address ? 'Add my address' : 'Add my details'}
-          </button>
-        </div>
-      )}
+      {detailsFoot}
     </>
   );
 }
