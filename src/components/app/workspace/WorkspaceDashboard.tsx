@@ -12686,8 +12686,10 @@ export default function WorkspaceDashboard() {
                       {zone && (
                         <div
                           style={{
-                            maxHeight: isExpanded ? 320 : 0,
-                            overflow: 'hidden',
+                            // Size to the section's own item count (Messaging has the most, 11) so no
+                            // item is ever clipped; scroll as a safety if a section ever outgrows the rail.
+                            maxHeight: isExpanded ? Math.min(SECTION_META[zone].subNav.length * 40 + 16, 460) : 0,
+                            overflowY: isExpanded ? 'auto' : 'hidden',
                             transition: 'max-height .25s ease',
                           }}
                         >
@@ -12816,8 +12818,10 @@ export default function WorkspaceDashboard() {
                       {zone && (
                         <div
                           style={{
-                            maxHeight: isExpanded ? 320 : 0,
-                            overflow: 'hidden',
+                            // Size to the section's own item count (Messaging has the most, 11) so no
+                            // item is ever clipped; scroll as a safety if a section ever outgrows the rail.
+                            maxHeight: isExpanded ? Math.min(SECTION_META[zone].subNav.length * 40 + 16, 460) : 0,
+                            overflowY: isExpanded ? 'auto' : 'hidden',
                             transition: 'max-height .25s ease',
                           }}
                         >
