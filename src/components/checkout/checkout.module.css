@@ -738,14 +738,9 @@
 }
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
-  overflow-x: auto;
   padding: 2px 0 8px;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-.filters::-webkit-scrollbar {
-  display: none;
 }
 .page .fchip {
   flex: none;
@@ -821,16 +816,21 @@
   position: absolute;
   top: 8px;
   right: 8px;
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
   border-radius: 50%;
   border: 2px solid #fff;
-  background: rgba(27, 21, 32, 0.28);
+  background: rgba(27, 21, 32, 0.32);
   color: #fff;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
   text-align: center;
-  transition: background 0.12s;
+  transition: background 0.12s, transform 0.12s;
+}
+.tileTick.tileTickOn {
+  background: var(--pink);
+  transform: scale(1.06);
 }
 .tileSel .tileTick {
   background: var(--pink);
@@ -944,4 +944,267 @@
 .summaryBody {
   border-top: 1px solid var(--line);
   padding: 12px 0 14px;
+}
+
+/* ── tile quantity stepper + live cart ─────────────────────────────────────── */
+.step {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  border: 1.5px solid var(--pink);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.page .step button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: #fff0f6;
+  color: var(--pink);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.page .step button:disabled {
+  opacity: 0.45;
+}
+.step span {
+  min-width: 30px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--pink);
+}
+
+/* compact cart bar: slim, floats above the content */
+.page .cartBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  padding: 9px 10px 9px 11px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--pink);
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(194, 24, 91, 0.38);
+  transform: translateY(140%);
+  opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1), opacity 0.2s;
+}
+.page .cartBar.cartBarShow {
+  transform: translateY(0);
+  opacity: 1;
+}
+.cartLeft {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.cartCount {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+.cartRight {
+  font-weight: 800;
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+
+/* cart sheet */
+.cartScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(27, 21, 32, 0.42);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: fade 0.18s ease;
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+.cartSheet {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  max-height: 88dvh;
+  background: #fff;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -10px 40px rgba(30, 10, 25, 0.25);
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes rise {
+  from { transform: translateY(100%); }
+}
+.cartGrab {
+  width: 38px;
+  height: 4px;
+  border-radius: 3px;
+  background: #e2dbe0;
+  margin: 9px auto 2px;
+}
+.cartHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 17px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.cartHead b {
+  font-size: 16px;
+  font-weight: 800;
+}
+.cartHeadRight {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.page .cartClear {
+  border: 0;
+  background: none;
+  color: var(--pink);
+  font-weight: 800;
+  font-size: 13px;
+  padding: 0;
+}
+.page .cartX {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font-size: 19px;
+  line-height: 1;
+  padding: 0;
+}
+.cartLines {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2px 17px;
+}
+.cartEmpty {
+  text-align: center;
+  color: var(--mute);
+  font-size: 13.5px;
+  padding: 34px 10px;
+}
+.cartLine {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cartThumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--blush);
+  flex: none;
+}
+.cartMid {
+  flex: 1;
+}
+.cartMid b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.cartMid small {
+  color: var(--mute);
+  font-size: 12px;
+}
+.cartLineTotal {
+  font-weight: 800;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.cartFoot {
+  padding: 12px 17px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: #fff;
+}
+.cartRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13.5px;
+  color: var(--mute);
+  margin-bottom: 4px;
+}
+.cartRow.cartRowBig {
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 16px;
+  margin: 7px 0 11px;
+}
+.page .cartFoot .cta {
+  text-decoration: none;
+}
+
+/* confirm pop-up inside the sheet */
+.cartConfirm {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgba(27, 21, 32, 0.45);
+  border-radius: 22px 22px 0 0;
+  display: flex;
+  align-items: flex-end;
+}
+.cartConfirmCard {
+  width: 100%;
+  background: #fff;
+  border-radius: 20px 20px 0 0;
+  padding: 20px 18px calc(18px + env(safe-area-inset-bottom));
+  text-align: center;
+  animation: rise 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.cartConfirmCard b {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+.cartConfirmCard p {
+  color: var(--mute);
+  font-size: 13.5px;
+  margin: 0 0 15px;
+  line-height: 1.4;
+}
+.cartConfirmRow {
+  display: flex;
+  gap: 10px;
+}
+.page .cartConfirmRow button {
+  flex: 1;
+  min-height: 47px;
+  border: 0;
+  border-radius: 13px;
+  font-weight: 800;
+  font-size: 15px;
+}
+.btnKeep {
+  background: #f3eef1;
+  color: var(--ink);
+}
+.btnEmpty {
+  background: var(--pink);
+  color: #fff;
 }
