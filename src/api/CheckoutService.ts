@@ -307,6 +307,8 @@ export const CheckoutService = {
   addPhoto,
   setCode: (token: string, code: string) => call(token, '/code', 'PUT', { code }),
   cancel: (token: string, reason: string) => call(token, '/cancel', 'POST', { reason }),
+  /** "Add more items": reopen a placed-but-unpaid order so it can be changed again */
+  reopen: (token: string) => call(token, '/reopen', 'POST'),
   received: (token: string, got: boolean, note = '') => call(token, '/received', 'POST', { got, note }),
   get: (token: string) => call(token),
   setLine: (token: string, id: string, change: { quantity?: number; start_at?: string }) =>
