@@ -1,35 +1,40 @@
 import { useMemo, useState } from 'react';
 import { CheckoutProblem } from '@/src/api/CheckoutService';
-import { ShopItem } from '@/src/api/ShopService';
+import { ShopBag, ShopItem } from '@/src/api/ShopService';
 import { money } from './shared';
 import s from './checkout.module.css';
 
 /**
  * The product grid a chat links to: photos as a grid, scoped to what the customer asked for, with
- * filter chips (category + colour/design labels) and multi-select — tick one or several and add them
- * all to this chat's order. Sold-out items stay on, greyed. Options (sizes, colours as variants) are
- * chosen on the tile before it can be ticked. Never shows how many are left.
+ * wrapping filter chips (category + colour/design labels). Tapping a tile drops the item straight
+ * into the live cart (and again adds one more); options (sizes, colours) are picked on the tile.
+ * Sold-out items stay on, greyed. Never shows how many are left.
  */
 export function ShopGrid({
   items,
+  bag,
   disabled,
   initialQuery,
   onAdd,
+  onSetQty,
 }: {
   items: ShopItem[];
+  /** the current cart, so each tile can show how many of it are in (omitted on the order page) */
+  bag?: ShopBag;
   /** why nothing can be added right now, empty when it can */
   disabled: string;
   /** what Jane pre-filtered to (the &q= on the link), empty for the full shop */
   initialQuery: string;
   onAdd: (item: ShopItem, variantId: string) => Promise<void>;
+  /** change a line's quantity; omitted on the order page, where the order itself is the cart */
+  onSetQty?: (lineId: string, quantity: number) => Promise<void>;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [chip, setChip] = useState('all');
-  // selected item id -> chosen variant id ('' when the item has no options)
-  const [sel, setSel] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
+  // which option is chosen on each tile (defaults to the first option)
+  const [opt, setOpt] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
 
   // Filter chips: the categories, then the colour/design labels across everything on offer.
   const chips = useMemo(() => {
@@ -59,51 +64,30 @@ export function ShopGrid({
     });
   }, [items, query, chip]);
 
-  const selCount = Object.keys(sel).length;
-
-  const toggle = (it: ShopItem) => {
-    if (it.sold_out || disabled) return;
-    setErrors((e) => ({ ...e, [it.id]: '' }));
-    setSel((prev) => {
-      const next = { ...prev };
-      if (it.id in next) {
-        delete next[it.id];
-        return next;
-      }
-      if (it.options.length) {
-        // needs an option first — don't select yet, nudge them to pick one
-        setErrors((e) => ({ ...e, [it.id]: 'Choose an option' }));
-        return prev;
-      }
-      next[it.id] = '';
-      return next;
-    });
+  // the chosen variant for a tile: the picked option, or its first option, or '' when it has none
+  const variantOf = (it: ShopItem) => (it.options.length ? opt[it.id] ?? it.options[0].id : '');
+  // the cart line (if any) for this tile's chosen variant
+  const lineOf = (it: ShopItem) => {
+    const v = variantOf(it);
+    return (bag?.lines ?? []).find((l) => l.item_id === it.id && (l.variant_id ?? '') === v);
   };
 
-  const pickOption = (it: ShopItem, variantId: string) => {
+  const guard = async (it: ShopItem, run: () => Promise<void>) => {
+    if (disabled || busy[it.id]) return;
     setErrors((e) => ({ ...e, [it.id]: '' }));
-    setSel((prev) => ({ ...prev, [it.id]: variantId }));
-  };
-
-  const addAll = async () => {
-    setBusy(true);
-    setNote('');
-    const chosen = items.filter((it) => it.id in sel);
-    let added = 0;
-    const failed: Record<string, string> = {};
-    for (const it of chosen) {
-      try {
-        await onAdd(it, sel[it.id]);
-        added += 1;
-      } catch (e) {
-        failed[it.id] = e instanceof CheckoutProblem ? e.message : 'That didn’t work.';
-      }
+    setBusy((b) => ({ ...b, [it.id]: true }));
+    try {
+      await run();
+    } catch (e) {
+      setErrors((er) => ({ ...er, [it.id]: e instanceof CheckoutProblem ? e.message : 'That didn’t work.' }));
+    } finally {
+      setBusy((b) => ({ ...b, [it.id]: false }));
     }
-    setErrors((e) => ({ ...e, ...failed }));
-    setSel(Object.keys(failed).reduce<Record<string, string>>((acc, id) => ({ ...acc, [id]: sel[id] }), {}));
-    setBusy(false);
-    if (added) setNote(`Added ${added} to your order ✓`);
   };
+
+  const add = (it: ShopItem) => guard(it, () => onAdd(it, variantOf(it)));
+  const less = (it: ShopItem, lineId: string, qty: number) =>
+    onSetQty ? guard(it, () => onSetQty(lineId, qty - 1)) : undefined;
 
   if (!items.length) return <p className={s.mute}>Nothing is listed here yet. Ask in the chat for what you need.</p>;
 
@@ -157,22 +141,19 @@ export function ShopGrid({
 
       <ul className={s.grid} aria-label="Items">
         {shown.map((it) => {
-          const picked = sel[it.id];
-          const option = it.options.find((o) => o.id === picked);
-          const price = option ? option.price : it.price;
-          const chosen = it.id in sel;
-          const tag = option?.name || (it.labels ?? [])[0] || '';
+          const v = variantOf(it);
+          const chosen = it.options.find((o) => o.id === v);
+          const price = chosen ? chosen.price : it.price;
+          const line = lineOf(it);
+          const qty = line?.quantity ?? 0;
           return (
-            <li
-              key={it.id}
-              className={`${s.tile} ${chosen ? s.tileSel : ''} ${it.sold_out ? s.soldOut : ''}`}
-            >
+            <li key={it.id} className={`${s.tile} ${qty ? s.tileSel : ''} ${it.sold_out ? s.soldOut : ''}`}>
               <button
                 type="button"
                 className={s.tilePic}
-                aria-pressed={chosen}
-                aria-label={`${chosen ? 'Remove' : 'Pick'} ${it.name}`}
-                onClick={() => toggle(it)}
+                disabled={it.sold_out || !!disabled}
+                aria-label={`Add ${it.name}`}
+                onClick={() => add(it)}
               >
                 {it.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -183,17 +164,19 @@ export function ShopGrid({
                 {it.sold_out ? (
                   <span className={s.tileSold}>Sold out</span>
                 ) : (
-                  <span className={s.tileTick} aria-hidden="true">
-                    {chosen ? '✓' : ''}
+                  <span className={`${s.tileTick} ${qty ? s.tileTickOn : ''}`} aria-hidden="true">
+                    {qty ? qty : '+'}
                   </span>
                 )}
-                {tag && !it.sold_out && <span className={s.tileLabel}>{tag}</span>}
+                {!it.sold_out && (chosen?.name || (it.labels ?? [])[0]) && (
+                  <span className={s.tileLabel}>{chosen?.name || (it.labels ?? [])[0]}</span>
+                )}
               </button>
 
               <div className={s.tileBody}>
                 <b className={s.tileName}>{it.name}</b>
                 <span className={s.tilePrice}>
-                  {it.from_price && !option ? 'From ' : ''}
+                  {it.from_price && !chosen ? 'From ' : ''}
                   {money(price, it.currency)}
                 </span>
 
@@ -204,13 +187,25 @@ export function ShopGrid({
                         key={o.id}
                         type="button"
                         role="radio"
-                        aria-checked={picked === o.id}
-                        className={picked === o.id ? s.picked : undefined}
-                        onClick={() => pickOption(it, o.id)}
+                        aria-checked={v === o.id}
+                        className={v === o.id ? s.picked : undefined}
+                        onClick={() => setOpt((p) => ({ ...p, [it.id]: o.id }))}
                       >
                         {o.name}
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {qty > 0 && !it.sold_out && (
+                  <div className={s.step} aria-label={`Quantity of ${it.name}`}>
+                    <button type="button" aria-label="One less" disabled={busy[it.id]} onClick={() => less(it, line!.id, qty)}>
+                      −
+                    </button>
+                    <span>{qty}</span>
+                    <button type="button" aria-label="One more" disabled={busy[it.id]} onClick={() => add(it)}>
+                      +
+                    </button>
                   </div>
                 )}
                 {it.needs_time && !it.sold_out && <small className={s.mute}>Time chosen on your order.</small>}
@@ -224,22 +219,6 @@ export function ShopGrid({
           );
         })}
       </ul>
-
-      {selCount > 0 && (
-        <div className={s.addBar}>
-          <span className={s.addCnt}>
-            <b>{selCount}</b> selected
-          </span>
-          <button type="button" className={s.addBtn} disabled={busy || !!disabled} onClick={addAll}>
-            {busy ? 'Adding…' : `Add ${selCount} to order`}
-          </button>
-        </div>
-      )}
-      {note && (
-        <p className={s.note} role="status">
-          {note}
-        </p>
-      )}
     </div>
   );
 }
