@@ -61,7 +61,7 @@ export function ShopCart({
               <div className={s.cartHeadRight}>
                 {count > 0 && (
                   <button type="button" className={s.cartClear} onClick={() => setAsking(true)}>
-                    Clear
+                    Clear cart
                   </button>
                 )}
                 <button type="button" className={s.cartX} aria-label="Close" onClick={close}>
