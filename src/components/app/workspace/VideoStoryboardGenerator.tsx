@@ -660,8 +660,9 @@ export default function VideoStoryboardGenerator({
       } else {
         setMergeError(res.responseMessage || 'Merge failed. Please try again.');
       }
-    } catch {
-      setMergeError('Something went wrong during merge.');
+    } catch (e) {
+      // The server's reason ("clip 2 could not be downloaded", "No completed clips to merge"), not a guess.
+      setMergeError((e as { message?: string })?.message || 'Something went wrong during merge.');
     } finally {
       setMerging(false);
     }

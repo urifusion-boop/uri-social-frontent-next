@@ -180,6 +180,29 @@ export interface VideoQuotePayload {
   avatar_voice?: string;
 }
 
+/** A video job's background merge, as GET /merge-video-job/{id} reports it. */
+export interface VideoMergeState {
+  status: 'none' | 'running' | 'done' | 'failed';
+  merged_video_url: string | null;
+  error: string | null;
+  use_logo: boolean;
+}
+
+const MERGE_POLL_MS = 3000;
+// Longer than any real merge; the server reports a merge cut off by a restart as failed after 15 minutes.
+const MERGE_WAIT_MS = 16 * 60 * 1000;
+const MERGE_MISSED_POLLS = 5;
+
+/** The HTTP status and server message of a failed request, as the shared client hands it over. */
+function errorStatus(error: unknown): { status?: number; detail?: unknown } {
+  const e = error as {
+    status?: number;
+    data?: { detail?: unknown };
+    response?: { status?: number; data?: { detail?: unknown } };
+  };
+  return { status: e?.status ?? e?.response?.status, detail: e?.data?.detail ?? e?.response?.data?.detail };
+}
+
 export interface VideoJob {
   job_id: string;
   status: 'queued' | 'generating' | 'complete' | 'failed';
@@ -1198,30 +1221,90 @@ export class SocialMediaAgentService {
     return response.data;
   }
 
+  /**
+   * Merge a finished video job's clips into one video. The server merges in the background: this starts it, then
+   * asks how it is going every few seconds until it is done or has failed. (A merge inside one request could outlast
+   * the load balancer on a long video, and the retry started it all again.) A failure comes back as
+   * `status: false` with the server's reason in `responseMessage`.
+   */
   static async mergeVideoJob(
     jobId: string,
     options: { useLogo?: boolean } = {}
   ): Promise<UriResponse<{ merged_video_url: string }>> {
-    const send = async () => {
-      const response: Awaited<AxiosResponse<UriResponse<{ merged_video_url: string }>>> =
-        await UriHttpClient.getClient().post(
-          `${socialMediaAgentRoutes.mergeVideoJob}/${jobId}`,
-          { use_logo: options.useLogo ?? true },
-          { timeout: 180000 }
-        );
-      return response.data;
+    const client = UriHttpClient.getClient();
+    const path = `${socialMediaAgentRoutes.mergeVideoJob}/${jobId}`;
+    const useLogo = options.useLogo ?? true;
+    const result = (state: VideoMergeState): UriResponse<{ merged_video_url: string }> | null => {
+      if (state.status === 'done' && state.merged_video_url) {
+        return {
+          status: true,
+          responseCode: 200,
+          responseMessage: 'merged',
+          responseData: { merged_video_url: state.merged_video_url },
+        } as UriResponse<{ merged_video_url: string }>;
+      }
+      if (state.status === 'failed' || state.status === 'none') {
+        return {
+          status: false,
+          responseCode: 502,
+          responseMessage: state.error || 'The video could not be merged. Please try again.',
+        } as UriResponse<{ merged_video_url: string }>;
+      }
+      return null;
     };
-    // Merging costs nothing and changes nothing until it succeeds, so one more try is safe. It covers a request that
-    // was cut off (a server restart or a dropped connection shows up here as a network error, with no response) or
-    // a server error; a 4xx means the request itself is wrong and is not repeated.
+
+    let state: VideoMergeState;
     try {
-      return await send();
+      const started: AxiosResponse<UriResponse<VideoMergeState>> = await client.post(
+        `${path}/start`,
+        { use_logo: useLogo },
+        { timeout: 30000 }
+      );
+      state = started.data.responseData as VideoMergeState;
     } catch (error) {
-      const status = (error as { response?: { status?: number } })?.response?.status;
-      if (status !== undefined && status < 500) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      return send();
+      // A server from before the background merge has no /start route: merge the old way, inside the request.
+      const { status, detail } = errorStatus(error);
+      if (status === 404 && detail === 'Not Found')
+        return SocialMediaAgentService.mergeVideoJobInRequest(path, useLogo);
+      throw error;
     }
+
+    const deadline = Date.now() + MERGE_WAIT_MS;
+    let missed = 0;
+    for (;;) {
+      const done = result(state);
+      if (done) return done;
+      if (Date.now() > deadline) {
+        return {
+          status: false,
+          responseCode: 504,
+          responseMessage: 'The merge is taking much longer than it should. Please try again.',
+        } as UriResponse<{ merged_video_url: string }>;
+      }
+      await new Promise((resolve) => setTimeout(resolve, MERGE_POLL_MS));
+      try {
+        const polled: AxiosResponse<UriResponse<VideoMergeState>> = await client.get(path, { timeout: 20000 });
+        state = polled.data.responseData as VideoMergeState;
+        missed = 0;
+      } catch (error) {
+        // A dropped connection or a server restart is not the merge failing: it carries on on the server.
+        const { status } = errorStatus(error);
+        if ((status !== undefined && status < 500) || ++missed >= MERGE_MISSED_POLLS) throw error;
+      }
+    }
+  }
+
+  /** The merge inside one request, for a server from before the background merge. */
+  private static async mergeVideoJobInRequest(
+    path: string,
+    useLogo: boolean
+  ): Promise<UriResponse<{ merged_video_url: string }>> {
+    const response: AxiosResponse<UriResponse<{ merged_video_url: string }>> = await UriHttpClient.getClient().post(
+      path,
+      { use_logo: useLogo },
+      { timeout: 180000 }
+    );
+    return response.data;
   }
 
   static async saveVideoDraft(payload: {
