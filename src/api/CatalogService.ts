@@ -40,6 +40,9 @@ export interface CatalogItem {
   item_type: ItemType;
   category: string;
   images: string[];
+  /** Optional note on what each photo shows ("gold", "silver", "back view"), keyed by its position
+   *  ("0", "1", …). Lets Jane send the exact colour or design a customer asks for. Label some, all or none. */
+  image_labels?: Record<string, string>;
   sku: string;
   pricing_model: 'fixed' | 'quote';
   price: number | null;
@@ -317,6 +320,14 @@ const suggestAttributes = async (body: {
   image_url?: string;
 }): Promise<SuggestedAttributes> => (await http().post('/catalog/ai/suggest-attributes', body)).data;
 
+/** Jane's suggested label per photo, keyed by the photo's position ("0", "1", …). */
+const suggestImageLabels = async (body: {
+  name: string;
+  category?: string;
+  images: string[];
+}): Promise<{ labels: Record<string, string> }> =>
+  (await http().post('/catalog/ai/suggest-image-labels', body)).data;
+
 export const CatalogService = {
   listItems,
   getItem,
@@ -343,4 +354,5 @@ export const CatalogService = {
   importCsv,
   exportCsv,
   suggestAttributes,
+  suggestImageLabels,
 };

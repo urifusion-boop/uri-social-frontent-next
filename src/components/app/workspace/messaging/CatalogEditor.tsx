@@ -133,6 +133,7 @@ interface Form {
   order_via: 'chat' | 'link';
   order_link: string;
   images: string[];
+  imageLabels: string[];
   low_stock_threshold: string;
   stock_visibility: StockVisibility;
   initial_quantity: string;
@@ -189,6 +190,7 @@ function initial(item: CatalogItem | null | undefined): Form {
     order_via: item?.order_via === 'link' ? 'link' : 'chat',
     order_link: item?.order_link ?? '',
     images: item?.images ?? [],
+    imageLabels: (item?.images ?? []).map((_, i) => item?.image_labels?.[String(i)] ?? ''),
     low_stock_threshold: str(item?.low_stock_threshold),
     stock_visibility: item?.stock_visibility ?? 'low_only',
     initial_quantity: '',
@@ -291,6 +293,11 @@ function inputOf(f: Form, isNew: boolean, showCost: boolean): CatalogItemInput {
     order_via: f.order_via,
     order_link: f.order_link.trim(),
     images: f.images,
+    image_labels: f.images.reduce<Record<string, string>>((acc, _url, i) => {
+      const label = (f.imageLabels[i] ?? '').trim();
+      if (label) acc[String(i)] = label;
+      return acc;
+    }, {}),
     low_stock_threshold: num(f.low_stock_threshold),
     stock_visibility: f.stock_visibility,
   };
@@ -314,11 +321,30 @@ const readAsDataUrl = (file: File): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
-function ImagePicker({ images, onChange }: { images: string[]; onChange: (v: string[]) => void }) {
+// Photos, each with an optional label ("gold", "silver", "back view") so Jane can send the exact
+// colour or design a customer asks for. Jane can suggest the labels from the photos; the vendor edits
+// freely, and may label some, all or none. Labels are aligned to the photos by position.
+function ImagePicker({
+  images,
+  labels,
+  name,
+  category,
+  onChange,
+}: {
+  images: string[];
+  labels: string[];
+  name: string;
+  category: string;
+  onChange: (images: string[], labels: string[]) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [note, setNote] = useState('');
   const [error, setError] = useState('');
+
+  const labelAt = (i: number) => labels[i] ?? '';
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -336,7 +362,7 @@ function ImagePicker({ images, onChange }: { images: string[]; onChange: (v: str
         setError(apiError(e, `Could not upload ${file.name}.`));
       }
     }
-    if (added.length) onChange([...images, ...added]);
+    if (added.length) onChange([...images, ...added], [...labels, ...added.map(() => '')]);
     setBusy(false);
     if (input.current) input.current.value = '';
   };
@@ -345,50 +371,120 @@ function ImagePicker({ images, onChange }: { images: string[]; onChange: (v: str
     const url = link.trim();
     if (!/^https?:\/\//i.test(url)) return setError('Paste a link that starts with https://');
     setError('');
-    onChange([...images, url]);
+    onChange([...images, url], [...labels, '']);
     setLink('');
   };
 
+  const removeAt = (i: number) =>
+    onChange(
+      images.filter((_, j) => j !== i),
+      labels.filter((_, j) => j !== i),
+    );
+
+  const setLabel = (i: number, v: string) =>
+    onChange(
+      images,
+      images.map((_, j) => (j === i ? v : labelAt(j))),
+    );
+
+  // Jane labels the photos she can tell apart; a label the vendor already typed is left alone.
+  const suggest = async () => {
+    setNote('');
+    setError('');
+    const web = images.filter((u) => /^https?:\/\//i.test(u));
+    if (web.length < 2) {
+      setNote('Add two or more photos first, then Jane can tell the colours or designs apart.');
+      return;
+    }
+    setSuggesting(true);
+    try {
+      const { labels: got } = await CatalogService.suggestImageLabels({ name, category, images });
+      const next = images.map((_, i) => labelAt(i) || got[String(i)] || '');
+      onChange(images, next);
+      const added = next.some((l, i) => l && !labelAt(i));
+      setNote(added ? 'Added labels — edit or clear anything that is not right.' : 'Nothing new to suggest from these photos.');
+    } catch (e) {
+      setError(apiError(e, 'Could not suggest labels just now.'));
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {images.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           {images.map((url, i) => (
-            <div key={url} style={{ position: 'relative', width: 72, height: 72 }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={url}
-                alt=""
+            <div key={url} style={{ width: 92, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ position: 'relative', width: 92, height: 92 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt=""
+                  style={{
+                    width: 92,
+                    height: 92,
+                    objectFit: 'cover',
+                    borderRadius: 10,
+                    border: i === 0 ? '2px solid #E0156B' : '1px solid #ECE6EA',
+                  }}
+                />
+                {i === 0 && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      bottom: 4,
+                      left: 4,
+                      padding: '1px 6px',
+                      borderRadius: 6,
+                      background: 'rgba(27,21,32,0.82)',
+                      color: '#fff',
+                      fontSize: 10,
+                      fontWeight: 600,
+                    }}
+                  >
+                    Main
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label="Remove photo"
+                  onClick={() => removeAt(i)}
+                  style={{
+                    position: 'absolute',
+                    top: -6,
+                    right: -6,
+                    width: 20,
+                    height: 20,
+                    borderRadius: 10,
+                    border: 'none',
+                    background: '#1B1520',
+                    color: '#fff',
+                    fontSize: 13,
+                    lineHeight: '20px',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              <input
+                value={labelAt(i)}
+                onChange={(e) => setLabel(i, e.target.value.slice(0, 60))}
+                placeholder="Label"
+                aria-label={`Label for photo ${i + 1}`}
                 style={{
-                  width: 72,
-                  height: 72,
-                  objectFit: 'cover',
-                  borderRadius: 9,
-                  border: i === 0 ? '2px solid #E0156B' : '1px solid #ECE6EA',
+                  width: 92,
+                  boxSizing: 'border-box',
+                  padding: '4px 7px',
+                  borderRadius: 7,
+                  border: '1px solid #ECE6EA',
+                  fontSize: 12,
+                  color: '#1B1520',
+                  outline: 'none',
                 }}
               />
-              <button
-                type="button"
-                aria-label="Remove photo"
-                onClick={() => onChange(images.filter((_, j) => j !== i))}
-                style={{
-                  position: 'absolute',
-                  top: -6,
-                  right: -6,
-                  width: 20,
-                  height: 20,
-                  borderRadius: 10,
-                  border: 'none',
-                  background: '#1B1520',
-                  color: '#fff',
-                  fontSize: 13,
-                  lineHeight: '20px',
-                  cursor: 'pointer',
-                  padding: 0,
-                }}
-              >
-                ×
-              </button>
             </div>
           ))}
         </div>
@@ -411,7 +507,13 @@ function ImagePicker({ images, onChange }: { images: string[]; onChange: (v: str
         <Btn kind="outline" disabled={!link.trim()} onClick={addLink}>
           Add link
         </Btn>
+        {images.length >= 2 && (
+          <Btn kind="outline" disabled={suggesting} onClick={suggest}>
+            {suggesting ? 'Labelling…' : 'Suggest labels'}
+          </Btn>
+        )}
       </div>
+      {note && <div style={{ color: '#6B6470', fontSize: 12 }}>{note}</div>}
       {error && <div style={{ color: '#C62828', fontSize: 12 }}>{error}</div>}
     </div>
   );
@@ -938,9 +1040,15 @@ export function CatalogEditor({
           </Grid>
           <Row
             label="Photos"
-            hint="PNG, JPG or WEBP, up to 10MB each. The first one is the main photo: Jane sends it when a customer asks to see this item, and you can send any of them from a chat."
+            hint="PNG, JPG or WEBP, up to 10MB each. The first one is the main photo. Give a photo a short label (gold, silver, back view) so Jane can send the exact one a customer asks for, or let her suggest the labels. Label some, all or none."
           >
-            <ImagePicker images={f.images} onChange={(v) => set('images', v)} />
+            <ImagePicker
+              images={f.images}
+              labels={f.imageLabels}
+              name={f.name}
+              category={f.category}
+              onChange={(imgs, labs) => setF((p) => ({ ...p, images: imgs, imageLabels: labs }))}
+            />
           </Row>
           {f.status === 'archived' ? (
             <Label>Archived, not for sale. Use Restore on the item to sell it again.</Label>
