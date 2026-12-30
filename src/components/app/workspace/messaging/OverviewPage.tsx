@@ -328,8 +328,36 @@ export default function OverviewPage({
   const missing = data.setup.items.filter((i) => !i.done);
   const ringLeft = data.setup.total - data.setup.done;
 
+  const sub = data.subscription;
+  const subTitle =
+    sub.status === 'expired'
+      ? 'Your plan has ended'
+      : sub.exhausted
+        ? 'This month’s AI allowance is used up'
+        : 'No active plan';
+
   return (
     <div style={{ padding: pad }}>
+      {/* subscription warning: Jane can't auto-reply without a live plan */}
+      {!sub.active && (
+        <div className="ovw-sub" role="alert">
+          <div className="ovw-sub-ic">
+            <CreditCard size={18} />
+          </div>
+          <div className="ovw-sub-txt">
+            <b>{subTitle}</b>
+            <span>
+              {sub.message || 'Jane has paused automatic replies until you subscribe.'}
+              {sub.plan ? ` (${sub.plan})` : ''}
+            </span>
+          </div>
+          <a className="ovw-sub-cta" href="/pricing">
+            {sub.status === 'expired' || sub.exhausted ? 'Renew plan' : 'See plans'}
+            <ArrowRight size={14} />
+          </a>
+        </div>
+      )}
+
       {/* attention */}
       {(c.waiting > 0 || c.team > 0 || c.compliance > 0 || low) && (
         <div className="ovw-attn">
@@ -591,6 +619,13 @@ export default function OverviewPage({
 function Styles() {
   return (
     <style>{`
+      .ovw-sub{display:flex;align-items:center;gap:13px;background:linear-gradient(90deg,#fff4e9,#fffdfb);border:1px solid #f3d9b8;border-left:4px solid #E08A2B;border-radius:14px;padding:12px 15px;margin-bottom:16px;flex-wrap:wrap}
+      .ovw-sub-ic{width:34px;height:34px;border-radius:9px;background:#fbe6cc;color:#B9731A;display:grid;place-items:center;flex:none}
+      .ovw-sub-txt{flex:1;min-width:150px;display:flex;flex-direction:column;gap:1px}
+      .ovw-sub-txt b{font-size:14px;color:#1B1520}
+      .ovw-sub-txt span{font-size:12.5px;color:#7A6A52}
+      .ovw-sub-cta{display:inline-flex;align-items:center;gap:6px;background:#E08A2B;color:#fff;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px;text-decoration:none;white-space:nowrap}
+      .ovw-sub-cta:hover{background:#c8781f}
       .ovw-attn{display:flex;align-items:center;gap:13px;background:linear-gradient(90deg,#fff6fa,#fff);border:1px solid #f4d6e4;border-left:4px solid ${MSG_PINK};border-radius:14px;padding:11px 15px;margin-bottom:18px;flex-wrap:wrap}
       .ovw-lead{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:#1B1520}
       .ovw-lead svg{color:${MSG_PINK}}
