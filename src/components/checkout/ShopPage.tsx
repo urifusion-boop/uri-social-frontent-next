@@ -5,8 +5,10 @@ import { useSearchParams } from 'next/navigation';
 import { CheckoutProblem } from '@/src/api/CheckoutService';
 import { ShopBag, ShopItem, ShopService, ShopView } from '@/src/api/ShopService';
 import { ShopGrid } from './ShopGrid';
-import { money } from './shared';
+import { ShopCart } from './ShopCart';
 import s from './checkout.module.css';
+
+const emptyBag: ShopBag = { count: 0, items_total: 0, currency: 'NGN', token: '', lines: [] };
 
 const newKey = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -20,7 +22,8 @@ export default function ShopPage() {
   // What Jane filtered to, from &q= on the link (e.g. "silver wristwatch"); empty for the full shop.
   const scope = (params?.get('q') ?? '').trim().slice(0, 80);
   const [view, setView] = useState<ShopView | null>(null);
-  const [bag, setBag] = useState<ShopBag | null>(null);
+  const [bag, setBag] = useState<ShopBag>(emptyBag);
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
 
   const load = useCallback(async () => {
@@ -46,6 +49,27 @@ export default function ShopPage() {
       key: newKey(),
     });
     setBag(got.bag);
+  };
+
+  // the cart mirrors the real order: every change writes to the server
+  const setQty = async (lineId: string, quantity: number) => {
+    setBusy(true);
+    try {
+      const got = await ShopService.setQty(token, lineId, Math.max(0, quantity));
+      setBag(got.bag);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clear = async () => {
+    setBusy(true);
+    try {
+      const got = await ShopService.clear(token);
+      setBag(got.bag);
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (!token || failed || !view)
@@ -82,21 +106,14 @@ export default function ShopPage() {
           </p>
           <ShopGrid
             items={view.items}
+            bag={bag}
             initialQuery={scope}
             disabled={view.stopped ? `${view.shop.name} isn’t taking orders here right now.` : ''}
             onAdd={add}
+            onSetQty={setQty}
           />
         </div>
-        {bag && bag.count > 0 && bag.token && (
-          <div className={s.foot}>
-            <a className={`${s.cta} ${s.bagBar}`} href={`/order/?t=${encodeURIComponent(bag.token)}`}>
-              <span>
-                Your order · {bag.count} {bag.count === 1 ? 'item' : 'items'}
-              </span>
-              <span>{money(bag.items_total, bag.currency)} ›</span>
-            </a>
-          </div>
-        )}
+        {bag.token && <ShopCart bag={bag} busy={busy} onSetQty={setQty} onClear={clear} />}
       </div>
     </main>
   );
