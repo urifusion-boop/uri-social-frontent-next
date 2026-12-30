@@ -911,3 +911,37 @@
 .page .addBtn:disabled {
   background: #e7d7df;
 }
+
+/* Order page: collapsed "Order summary" on the focused Pay view */
+.summary {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fff;
+  margin: 14px 0 4px;
+  padding: 0 14px;
+}
+.summary > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+  padding: 13px 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+.summary > summary::-webkit-details-marker {
+  display: none;
+}
+.summary > summary::after {
+  content: 'View';
+  font-weight: 700;
+  color: var(--pink);
+  font-size: 14px;
+}
+.summary[open] > summary::after {
+  content: 'Hide';
+}
+.summaryBody {
+  border-top: 1px solid var(--line);
+  padding: 12px 0 14px;
+}
