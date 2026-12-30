@@ -76,7 +76,12 @@ export function ShopCart({
               ) : (
                 bag.lines.map((l) => (
                   <div key={l.id} className={s.cartLine}>
-                    <div className={s.cartThumb} aria-hidden="true" />
+                    {l.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className={s.cartThumb} src={l.image} alt="" />
+                    ) : (
+                      <div className={s.cartThumb} aria-hidden="true" />
+                    )}
                     <div className={s.cartMid}>
                       <b>{l.name}</b>
                       <small>
