@@ -596,9 +596,9 @@ export class AdminService {
   }
 
   /** Per-call OpenAI usage audit log — totals and breakdowns over the last `days`. */
-  static async getAiUsageSummary(days = 30): Promise<AiUsageSummary> {
+  static async getAiUsageSummary(days = 30, today = false): Promise<AiUsageSummary> {
     const response = await UriHttpClient.getClient().get('/api/admin/ai-usage/summary', {
-      params: { days },
+      params: { days, ...(today ? { today: true } : {}) },
     });
     return response.data;
   }
@@ -606,6 +606,7 @@ export class AdminService {
   /** The most recent individual AI calls, for the live table. */
   static async getAiUsageRecent(params: {
     days?: number;
+    today?: boolean;
     limit?: number;
     feature?: string;
     user?: string;
@@ -615,6 +616,7 @@ export class AdminService {
       params: {
         days: params.days ?? 30,
         limit: params.limit ?? 100,
+        ...(params.today ? { today: true } : {}),
         ...(params.feature ? { feature: params.feature } : {}),
         ...(params.user ? { user: params.user } : {}),
         ...(params.kind ? { kind: params.kind } : {}),
