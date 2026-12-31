@@ -15,6 +15,7 @@ import {
   type AiUsageSummary,
   type AiUsageRow,
   type AiUsageCall,
+  type OpenAiCosts,
 } from '@/src/api/AdminService';
 
 const PINK = '#E0156B';
@@ -93,6 +94,7 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
   const [days, setDays] = useState(30);
   const [summary, setSummary] = useState<AiUsageSummary | null>(null);
   const [recent, setRecent] = useState<AiUsageCall[]>([]);
+  const [costs, setCosts] = useState<OpenAiCosts | null>(null);
   const [kind, setKind] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -111,6 +113,9 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
       ]);
       setSummary(s);
       setRecent(r.items || []);
+      // Billed cross-project cost is slower and optional — load it on its own so
+      // it never blocks or fails the rest of the page.
+      AdminService.getOpenAiCosts(days).then(setCosts).catch(() => setCosts(null));
     } catch (e: unknown) {
       setErr('Could not load AI usage. ' + (e instanceof Error ? e.message : ''));
     } finally {
@@ -193,6 +198,12 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
         <div style={{ ...CARD, padding: '16px 18px', marginBottom: 16 }}>
           <SectionTitle title="Spend over time" sub={`Estimated cost per day · last ${days} days`} />
           <DayChart data={summary?.by_day || []} max={maxDay} />
+        </div>
+
+        {/* Billed cost across every OpenAI project (authoritative, from OpenAI) */}
+        <div style={{ ...CARD, padding: '16px 18px', marginBottom: 16 }}>
+          <SectionTitle title="OpenAI billed cost · all projects" sub={`Actual charges from OpenAI across every project · last ${days} days`} />
+          <OpenAiCostsPanel costs={costs} />
         </div>
 
         {/* Breakdowns */}
@@ -314,13 +325,69 @@ function BreakdownCard({ title, sub, rows }: { title: string; sub?: string; rows
 
 function DayChart({ data, max }: { data: { day: string; cost: number; calls: number }[]; max: number }) {
   if (!data.length) return <div style={{ fontSize: 12.5, color: MUTE, padding: '18px 0' }}>No data yet in this window.</div>;
+  const totalCost = data.reduce((s, d) => s + (d.cost || 0), 0);
+  const totalCalls = data.reduce((s, d) => s + (d.calls || 0), 0);
+  // When nothing cost anything (e.g. every call failed, so no tokens were billed)
+  // the cost bars would all be invisible — plot call volume instead and say so.
+  const byCalls = totalCost <= 0 && totalCalls > 0;
+  const scale = byCalls ? Math.max(1, ...data.map((d) => d.calls)) : max;
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, marginTop: 14 }}>
-      {data.map((d) => (
-        <div key={d.day} title={`${d.day} · ${usd(d.cost)} · ${d.calls} calls`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', minWidth: 3 }}>
-          <div style={{ height: `${Math.max(2, (d.cost / max) * 100)}%`, background: `linear-gradient(180deg,${PINK},#F48FBB)`, borderRadius: '3px 3px 0 0' }} />
+    <>
+      {byCalls && (
+        <div style={{ fontSize: 12, color: MUTE, marginTop: 4 }}>
+          No billable cost in this window — showing <b style={{ color: INK }}>calls per day</b> instead. {totalCalls} calls recorded at $0 (failed, or a free model).
         </div>
-      ))}
+      )}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, marginTop: 14 }}>
+        {data.map((d) => {
+          const v = byCalls ? d.calls : d.cost;
+          return (
+            <div key={d.day} title={`${d.day} · ${usd(d.cost)} · ${d.calls} calls`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', minWidth: 3 }}>
+              <div style={{ height: `${v > 0 ? Math.max(2, (v / scale) * 100) : 0}%`, background: byCalls ? `linear-gradient(180deg,#8A8F98,#C9CDD3)` : `linear-gradient(180deg,${PINK},#F48FBB)`, borderRadius: '3px 3px 0 0' }} />
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function OpenAiCostsPanel({ costs }: { costs: OpenAiCosts | null }) {
+  if (!costs) return <div style={{ fontSize: 12.5, color: MUTE, padding: '14px 0' }}>Loading billed cost…</div>;
+  if (!costs.available) {
+    return (
+      <div style={{ fontSize: 12.5, color: MUTE, padding: '14px 0', lineHeight: 1.5 }}>
+        Add an OpenAI <b style={{ color: INK }}>org admin key</b> (<code>OPENAI_ADMIN_KEY</code>) to see billed cost across <b style={{ color: INK }}>every</b> project here — uri-social features, Shiplog, everything on the account.
+      </div>
+    );
+  }
+  if (costs.error) {
+    return <div style={{ fontSize: 12.5, color: '#b4253f', padding: '14px 0' }}>Couldn’t reach OpenAI billing: {costs.error}</div>;
+  }
+  const max = Math.max(1, ...costs.by_project.map((p) => p.cost));
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 14 }}>
+        <span style={{ fontSize: 26, fontWeight: 800, color: PINK }}>{usd(costs.total)}</span>
+        <span style={{ fontSize: 12.5, color: MUTE }}>billed across {costs.by_project.length} project{costs.by_project.length === 1 ? '' : 's'}{costs.cached ? ' · cached' : ''}</span>
+      </div>
+      {costs.by_project.length === 0 ? (
+        <div style={{ fontSize: 12.5, color: MUTE }}>No billed cost in this window.</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+          {costs.by_project.map((p) => (
+            <div key={p.project_id} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 10, alignItems: 'center' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13, color: INK, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                <div style={{ height: 7, borderRadius: 4, background: '#F1ECEF', overflow: 'hidden', marginTop: 4 }}>
+                  <div style={{ width: `${Math.max(2, (p.cost / max) * 100)}%`, height: '100%', borderRadius: 4, background: `linear-gradient(90deg,#C21A5B,${PINK})` }} />
+                </div>
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: INK, whiteSpace: 'nowrap' }}>{usd(p.cost)}</div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
