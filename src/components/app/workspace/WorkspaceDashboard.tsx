@@ -13386,8 +13386,14 @@ export default function WorkspaceDashboard() {
 
           {/* Mobile: the current section's sub-pages as an always-visible, scrollable tab
               row (same list the desktop sidebar and the title drawer use), so nobody has
-              to discover that the page title opens a menu. */}
-          {isMobile && activeSection && (SECTION_META[activeSection]?.subNav.length ?? 0) > 1 && (
+              to discover that the page title opens a menu.
+              Messaging is the exception: its own page header title already opens a section
+              switcher (the chip dropdown), so showing this row too would double the nav on
+              every non-Inbox page. Hide it there and let the title be the one switcher. */}
+          {isMobile &&
+            activeSection &&
+            activeSection !== 'messages' &&
+            (SECTION_META[activeSection]?.subNav.length ?? 0) > 1 && (
             <div
               // Every section on view at once: the pills wrap onto a second line instead of
               // sliding sideways with the last one cut in half.
