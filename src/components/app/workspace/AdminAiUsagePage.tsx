@@ -250,7 +250,7 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
         {/* Recent calls */}
         <div style={{ ...CARD, padding: 0, overflow: 'hidden' }}>
           <div style={{ padding: '14px 18px', borderBottom: `1px solid ${LINE}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <SectionTitle title="Recent calls" sub="The latest individual AI calls" nomargin />
+            <SectionTitle title="Recent calls" sub="The latest individual AI calls · times in West Africa Time (WAT)" nomargin />
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {['', 'chat', 'parse', 'image', 'audio', 'embedding'].map((k) => (
                 <button key={k || 'all'} onClick={() => setKind(k)} style={{ border: `1px solid ${kind === k ? PINK : LINE}`, background: kind === k ? '#FDF1F6' : '#fff', color: kind === k ? PINK : MUTE, borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer', textTransform: 'capitalize' }}>
@@ -271,7 +271,7 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
               <tbody>
                 {recent.map((c) => (
                   <tr key={c.id} style={{ borderBottom: `1px solid ${LINE}` }}>
-                    <td style={td}>{new Date(c.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                    <td style={td}>{new Date(c.at).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                     <td style={{ ...td, maxWidth: 190, overflow: 'hidden', whiteSpace: 'nowrap' }}>
                       {c.actor || c.user_email ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
@@ -280,7 +280,7 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
                             <span title="Automated reply — attributed to the business" style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: '#1D6FD6', background: '#EAF3FF', border: '1px solid #D4E6FB', borderRadius: 5, padding: '1px 5px' }}>Auto</span>
                           )}
                           {c.actor_kind === 'system' && (
-                            <span title="Background / scheduled job" style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: '#777', background: '#F1F1F3', border: '1px solid #E4E4E8', borderRadius: 5, padding: '1px 5px' }}>System</span>
+                            <span title="A background job the platform ran on its own — no signed-in user and no business to attribute it to (e.g. a system warm-up or health check)." style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: '#777', background: '#F1F1F3', border: '1px solid #E4E4E8', borderRadius: 5, padding: '1px 5px' }}>System</span>
                           )}
                         </span>
                       ) : (
@@ -354,6 +354,18 @@ function BreakdownCard({ title, sub, rows }: { title: string; sub?: string; rows
   );
 }
 
+// "updated 3m ago" — how fresh the billed snapshot is. OpenAI finalises each day's cost over time,
+// so the billed figure can sit a little under the live dashboard; this makes the lag visible.
+const ago = (iso?: string) => {
+  if (!iso) return '';
+  const secs = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (secs < 60) return 'just now';
+  const m = Math.round(secs / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  return `${h}h ago`;
+};
+
 const dayTick = (iso: string) => {
   // "2026-12-31" -> "Dec 31" without constructing a Date (avoids TZ drift on the label)
   const [, m, d] = (iso || '').split('-');
@@ -423,7 +435,7 @@ function OpenAiCostsPanel({ costs }: { costs: OpenAiCosts | null }) {
     <div style={{ marginTop: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 14 }}>
         <span style={{ fontSize: 26, fontWeight: 800, color: PINK }}>{usd(costs.total)}</span>
-        <span style={{ fontSize: 12.5, color: MUTE }}>billed across {costs.by_project.length} project{costs.by_project.length === 1 ? '' : 's'}{costs.cached ? ' · cached' : ''}</span>
+        <span style={{ fontSize: 12.5, color: MUTE }}>billed by OpenAI across {costs.by_project.length} project{costs.by_project.length === 1 ? '' : 's'}{costs.as_of ? ` · updated ${ago(costs.as_of)}` : ''}</span>
       </div>
       {costs.by_project.length === 0 ? (
         <div style={{ fontSize: 12.5, color: MUTE }}>No billed cost in this window.</div>
