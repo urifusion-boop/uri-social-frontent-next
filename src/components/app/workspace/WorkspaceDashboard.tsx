@@ -11717,6 +11717,15 @@ export default function WorkspaceDashboard() {
     onClick: () => goToMessagesView(view),
   }));
 
+  // Platform-admin tools, grouped under one "Admin" accordion in the lower
+  // sidebar (same pattern as Settings) instead of three separate flat rows.
+  // Only ever rendered for isAdminUser (see lowerNavItems' gate).
+  const adminSubNav = [
+    { id: 'admin', icon: 'users', label: 'Users & Access', active: nav === 'admin', onClick: () => goTo('admin') },
+    { id: 'admin-ai-usage', icon: 'chart', label: 'AI Usage', active: nav === 'admin-ai-usage', onClick: () => goTo('admin-ai-usage') },
+    { id: 'admin-fees', icon: 'settings', label: 'Checkout Fees', active: nav === 'admin-fees', onClick: () => goTo('admin-fees') },
+  ];
+
   // Which contextual sidebar (if any) the current nav value belongs to.
   // A nav id not claimed by any zone falls through to the flat PRIMARY_NAV
   // sidebar instead — this is also why reusing a PRIMARY_NAV-owned id in a
@@ -11729,6 +11738,7 @@ export default function WorkspaceDashboard() {
     | 'performance'
     | 'settings'
     | 'connections'
+    | 'admin'
     | null = ['schedule', 'blog', 'visual-engine-v2'].includes(nav)
     ? 'content-studio'
     : [
@@ -11755,7 +11765,9 @@ export default function WorkspaceDashboard() {
             ? 'settings'
             : nav === 'connections'
               ? 'connections'
-              : null;
+              : ['admin', 'admin-ai-usage', 'admin-fees'].includes(nav)
+                ? 'admin'
+                : null;
 
   const SECTION_META: Record<string, { label: string; subNav: typeof contentStudioSubNav }> = {
     'content-studio': { label: 'Content Studio', subNav: contentStudioSubNav },
@@ -11764,6 +11776,7 @@ export default function WorkspaceDashboard() {
     performance: { label: 'Performance', subNav: performanceSubNav },
     settings: { label: 'Settings', subNav: settingsSubNav },
     connections: { label: 'Connected Accounts', subNav: connectionsSubNav },
+    admin: { label: 'Admin', subNav: adminSubNav },
   };
 
   // Maps a PRIMARY_NAV item's id to the zone it expands — the sidebar stays
@@ -11781,7 +11794,7 @@ export default function WorkspaceDashboard() {
     connections: 'connections',
   };
   const [expandedSection, setExpandedSection] = useState<
-    'content-studio' | 'campaign-manager' | 'messages' | 'performance' | 'settings' | 'connections' | null
+    'content-studio' | 'campaign-manager' | 'messages' | 'performance' | 'settings' | 'connections' | 'admin' | null
   >(activeSection);
   useEffect(() => {
     if (activeSection) setExpandedSection(activeSection);
@@ -11798,22 +11811,14 @@ export default function WorkspaceDashboard() {
     ...(isAdminUser
       ? [
           {
+            // One parent row that expands (accordion, like Settings) to the
+            // admin tools — Users & Access, AI Usage, Checkout Fees — instead
+            // of three separate flat rows. The sub-items live in adminSubNav /
+            // SECTION_META.admin; the zone wiring is in the lowerNavItems render.
             id: 'admin',
             icon: 'settings',
             label: 'Admin',
-            tooltip: 'User management, credit/trial adjustment, and partner access codes',
-          },
-          {
-            id: 'admin-ai-usage',
-            icon: 'chart',
-            label: 'AI Usage',
-            tooltip: 'OpenAI spend across the app — by feature, model and user',
-          },
-          {
-            id: 'admin-fees',
-            icon: 'settings',
-            label: 'Checkout Fees',
-            tooltip: "Uri's commission on checkout sales — tiered and fully configurable",
+            tooltip: 'Platform admin — users & access, AI usage, and checkout fees',
           },
         ]
       : []),
@@ -11843,6 +11848,9 @@ export default function WorkspaceDashboard() {
       .filter((n) => n.id !== 'audiences' && n.id !== 'creatives')
       .map((n) => ({ ...n, tooltip: n.label })),
     ...performanceSubNav.map((n) => ({ ...n, tooltip: n.label })),
+    // Admin sub-pages now live inside the Admin accordion, so expose them to
+    // search directly (only when the Admin parent is present, i.e. for admins).
+    ...(isAdminUser ? adminSubNav.map((n) => ({ ...n, tooltip: n.label })) : []),
   ]
     .filter((n) => !isHiddenOnProd(n.id))
     .filter((n, i, arr) => arr.findIndex((o) => o.id === n.id) === i);
@@ -12662,7 +12670,12 @@ export default function WorkspaceDashboard() {
                   // Billing/Agency) — same accordion as the PRIMARY_NAV zones
                   // above, special-cased here rather than touching that shared
                   // loop since Help & Support (and Admin) stay plain links.
-                  const zone = n.id === 'settings' ? ('settings' as const) : undefined;
+                  const zone =
+                    n.id === 'settings'
+                      ? ('settings' as const)
+                      : n.id === 'admin'
+                        ? ('admin' as const)
+                        : undefined;
                   const isExpanded = zone != null && expandedSection === zone;
                   const active = zone ? activeSection === zone : nav === n.id;
                   return (
