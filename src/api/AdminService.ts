@@ -37,23 +37,38 @@ export interface CheckoutFeeTier {
   flat_naira: number;
 }
 
+/** A payment-company fee shape, in naira / %. Used both for the provider's own rate and for an admin override. */
+export interface ProcessorShape {
+  percent: number;
+  flat_naira: number;
+  flat_from_naira: number;
+  cap_naira: number;
+}
+
 export interface CheckoutFeeConfig {
   config: {
     enabled: boolean;
     mode: string;
     basis: string;
     tiers: CheckoutFeeTier[];
+    /** Admin override of the payment company's rate, or null when the provider's own rate is used. */
+    processor: ProcessorShape | null;
     note: string;
     updated_by: string;
     updated_at: string | null;
   };
+  /** The payment company's fee **in force** (override if set, else the provider's own rate). */
   provider: {
     name: string;
     available: boolean;
+    /** True when the rate in force is a custom admin override rather than the provider's own. */
+    overridden: boolean;
     percent: number;
     flat_naira: number;
     flat_from_naira: number;
     cap_naira: number;
+    /** The provider's own rate from its file — for "reset to standard". */
+    provider_default: ProcessorShape;
   };
   default_percent: number;
   default_cap_naira: number;
@@ -989,6 +1004,8 @@ export class AdminService {
   static async saveCheckoutFees(body: {
     enabled: boolean;
     tiers: CheckoutFeeTier[];
+    /** Override of the payment company's rate; null (or omitted) keeps the provider's own rate. */
+    processor?: ProcessorShape | null;
     note?: string;
   }): Promise<CheckoutFeeConfig> {
     const response = await UriHttpClient.getClient().put('/api/admin/checkout-fees', body);
