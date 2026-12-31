@@ -281,52 +281,45 @@ export default function MessagingHeader({
                 <X size={16} strokeWidth={2.2} />
               </button>
             </div>
-            {MESSAGING_TABS.filter((t) => QUICK_REPLIES_ENABLED || t.id !== 'quick').map((t) => {
-              const Icon = t.icon;
-              const current = t.id === active;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setNavOpen(false);
-                    onSelect(t.id);
-                  }}
-                  aria-current={current || undefined}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '12px 11px',
-                    border: 'none',
-                    borderRadius: 13,
-                    background: current ? MSG_BG : 'transparent',
-                    cursor: 'pointer',
-                    fontFamily: MSG_FONT,
-                  }}
-                >
-                  <span
+            {/* A compact, wrapping panel of chips — the brand's pill style — rather than a
+                tall vertical list. Every section shows at once; the current one is the pink
+                chip, tap any chip to jump. */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
+              {MESSAGING_TABS.filter((t) => QUICK_REPLIES_ENABLED || t.id !== 'quick').map((t) => {
+                const Icon = t.icon;
+                const current = t.id === active;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setNavOpen(false);
+                      onSelect(t.id);
+                    }}
+                    aria-current={current || undefined}
                     style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 10,
-                      display: 'flex',
+                      display: 'inline-flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                      background: current ? MSG_PINK : '#F3EEF5',
-                      color: current ? '#fff' : '#6B5F71',
+                      gap: 7,
+                      padding: '9px 14px',
+                      border: current ? `1px solid ${MSG_PINK}` : '1px solid #ECE6EA',
+                      borderRadius: 999,
+                      background: current ? MSG_PINK : '#fff',
+                      color: current ? '#fff' : '#3A3240',
+                      fontWeight: current ? 700 : 600,
+                      fontSize: 13,
+                      fontFamily: MSG_FONT,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                     }}
                   >
-                    <Icon size={18} strokeWidth={1.9} />
-                  </span>
-                  <span style={{ flex: 1, fontWeight: 700, fontSize: 14, color: MSG_INK }}>{t.label}</span>
-                  {current && <Check size={18} color={MSG_PINK} strokeWidth={2.4} />}
-                </button>
-              );
-            })}
+                    <Icon size={15} strokeWidth={2} color={current ? '#fff' : '#9A8FA0'} />
+                    {t.label}
+                    {current && <Check size={15} color="#fff" strokeWidth={2.6} />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
