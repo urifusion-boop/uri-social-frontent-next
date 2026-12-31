@@ -87,6 +87,7 @@ import UploadContentForm from '@/src/components/app/workspace/UploadContentForm'
 import MarketIntelligencePage from '@/src/components/app/workspace/MarketIntelligencePage';
 import AdminUsersPage from '@/src/components/app/workspace/AdminUsersPage';
 import AdminAiUsagePage from '@/src/components/app/workspace/AdminAiUsagePage';
+import AdminFeesPage from '@/src/components/app/workspace/AdminFeesPage';
 import ListeningCurationPage from '@/src/components/app/workspace/ListeningCurationPage';
 import { hasVideoSeed, takeAdTestSeed } from '@/src/utils/contentSeed';
 import { userStorage } from '@/src/utils/userStorage.util';
@@ -11808,6 +11809,12 @@ export default function WorkspaceDashboard() {
             label: 'AI Usage',
             tooltip: 'OpenAI spend across the app — by feature, model and user',
           },
+          {
+            id: 'admin-fees',
+            icon: 'settings',
+            label: 'Checkout Fees',
+            tooltip: "Uri's commission on checkout sales — tiered and fully configurable",
+          },
         ]
       : []),
     // Support team (and admins): reply to the questions Jane's WhatsApp reply engine
@@ -12386,6 +12393,7 @@ export default function WorkspaceDashboard() {
     'market-intelligence': <MarketIntelligencePage />,
     admin: <AdminUsersPage onBack={goWorkspace} />,
     'admin-ai-usage': <AdminAiUsagePage onBack={goWorkspace} />,
+    'admin-fees': <AdminFeesPage onBack={goWorkspace} />,
     'listening-curation': <ListeningCurationPage onBack={goWorkspace} />,
     intel: <IntelPage onJane={goWorkspace} isMobile={isMobile} onOpenSectionNav={() => setSectionNavOpen(true)} />,
     agency: <AgencyDashboard />,
