@@ -478,6 +478,8 @@ export interface OpenAiCosts {
   by_day: { day: string; cost: number }[];
   days: number;
   cached?: boolean;
+  /** When this billed snapshot was pulled from OpenAI (ISO) — so the page can show how fresh it is. */
+  as_of?: string;
 }
 
 export class AdminService {
