@@ -1,0 +1,326 @@
+'use client';
+
+/**
+ * Admin — AI Usage
+ * A per-call audit of OpenAI spend across the whole app: totals, breakdowns by
+ * feature, model and user, spend over time, and a live feed of recent calls.
+ * Admin-only; re-checks server-side and self-redirects non-admins away.
+ */
+
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/src/providers/AuthProvider';
+import {
+  AdminService,
+  type AiUsageSummary,
+  type AiUsageRow,
+  type AiUsageCall,
+} from '@/src/api/AdminService';
+
+const PINK = '#E0156B';
+const INK = '#1a1320';
+const MUTE = '#6b6472';
+const LINE = 'rgba(0,0,0,.07)';
+const CARD: CSSProperties = {
+  background: '#fff',
+  border: `1px solid ${LINE}`,
+  borderRadius: 14,
+  boxShadow: '0 1px 2px rgba(16,12,20,.04)',
+};
+
+// ── tiny inline icon set ─────────────────────────────────────────────────────
+const I = ({ n, s = 16, c = 'currentColor' }: { n: string; s?: number; c?: string }) => {
+  const p: Record<string, React.ReactNode> = {
+    back: <path d="M15 18l-6-6 6-6" />,
+    refresh: (
+      <>
+        <polyline points="23 4 23 10 17 10" />
+        <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
+      </>
+    ),
+    coins: (
+      <>
+        <ellipse cx="12" cy="6" rx="8" ry="3" />
+        <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+      </>
+    ),
+    bolt: <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z" />,
+    in: <path d="M12 5v14M5 12l7 7 7-7" />,
+    out: <path d="M12 19V5M5 12l7-7 7 7" />,
+    image: (
+      <>
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <path d="M21 15l-5-5L5 21" />
+      </>
+    ),
+    warn: (
+      <>
+        <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </>
+    ),
+  };
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {p[n]}
+    </svg>
+  );
+};
+
+// ── formatting ───────────────────────────────────────────────────────────────
+const usd = (n: number) => {
+  if (!n) return '$0';
+  if (n >= 1) return '$' + n.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  return '$' + n.toFixed(n >= 0.01 ? 3 : 4);
+};
+const num = (n = 0) => n.toLocaleString();
+const compact = (n = 0) => Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+
+const KIND_COLOR: Record<string, string> = {
+  chat: '#E0156B',
+  parse: '#B3157F',
+  image: '#7A3FF2',
+  audio: '#1CA7A0',
+  embedding: '#F0890C',
+};
+
+export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
+  const { isAdminUser, isAdminStatusPending } = useAuth();
+  const router = useRouter();
+
+  const [days, setDays] = useState(30);
+  const [summary, setSummary] = useState<AiUsageSummary | null>(null);
+  const [recent, setRecent] = useState<AiUsageCall[]>([]);
+  const [kind, setKind] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!isAdminStatusPending && !isAdminUser) router.push('/workspace/');
+  }, [isAdminUser, isAdminStatusPending, router]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setErr('');
+    try {
+      const [s, r] = await Promise.all([
+        AdminService.getAiUsageSummary(days),
+        AdminService.getAiUsageRecent({ days, limit: 150, kind: kind || undefined }),
+      ]);
+      setSummary(s);
+      setRecent(r.items || []);
+    } catch (e: unknown) {
+      setErr('Could not load AI usage. ' + (e instanceof Error ? e.message : ''));
+    } finally {
+      setLoading(false);
+    }
+  }, [days, kind]);
+
+  useEffect(() => {
+    if (isAdminUser) load();
+  }, [isAdminUser, load]);
+
+  const maxDay = useMemo(
+    () => Math.max(1, ...(summary?.by_day || []).map((d) => d.cost)),
+    [summary],
+  );
+
+  if (isAdminStatusPending || !isAdminUser) return null;
+
+  const t = summary?.totals;
+  const tiles = [
+    { icon: 'coins', label: 'Estimated cost', value: usd(t?.cost || 0), accent: PINK, big: true },
+    { icon: 'bolt', label: 'Calls', value: num(t?.calls || 0) },
+    { icon: 'in', label: 'Input tokens', value: compact(t?.input_tokens || 0) },
+    { icon: 'out', label: 'Output tokens', value: compact(t?.output_tokens || 0) },
+    { icon: 'image', label: 'Images', value: num(t?.images || 0) },
+    { icon: 'warn', label: 'Errors', value: num(t?.errors || 0), warn: (t?.errors || 0) > 0 },
+  ];
+
+  return (
+    <div style={{ width: '100%', height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#fafafa', fontFamily: "'Urbanist',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif", color: INK }}>
+      {/* Header */}
+      <div style={{ padding: '18px 28px', borderBottom: `1px solid ${LINE}`, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <button onClick={onBack} aria-label="Back" style={{ background: '#fff', border: `1px solid ${LINE}`, borderRadius: 9, width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+            <I n="back" s={18} c={INK} />
+          </button>
+          <div>
+            <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: -0.3 }}>AI Usage</h1>
+            <p style={{ fontSize: 12.5, color: MUTE, margin: '3px 0 0' }}>Every OpenAI call across the app — who, what, and the estimated cost.</p>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {/* range segmented control */}
+          <div style={{ display: 'flex', background: '#F2EEF1', borderRadius: 10, padding: 3 }}>
+            {[7, 30, 90].map((d) => (
+              <button key={d} onClick={() => setDays(d)} style={{ border: 'none', background: days === d ? '#fff' : 'transparent', color: days === d ? PINK : MUTE, fontWeight: 700, fontSize: 12.5, padding: '6px 13px', borderRadius: 8, cursor: 'pointer', boxShadow: days === d ? '0 1px 2px rgba(0,0,0,.08)' : 'none' }}>
+                {d}d
+              </button>
+            ))}
+          </div>
+          <button onClick={load} disabled={loading} style={{ background: `linear-gradient(135deg,#C21A5B,${PINK})`, color: '#fff', border: 'none', borderRadius: 9, padding: '9px 16px', fontSize: 12.5, fontWeight: 700, cursor: loading ? 'default' : 'pointer', display: 'flex', alignItems: 'center', gap: 8, opacity: loading ? 0.7 : 1, boxShadow: '0 2px 8px rgba(194,24,91,.22)' }}>
+            <I n="refresh" s={15} c="#fff" />
+            {loading ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+
+      {/* Body */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: 22 }}>
+        {err && (
+          <div style={{ ...CARD, padding: 14, borderColor: '#F3C6D6', background: '#FDF2F7', color: '#B0184F', marginBottom: 16, fontSize: 13 }}>{err}</div>
+        )}
+
+        {/* KPI tiles */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 16 }}>
+          {tiles.map((tile) => (
+            <div key={tile.label} style={{ ...CARD, padding: '14px 16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: tile.warn ? '#C9372C' : MUTE, marginBottom: 8 }}>
+                <I n={tile.icon} s={15} c={tile.warn ? '#C9372C' : tile.accent || MUTE} />
+                <span style={{ fontSize: 11.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3 }}>{tile.label}</span>
+              </div>
+              <div style={{ fontSize: tile.big ? 26 : 22, fontWeight: 800, letterSpacing: -0.5, color: tile.accent || (tile.warn && tile.value !== '0' ? '#C9372C' : INK), fontVariantNumeric: 'tabular-nums' }}>
+                {loading && !summary ? '—' : tile.value}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Spend over time */}
+        <div style={{ ...CARD, padding: '16px 18px', marginBottom: 16 }}>
+          <SectionTitle title="Spend over time" sub={`Estimated cost per day · last ${days} days`} />
+          <DayChart data={summary?.by_day || []} max={maxDay} />
+        </div>
+
+        {/* Breakdowns */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 16, marginBottom: 16 }}>
+          <BreakdownCard title="Top features by cost" sub="Which parts of the app spend the most" rows={summary?.by_feature || []} />
+          <BreakdownCard title="By model" sub="Where the tokens go" rows={summary?.by_model || []} />
+          <BreakdownCard title="Top users by cost" sub="Who triggers the spend" rows={summary?.by_user || []} />
+        </div>
+
+        {/* By kind chips */}
+        {(summary?.by_kind?.length || 0) > 0 && (
+          <div style={{ ...CARD, padding: '14px 18px', marginBottom: 16 }}>
+            <SectionTitle title="By type of call" />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+              {summary!.by_kind.map((k) => (
+                <div key={k.name} style={{ display: 'flex', alignItems: 'center', gap: 9, border: `1px solid ${LINE}`, borderRadius: 999, padding: '7px 13px' }}>
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: KIND_COLOR[k.name] || '#999' }} />
+                  <span style={{ fontWeight: 700, fontSize: 13, textTransform: 'capitalize' }}>{k.name}</span>
+                  <span style={{ color: MUTE, fontSize: 12.5 }}>{num(k.calls)} calls</span>
+                  <span style={{ fontWeight: 800, fontSize: 13, color: PINK, fontVariantNumeric: 'tabular-nums' }}>{usd(k.cost)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Recent calls */}
+        <div style={{ ...CARD, padding: 0, overflow: 'hidden' }}>
+          <div style={{ padding: '14px 18px', borderBottom: `1px solid ${LINE}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <SectionTitle title="Recent calls" sub="The latest individual AI calls" nomargin />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {['', 'chat', 'parse', 'image', 'audio', 'embedding'].map((k) => (
+                <button key={k || 'all'} onClick={() => setKind(k)} style={{ border: `1px solid ${kind === k ? PINK : LINE}`, background: kind === k ? '#FDF1F6' : '#fff', color: kind === k ? PINK : MUTE, borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer', textTransform: 'capitalize' }}>
+                  {k || 'All'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead>
+                <tr style={{ color: MUTE, textAlign: 'left' }}>
+                  {['Time', 'User', 'Feature', 'Model', 'Type', 'In', 'Out', 'Cost', 'ms', ''].map((h, i) => (
+                    <th key={h || i} style={{ padding: '10px 14px', fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.3, whiteSpace: 'nowrap', borderBottom: `1px solid ${LINE}` }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((c) => (
+                  <tr key={c.id} style={{ borderBottom: `1px solid ${LINE}` }}>
+                    <td style={td}>{new Date(c.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                    <td style={{ ...td, maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.user_email || <span style={{ color: '#aaa' }}>—</span>}</td>
+                    <td style={{ ...td, color: MUTE, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.feature || '—'}</td>
+                    <td style={td}>{c.model || '—'}</td>
+                    <td style={td}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: KIND_COLOR[c.kind || ''] || '#bbb' }} />
+                        <span style={{ textTransform: 'capitalize' }}>{c.kind}</span>
+                      </span>
+                    </td>
+                    <td style={{ ...td, fontVariantNumeric: 'tabular-nums' }}>{compact(c.input_tokens || 0)}</td>
+                    <td style={{ ...td, fontVariantNumeric: 'tabular-nums' }}>{compact(c.output_tokens || 0)}</td>
+                    <td style={{ ...td, fontWeight: 800, color: PINK, fontVariantNumeric: 'tabular-nums' }}>{usd(c.estimated_cost_usd || 0)}</td>
+                    <td style={{ ...td, color: MUTE, fontVariantNumeric: 'tabular-nums' }}>{c.latency_ms ?? '—'}</td>
+                    <td style={td}>{c.ok === false ? <span style={{ color: '#C9372C', fontWeight: 700 }}>fail</span> : <span style={{ color: '#1A9D55' }}>✓</span>}</td>
+                  </tr>
+                ))}
+                {!recent.length && !loading && (
+                  <tr><td colSpan={10} style={{ ...td, textAlign: 'center', color: MUTE, padding: '30px 14px' }}>No calls recorded in this window yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <p style={{ fontSize: 11.5, color: MUTE, margin: '14px 2px 4px', lineHeight: 1.5 }}>
+          {summary?.note || 'Cost is an estimate from token counts and a local price table, not an exact bill. Tokens are exact; image and audio are approximate. The authoritative figure is the OpenAI dashboard.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const td: CSSProperties = { padding: '10px 14px', whiteSpace: 'nowrap' };
+
+function SectionTitle({ title, sub, nomargin }: { title: string; sub?: string; nomargin?: boolean }) {
+  return (
+    <div style={{ marginBottom: nomargin ? 0 : 4 }}>
+      <div style={{ fontSize: 14.5, fontWeight: 800, letterSpacing: -0.2, color: INK }}>{title}</div>
+      {sub && <div style={{ fontSize: 12, color: MUTE, marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function BreakdownCard({ title, sub, rows }: { title: string; sub?: string; rows: AiUsageRow[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.cost));
+  const top = rows.slice(0, 8);
+  return (
+    <div style={{ ...CARD, padding: '16px 18px' }}>
+      <SectionTitle title={title} sub={sub} />
+      <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 11 }}>
+        {top.map((r) => (
+          <div key={r.name}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, marginBottom: 4 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: INK, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.name}>{r.name}</span>
+              <span style={{ fontSize: 12.5, fontWeight: 800, color: PINK, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{usd(r.cost)}</span>
+            </div>
+            <div style={{ height: 7, borderRadius: 4, background: '#F1ECEF', overflow: 'hidden' }}>
+              <div style={{ width: `${Math.max(2, (r.cost / max) * 100)}%`, height: '100%', borderRadius: 4, background: `linear-gradient(90deg,#C21A5B,${PINK})` }} />
+            </div>
+            <div style={{ fontSize: 11, color: MUTE, marginTop: 3 }}>{num(r.calls)} calls · {compact(r.input_tokens + r.output_tokens)} tokens{r.images ? ` · ${num(r.images)} imgs` : ''}</div>
+          </div>
+        ))}
+        {!top.length && <div style={{ fontSize: 12.5, color: MUTE, padding: '10px 0' }}>Nothing yet.</div>}
+      </div>
+    </div>
+  );
+}
+
+function DayChart({ data, max }: { data: { day: string; cost: number; calls: number }[]; max: number }) {
+  if (!data.length) return <div style={{ fontSize: 12.5, color: MUTE, padding: '18px 0' }}>No data yet in this window.</div>;
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, marginTop: 14 }}>
+      {data.map((d) => (
+        <div key={d.day} title={`${d.day} · ${usd(d.cost)} · ${d.calls} calls`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', minWidth: 3 }}>
+          <div style={{ height: `${Math.max(2, (d.cost / max) * 100)}%`, background: `linear-gradient(180deg,${PINK},#F48FBB)`, borderRadius: '3px 3px 0 0' }} />
+        </div>
+      ))}
+    </div>
+  );
+}

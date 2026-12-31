@@ -377,6 +377,51 @@ export interface AccessCodeRedemption {
   effective_status?: 'active' | 'lapsed' | 'revoked' | 'superseded' | 'not_redeemed';
 }
 
+/** One row of the AI-usage breakdowns (by feature, model or user). */
+export interface AiUsageRow {
+  name: string;
+  calls: number;
+  cost: number;
+  input_tokens: number;
+  output_tokens: number;
+  images: number;
+}
+
+export interface AiUsageSummary {
+  days: number;
+  totals: {
+    calls: number;
+    cost: number;
+    input_tokens: number;
+    output_tokens: number;
+    images: number;
+    errors: number;
+  };
+  by_model: AiUsageRow[];
+  by_feature: AiUsageRow[];
+  by_user: AiUsageRow[];
+  by_kind: AiUsageRow[];
+  by_day: { day: string; calls: number; cost: number }[];
+  note: string;
+}
+
+export interface AiUsageCall {
+  id: string;
+  at: string;
+  feature?: string;
+  user_email?: string;
+  workspace_id?: string;
+  model?: string;
+  kind?: string;
+  input_tokens?: number;
+  output_tokens?: number;
+  image_count?: number;
+  estimated_cost_usd?: number;
+  latency_ms?: number;
+  ok?: boolean;
+  key_label?: string;
+}
+
 export class AdminService {
   /**
    * Get all users with pagination, search, and sorting
@@ -489,6 +534,34 @@ export class AdminService {
   /** Which model makes the app's pictures, and today's pictures by model. */
   static async getImageEngine(): Promise<ImageEngineInfo> {
     const response = await UriHttpClient.getClient().get('/api/admin/image-lab/engine');
+    return response.data;
+  }
+
+  /** Per-call OpenAI usage audit log — totals and breakdowns over the last `days`. */
+  static async getAiUsageSummary(days = 30): Promise<AiUsageSummary> {
+    const response = await UriHttpClient.getClient().get('/api/admin/ai-usage/summary', {
+      params: { days },
+    });
+    return response.data;
+  }
+
+  /** The most recent individual AI calls, for the live table. */
+  static async getAiUsageRecent(params: {
+    days?: number;
+    limit?: number;
+    feature?: string;
+    user?: string;
+    kind?: string;
+  } = {}): Promise<{ items: AiUsageCall[]; count: number }> {
+    const response = await UriHttpClient.getClient().get('/api/admin/ai-usage/recent', {
+      params: {
+        days: params.days ?? 30,
+        limit: params.limit ?? 100,
+        ...(params.feature ? { feature: params.feature } : {}),
+        ...(params.user ? { user: params.user } : {}),
+        ...(params.kind ? { kind: params.kind } : {}),
+      },
+    });
     return response.data;
   }
 
