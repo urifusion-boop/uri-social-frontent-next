@@ -92,6 +92,7 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
   const router = useRouter();
 
   const [days, setDays] = useState(30);
+  const [today, setToday] = useState(false);
   const [summary, setSummary] = useState<AiUsageSummary | null>(null);
   const [recent, setRecent] = useState<AiUsageCall[]>([]);
   const [costs, setCosts] = useState<OpenAiCosts | null>(null);
@@ -108,20 +109,21 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
     setErr('');
     try {
       const [s, r] = await Promise.all([
-        AdminService.getAiUsageSummary(days),
-        AdminService.getAiUsageRecent({ days, limit: 150, kind: kind || undefined }),
+        AdminService.getAiUsageSummary(days, today),
+        AdminService.getAiUsageRecent({ days, today, limit: 150, kind: kind || undefined }),
       ]);
       setSummary(s);
       setRecent(r.items || []);
       // Billed cross-project cost is slower and optional — load it on its own so
-      // it never blocks or fails the rest of the page.
-      AdminService.getOpenAiCosts(days).then(setCosts).catch(() => setCosts(null));
+      // it never blocks or fails the rest of the page. OpenAI's Costs API is daily-grained,
+      // so "today" still asks for the 1-day window.
+      AdminService.getOpenAiCosts(today ? 1 : days).then(setCosts).catch(() => setCosts(null));
     } catch (e: unknown) {
       setErr('Could not load AI usage. ' + (e instanceof Error ? e.message : ''));
     } finally {
       setLoading(false);
     }
-  }, [days, kind]);
+  }, [days, today, kind]);
 
   useEffect(() => {
     if (isAdminUser) load();
@@ -160,11 +162,26 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {/* range segmented control */}
           <div style={{ display: 'flex', background: '#F2EEF1', borderRadius: 10, padding: 3 }}>
-            {[7, 30, 90].map((d) => (
-              <button key={d} onClick={() => setDays(d)} style={{ border: 'none', background: days === d ? '#fff' : 'transparent', color: days === d ? PINK : MUTE, fontWeight: 700, fontSize: 12.5, padding: '6px 13px', borderRadius: 8, cursor: 'pointer', boxShadow: days === d ? '0 1px 2px rgba(0,0,0,.08)' : 'none' }}>
-                {d}d
-              </button>
-            ))}
+            {([['today', 'Today'], [7, '7d'], [30, '30d'], [90, '90d']] as [number | 'today', string][]).map(
+              ([val, lbl]) => {
+                const active = val === 'today' ? today : !today && days === val;
+                return (
+                  <button
+                    key={lbl}
+                    onClick={() => {
+                      if (val === 'today') setToday(true);
+                      else {
+                        setToday(false);
+                        setDays(val as number);
+                      }
+                    }}
+                    style={{ border: 'none', background: active ? '#fff' : 'transparent', color: active ? PINK : MUTE, fontWeight: 700, fontSize: 12.5, padding: '6px 13px', borderRadius: 8, cursor: 'pointer', boxShadow: active ? '0 1px 2px rgba(0,0,0,.08)' : 'none' }}
+                  >
+                    {lbl}
+                  </button>
+                );
+              },
+            )}
           </div>
           <button onClick={load} disabled={loading} style={{ background: `linear-gradient(135deg,#C21A5B,${PINK})`, color: '#fff', border: 'none', borderRadius: 9, padding: '9px 16px', fontSize: 12.5, fontWeight: 700, cursor: loading ? 'default' : 'pointer', display: 'flex', alignItems: 'center', gap: 8, opacity: loading ? 0.7 : 1, boxShadow: '0 2px 8px rgba(194,24,91,.22)' }}>
             <I n="refresh" s={15} c="#fff" />
@@ -196,13 +213,13 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
 
         {/* Spend over time */}
         <div style={{ ...CARD, padding: '16px 18px', marginBottom: 16 }}>
-          <SectionTitle title="Spend over time" sub={`Estimated cost per day · last ${days} days`} />
+          <SectionTitle title="Spend over time" sub={today ? 'Estimated cost · today (per day)' : `Estimated cost per day · last ${days} days`} />
           <DayChart data={summary?.by_day || []} max={maxDay} />
         </div>
 
         {/* Billed cost across every OpenAI project (authoritative, from OpenAI) */}
         <div style={{ ...CARD, padding: '16px 18px', marginBottom: 16 }}>
-          <SectionTitle title="OpenAI billed cost · all projects" sub={`Actual charges from OpenAI across every project · last ${days} days`} />
+          <SectionTitle title="OpenAI billed cost · all projects" sub={today ? 'Actual charges from OpenAI across every project · today' : `Actual charges from OpenAI across every project · last ${days} days`} />
           <OpenAiCostsPanel costs={costs} />
         </div>
 
@@ -337,6 +354,13 @@ function BreakdownCard({ title, sub, rows }: { title: string; sub?: string; rows
   );
 }
 
+const dayTick = (iso: string) => {
+  // "2026-12-31" -> "Dec 31" without constructing a Date (avoids TZ drift on the label)
+  const [, m, d] = (iso || '').split('-');
+  const months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return m && d ? `${months[+m] || ''} ${+d}` : iso;
+};
+
 function DayChart({ data, max }: { data: { day: string; cost: number; calls: number }[]; max: number }) {
   if (!data.length) return <div style={{ fontSize: 12.5, color: MUTE, padding: '18px 0' }}>No data yet in this window.</div>;
   const totalCost = data.reduce((s, d) => s + (d.cost || 0), 0);
@@ -344,7 +368,11 @@ function DayChart({ data, max }: { data: { day: string; cost: number; calls: num
   // When nothing cost anything (e.g. every call failed, so no tokens were billed)
   // the cost bars would all be invisible — plot call volume instead and say so.
   const byCalls = totalCost <= 0 && totalCalls > 0;
-  const scale = byCalls ? Math.max(1, ...data.map((d) => d.calls)) : max;
+  const scale = byCalls ? Math.max(1, ...data.map((d) => d.calls)) : Math.max(max, 0.0001);
+  // With only a handful of days a full-width bar reads as a solid slab, not a chart — cap the
+  // bar width and left-align so sparse ranges (and "Today") show discrete bars instead.
+  const sparse = data.length <= 4;
+  const peak = data.reduce((m, d) => ((byCalls ? d.calls : d.cost) > (byCalls ? m.calls : m.cost) ? d : m), data[0]);
   return (
     <>
       {byCalls && (
@@ -352,15 +380,27 @@ function DayChart({ data, max }: { data: { day: string; cost: number; calls: num
           No billable cost in this window — showing <b style={{ color: INK }}>calls per day</b> instead. {totalCalls} calls recorded at $0 (failed, or a free model).
         </div>
       )}
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, marginTop: 14 }}>
+      {/* peak + total */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 10, fontSize: 11, color: MUTE }}>
+        <span>Peak: <b style={{ color: INK }}>{byCalls ? `${num(peak.calls)} calls` : usd(peak.cost)}</b> on {dayTick(peak.day)}</span>
+        <span>Total <b style={{ color: INK }}>{byCalls ? `${num(totalCalls)} calls` : usd(totalCost)}</b></span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: sparse ? 'flex-start' : 'stretch', gap: sparse ? 8 : 3, height: 120, marginTop: 8, borderBottom: `1px solid ${LINE}`, paddingBottom: 1 }}>
         {data.map((d) => {
           const v = byCalls ? d.calls : d.cost;
+          const isPeak = d.day === peak.day && v > 0;
           return (
-            <div key={d.day} title={`${d.day} · ${usd(d.cost)} · ${d.calls} calls`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', minWidth: 3 }}>
-              <div style={{ height: `${v > 0 ? Math.max(2, (v / scale) * 100) : 0}%`, background: byCalls ? `linear-gradient(180deg,#8A8F98,#C9CDD3)` : `linear-gradient(180deg,${PINK},#F48FBB)`, borderRadius: '3px 3px 0 0' }} />
+            <div key={d.day} title={`${dayTick(d.day)} · ${usd(d.cost)} · ${d.calls} calls`} style={{ flex: sparse ? '0 0 auto' : '1 1 0', width: sparse ? 44 : undefined, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', minWidth: 3 }}>
+              <div style={{ height: `${v > 0 ? Math.max(3, (v / scale) * 100) : 0}%`, background: byCalls ? 'linear-gradient(180deg,#8A8F98,#C9CDD3)' : `linear-gradient(180deg,${isPeak ? '#B0124F' : PINK},#F48FBB)`, borderRadius: '3px 3px 0 0' }} />
             </div>
           );
         })}
+      </div>
+      {/* date ticks: first · middle · last */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 10.5, color: MUTE }}>
+        <span>{dayTick(data[0].day)}</span>
+        {data.length > 2 && <span>{dayTick(data[Math.floor(data.length / 2)].day)}</span>}
+        <span>{dayTick(data[data.length - 1].day)}</span>
       </div>
     </>
   );
