@@ -420,6 +420,10 @@ export interface AiUsageCall {
   latency_ms?: number;
   ok?: boolean;
   key_label?: string;
+  /** A human "who" resolved by the API: user email, the business (shop) name for
+   *  automated webhook-driven calls, or "Automated" for background jobs. */
+  actor?: string;
+  actor_kind?: 'user' | 'business' | 'system';
 }
 
 export interface OpenAiCosts {

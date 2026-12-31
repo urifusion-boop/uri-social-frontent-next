@@ -246,7 +246,7 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
               <thead>
                 <tr style={{ color: MUTE, textAlign: 'left' }}>
-                  {['Time', 'User', 'Feature', 'Model', 'Type', 'In', 'Out', 'Cost', 'ms', ''].map((h, i) => (
+                  {['Time', 'Who', 'Feature', 'Model', 'Type', 'In', 'Out', 'Cost', 'Latency', ''].map((h, i) => (
                     <th key={h || i} style={{ padding: '10px 14px', fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.3, whiteSpace: 'nowrap', borderBottom: `1px solid ${LINE}` }}>{h}</th>
                   ))}
                 </tr>
@@ -255,7 +255,21 @@ export default function AdminAiUsagePage({ onBack }: { onBack: () => void }) {
                 {recent.map((c) => (
                   <tr key={c.id} style={{ borderBottom: `1px solid ${LINE}` }}>
                     <td style={td}>{new Date(c.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-                    <td style={{ ...td, maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.user_email || <span style={{ color: '#aaa' }}>—</span>}</td>
+                    <td style={{ ...td, maxWidth: 190, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                      {c.actor || c.user_email ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.actor || c.user_email}</span>
+                          {c.actor_kind === 'business' && (
+                            <span title="Automated reply — attributed to the business" style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: '#1D6FD6', background: '#EAF3FF', border: '1px solid #D4E6FB', borderRadius: 5, padding: '1px 5px' }}>Auto</span>
+                          )}
+                          {c.actor_kind === 'system' && (
+                            <span title="Background / scheduled job" style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: '#777', background: '#F1F1F3', border: '1px solid #E4E4E8', borderRadius: 5, padding: '1px 5px' }}>System</span>
+                          )}
+                        </span>
+                      ) : (
+                        <span style={{ color: '#aaa' }}>—</span>
+                      )}
+                    </td>
                     <td style={{ ...td, color: MUTE, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.feature || '—'}</td>
                     <td style={td}>{c.model || '—'}</td>
                     <td style={td}>
