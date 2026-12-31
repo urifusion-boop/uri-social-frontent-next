@@ -28,6 +28,48 @@ export interface DeliveryConfig {
   updated_by: string;
 }
 
+/** One band of Uri's checkout commission. `up_to_naira: null` is the top band (everything above). */
+export interface CheckoutFeeTier {
+  up_to_naira: number | null;
+  percent: number;
+  cap_naira: number;
+  min_naira: number;
+  flat_naira: number;
+}
+
+export interface CheckoutFeeConfig {
+  config: {
+    enabled: boolean;
+    mode: string;
+    basis: string;
+    tiers: CheckoutFeeTier[];
+    note: string;
+    updated_by: string;
+    updated_at: string | null;
+  };
+  provider: {
+    name: string;
+    available: boolean;
+    percent: number;
+    flat_naira: number;
+    flat_from_naira: number;
+    cap_naira: number;
+  };
+  default_percent: number;
+  default_cap_naira: number;
+}
+
+export interface CheckoutFeePreview {
+  amount_naira: number;
+  uri_fee_naira: number;
+  uri_percent_effective: number;
+  uri_band_percent: number;
+  provider_fee_naira: number;
+  provider_name: string;
+  shop_receives_naira: number;
+  total_deducted_naira: number;
+}
+
 /** Uri's delivery and commission money across every business, in kobo. */
 export interface DeliveryMoneyOverview {
   currency: string;
@@ -933,6 +975,28 @@ export class AdminService {
   // Uri's delivery and commission money across every business (kobo).
   static async getDeliveryMoneyOverview(): Promise<DeliveryMoneyOverview> {
     const response = await UriHttpClient.getClient().get('/api/admin/money/overview');
+    return response.data;
+  }
+
+  // Uri's configurable checkout commission (the tiered rate Uri keeps on each sale).
+  static async getCheckoutFees(): Promise<CheckoutFeeConfig> {
+    const response = await UriHttpClient.getClient().get('/api/admin/checkout-fees');
+    return response.data;
+  }
+
+  static async saveCheckoutFees(body: {
+    enabled: boolean;
+    tiers: CheckoutFeeTier[];
+    note?: string;
+  }): Promise<CheckoutFeeConfig> {
+    const response = await UriHttpClient.getClient().put('/api/admin/checkout-fees', body);
+    return response.data;
+  }
+
+  static async previewCheckoutFee(amountNaira: number): Promise<CheckoutFeePreview> {
+    const response = await UriHttpClient.getClient().get('/api/admin/checkout-fees/preview', {
+      params: { amount_naira: amountNaira },
+    });
     return response.data;
   }
 }
