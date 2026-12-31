@@ -422,6 +422,18 @@ export interface AiUsageCall {
   key_label?: string;
 }
 
+export interface OpenAiCosts {
+  available: boolean;
+  reason?: string;
+  error?: string;
+  currency?: string;
+  total: number;
+  by_project: { project_id: string; name: string; cost: number }[];
+  by_day: { day: string; cost: number }[];
+  days: number;
+  cached?: boolean;
+}
+
 export class AdminService {
   /**
    * Get all users with pagination, search, and sorting
@@ -561,6 +573,14 @@ export class AdminService {
         ...(params.user ? { user: params.user } : {}),
         ...(params.kind ? { kind: params.kind } : {}),
       },
+    });
+    return response.data;
+  }
+
+  /** Billed OpenAI spend across every project, from OpenAI's Costs API (needs an org admin key). */
+  static async getOpenAiCosts(days = 30): Promise<OpenAiCosts> {
+    const response = await UriHttpClient.getClient().get('/api/admin/ai-usage/openai-costs', {
+      params: { days },
     });
     return response.data;
   }
