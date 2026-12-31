@@ -314,13 +314,29 @@ function BreakdownCard({ title, sub, rows }: { title: string; sub?: string; rows
 
 function DayChart({ data, max }: { data: { day: string; cost: number; calls: number }[]; max: number }) {
   if (!data.length) return <div style={{ fontSize: 12.5, color: MUTE, padding: '18px 0' }}>No data yet in this window.</div>;
+  const totalCost = data.reduce((s, d) => s + (d.cost || 0), 0);
+  const totalCalls = data.reduce((s, d) => s + (d.calls || 0), 0);
+  // When nothing cost anything (e.g. every call failed, so no tokens were billed)
+  // the cost bars would all be invisible — plot call volume instead and say so.
+  const byCalls = totalCost <= 0 && totalCalls > 0;
+  const scale = byCalls ? Math.max(1, ...data.map((d) => d.calls)) : max;
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, marginTop: 14 }}>
-      {data.map((d) => (
-        <div key={d.day} title={`${d.day} · ${usd(d.cost)} · ${d.calls} calls`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', minWidth: 3 }}>
-          <div style={{ height: `${Math.max(2, (d.cost / max) * 100)}%`, background: `linear-gradient(180deg,${PINK},#F48FBB)`, borderRadius: '3px 3px 0 0' }} />
+    <>
+      {byCalls && (
+        <div style={{ fontSize: 12, color: MUTE, marginTop: 4 }}>
+          No billable cost in this window — showing <b style={{ color: INK }}>calls per day</b> instead. {totalCalls} calls recorded at $0 (failed, or a free model).
         </div>
-      ))}
-    </div>
+      )}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, marginTop: 14 }}>
+        {data.map((d) => {
+          const v = byCalls ? d.calls : d.cost;
+          return (
+            <div key={d.day} title={`${d.day} · ${usd(d.cost)} · ${d.calls} calls`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', minWidth: 3 }}>
+              <div style={{ height: `${v > 0 ? Math.max(2, (v / scale) * 100) : 0}%`, background: byCalls ? `linear-gradient(180deg,#8A8F98,#C9CDD3)` : `linear-gradient(180deg,${PINK},#F48FBB)`, borderRadius: '3px 3px 0 0' }} />
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
