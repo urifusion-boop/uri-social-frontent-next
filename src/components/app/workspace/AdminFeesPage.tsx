@@ -121,28 +121,29 @@ function uriFeeFor(amountNaira: number, t: CheckoutFeeTier): number {
   return Math.max(0, Math.round(fee));
 }
 
-// The payment company's fee for one amount — mirrors backend base.cost() (kobo + ceil + cap).
-function processorFeeFor(amountNaira: number, s: ProcessorShape): number {
+// The company's part of the customer's processing fee — its headline % on the GOODS only (no flat, capped at its
+// "most"). This is the piece payment_fee adds for the company; the flat and its cut on delivery are carried by Uri.
+// Returned in kobo so the total rounds once.
+function companyShareKobo(amountNaira: number, s: ProcessorShape): number {
   const items = Math.round(Math.max(0, amountNaira) * 100);
   const bp = Math.round((s.percent || 0) * 100);
-  const flat = amountNaira >= (s.flat_from_naira || 0) ? Math.round((s.flat_naira || 0) * 100) : 0;
-  let fee = Math.ceil((items * bp) / 10000) + flat;
+  let fee = Math.floor((items * bp) / 10000);
   const most = Math.round((s.cap_naira || 0) * 100);
   if (most) fee = Math.min(fee, most);
-  return Math.max(0, Math.round(fee / 100));
+  return Math.max(0, fee);
 }
 
 const EMPTY_SHAPE: ProcessorShape = { percent: 0, flat_naira: 0, flat_from_naira: 0, cap_naira: 0 };
 
 interface Split {
   band: CheckoutFeeTier;
-  uri: number;
-  prov: number;
-  shop: number;
-  total: number;
-  uriPct: number;
-  provPct: number;
-  totalPct: number;
+  fee: number; // the Processing fee the customer is charged on top (goods only) — Uri's cut + the company's %
+  feeUri: number; // Uri's part of that fee
+  feeCompany: number; // the payment company's part of that fee (on goods, no flat)
+  customerPays: number; // goods + fee (delivery is added separately, fee-free)
+  feePct: number; // fee as % of the goods
+  uriPct: number; // Uri's part as % of the goods
+  provPct: number; // the company's part as % of the goods
 }
 
 export default function AdminFeesPage({ onBack }: { onBack: () => void }) {
@@ -257,24 +258,27 @@ export default function AdminFeesPage({ onBack }: { onBack: () => void }) {
   const splitFor = useCallback(
     (amt: number): Split => {
       const band = bandFor(amt);
-      const uri = enabled ? uriFeeFor(amt, band) : 0;
-      const prov = processorFeeFor(amt, shapeInForce);
-      const shop = Math.max(0, amt - uri - prov);
+      const uriKobo = enabled ? Math.round(uriFeeFor(amt, band) * 100) : 0;
+      const companyKobo = companyShareKobo(amt, shapeInForce);
+      const feeKobo = Math.ceil((uriKobo + companyKobo) / 100) * 100; // mirror payment_fee: round the total up to whole naira
+      const fee = feeKobo / 100;
+      const feeUri = uriKobo / 100;
+      const feeCompany = companyKobo / 100;
       return {
         band,
-        uri,
-        prov,
-        shop,
-        total: uri + prov,
-        uriPct: amt > 0 ? (uri / amt) * 100 : 0,
-        provPct: amt > 0 ? (prov / amt) * 100 : 0,
-        totalPct: amt > 0 ? ((uri + prov) / amt) * 100 : 0,
+        fee,
+        feeUri,
+        feeCompany,
+        customerPays: amt + fee,
+        feePct: amt > 0 ? (fee / amt) * 100 : 0,
+        uriPct: amt > 0 ? (feeUri / amt) * 100 : 0,
+        provPct: amt > 0 ? (feeCompany / amt) * 100 : 0,
       };
     },
     [bandFor, enabled, shapeInForce],
   );
   const calc = splitFor(Math.max(0, amount));
-  const calcTotal = Math.max(1, calc.shop + calc.uri + calc.prov);
+  const calcFee = Math.max(1, calc.feeUri + calc.feeCompany); // for the split-bar widths
 
   const save = async () => {
     if (hasErrors) {
@@ -390,12 +394,12 @@ export default function AdminFeesPage({ onBack }: { onBack: () => void }) {
               {/* HERO — the whole story in one line */}
               <div style={{ borderRadius: 16, padding: '18px 22px', marginBottom: 16, background: `linear-gradient(135deg,${PINK_DK},${PINK})`, color: '#fff', boxShadow: '0 6px 20px rgba(224,21,107,.22)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 15, letterSpacing: -0.2 }}>
-                  <I n="spark" s={17} c="#fff" /> Every card payment is split
+                  <I n="spark" s={17} c="#fff" /> One Processing fee, on the goods only
                 </div>
                 <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: '8px 0 0', color: 'rgba(255,255,255,.95)', maxWidth: 720 }}>
-                  When a customer pays, <b>{providerName}</b> keeps its processing rate, <b>Uri</b> keeps the commission you set,
-                  and the <b>shop</b> gets the rest. You control the two rates below. Use the calculator to see exactly
-                  who gets what on any order.
+                  At checkout the customer pays one <b>Processing fee</b> on the goods — <b>{providerName}</b>&apos;s processing rate
+                  plus the <b>Uri</b> commission you set. Delivery is added on its own and never carries this fee. You control the two
+                  rates below; use the calculator to see the exact fee on any order.
                 </p>
               </div>
 
@@ -566,10 +570,10 @@ export default function AdminFeesPage({ onBack }: { onBack: () => void }) {
                   <I n="calc" s={17} c={PINK} />
                   <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: -0.2 }}>Try a real sale</div>
                 </div>
-                <div style={{ fontSize: 12.5, color: MUTE, marginBottom: 14 }}>Type any order amount to see exactly who gets what.</div>
+                <div style={{ fontSize: 12.5, color: MUTE, marginBottom: 14 }}>Type the goods in an order to see the exact Processing fee the customer is charged.</div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
-                  <span style={{ fontSize: 13.5, color: INK, fontWeight: 600 }}>A customer pays</span>
+                  <span style={{ fontSize: 13.5, color: INK, fontWeight: 600 }}>Goods in the order</span>
                   <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
                     <span style={{ position: 'absolute', left: 11, fontSize: 14, color: MUTE, pointerEvents: 'none' }}>₦</span>
                     <input type="number" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value))} style={{ ...input, width: 160, paddingLeft: 24, fontWeight: 800 }} />
@@ -583,36 +587,36 @@ export default function AdminFeesPage({ onBack }: { onBack: () => void }) {
                   </div>
                 </div>
 
-                {/* result tiles */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 14 }}>
-                  <ResultTile icon="store" label="Shop receives" value={naira(calc.shop)} note="what the business keeps" accent={GREEN} big />
-                  <ResultTile icon="card" label={`${providerName} keeps`} value={naira(calc.prov)} note={pct(calc.provPct) + ' of the order'} accent={PROVIDER} />
-                  <ResultTile icon="uri" label="Uri keeps" value={naira(calc.uri)} note={pct(calc.uriPct) + ' of the order'} accent={PINK} />
-                </div>
-
-                {/* total out */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '11px 14px', borderRadius: 11, background: '#fff', border: `1px solid ${LINE}`, marginBottom: 14, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 13, color: MUTE, fontWeight: 700 }}>Total fees that leave this sale</span>
-                  <span style={{ fontSize: 15, fontWeight: 800, color: INK, fontVariantNumeric: 'tabular-nums' }}>
-                    {naira(calc.total)} <span style={{ color: MUTE, fontWeight: 700, fontSize: 13 }}>({pct(calc.totalPct)})</span>
+                {/* the headline: the Processing fee the customer sees at checkout */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 16px', borderRadius: 12, background: PINK_DK, color: '#fff', marginBottom: 14, flexWrap: 'wrap', boxShadow: '0 4px 14px rgba(224,21,107,.2)' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700 }}>
+                    <I n="card" s={16} c="#fff" /> Processing fee the customer pays
+                  </span>
+                  <span style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.5, fontVariantNumeric: 'tabular-nums' }}>
+                    {naira(calc.fee)} <span style={{ fontWeight: 700, fontSize: 13, opacity: 0.9 }}>({pct(calc.feePct)} of the goods)</span>
                   </span>
                 </div>
 
-                {/* split bar */}
+                {/* what that fee is made of */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 14 }}>
+                  <ResultTile icon="card" label={`${providerName}'s share`} value={naira(calc.feeCompany)} note={pct(calc.provPct) + ' of the goods'} accent={PROVIDER} />
+                  <ResultTile icon="uri" label="Uri's share" value={naira(calc.feeUri)} note={pct(calc.uriPct) + ' of the goods'} accent={PINK} />
+                  <ResultTile icon="store" label="Customer pays in total" value={naira(calc.customerPays)} note="goods + fee (+ delivery, separate)" accent={GREEN} big />
+                </div>
+
+                {/* split bar — the two parts of the fee */}
                 <div style={{ display: 'flex', height: 34, borderRadius: 10, overflow: 'hidden', border: `1px solid ${LINE}`, fontSize: 11, fontWeight: 800, color: '#fff' }}>
-                  <Seg w={(calc.shop / calcTotal) * 100} c={GREEN} label={naira(calc.shop)} />
-                  <Seg w={(calc.prov / calcTotal) * 100} c={PROVIDER} label={naira(calc.prov)} />
-                  <Seg w={(calc.uri / calcTotal) * 100} c={PINK} label={naira(calc.uri)} />
+                  <Seg w={(calc.feeCompany / calcFee) * 100} c={PROVIDER} label={naira(calc.feeCompany)} />
+                  <Seg w={(calc.feeUri / calcFee) * 100} c={PINK} label={naira(calc.feeUri)} />
                 </div>
                 <div style={{ display: 'flex', gap: 16, marginTop: 9, flexWrap: 'wrap' }}>
-                  <Legend c={GREEN} label="Shop" />
-                  <Legend c={PROVIDER} label={providerName} />
-                  <Legend c={PINK} label="Uri" />
+                  <Legend c={PROVIDER} label={`${providerName} (to process the payment)`} />
+                  <Legend c={PINK} label="Uri (commission)" />
                 </div>
 
                 <div style={{ fontSize: 11.5, color: MUTE, marginTop: 14, lineHeight: 1.5 }}>
-                  This assumes the shop absorbs the fees. If a shop chooses to pass fees to the customer, the customer
-                  pays these on top and the shop still receives the full {naira(Math.max(0, amount))}.
+                  This is the exact <b>Processing fee</b> the customer sees at checkout, worked out on the goods only — delivery
+                  is added on its own and never carries this fee. If a shop turns this off, it absorbs the fee out of its price instead.
                 </div>
               </div>
 
@@ -706,15 +710,14 @@ function SplitLine({ amount, s, providerName }: { amount: number; s: Split; prov
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 9, background: '#FBFAFB', border: `1px dashed ${LINE}`, fontSize: 12.5, color: MUTE, flexWrap: 'wrap' }}>
       <I n="spark" s={14} c={PINK} />
-      On a <b style={{ color: INK }}>{naira(amount)}</b> order:
+      On <b style={{ color: INK }}>{naira(amount)}</b> of goods, the customer&apos;s fee is
+      <b style={{ color: PINK_DK }}>{naira(s.fee)}</b> <span style={{ color: MUTE }}>({pct(s.feePct)})</span>
+      <span style={{ color: MUTE }}>—</span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-        <Dot c={PROVIDER} /> {providerName} <b style={{ color: PROVIDER }}>{naira(s.prov)}</b> <span style={{ color: MUTE }}>({pct(s.provPct)})</span>
+        <Dot c={PROVIDER} /> {providerName} <b style={{ color: PROVIDER }}>{naira(s.feeCompany)}</b>
       </span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-        <Dot c={PINK} /> Uri <b style={{ color: PINK_DK }}>{naira(s.uri)}</b> <span style={{ color: MUTE }}>({pct(s.uriPct)})</span>
-      </span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-        <Dot c={GREEN} /> Shop <b style={{ color: GREEN }}>{naira(s.shop)}</b>
+        <Dot c={PINK} /> Uri <b style={{ color: PINK_DK }}>{naira(s.feeUri)}</b>
       </span>
     </div>
   );
