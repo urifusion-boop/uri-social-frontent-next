@@ -76,13 +76,17 @@ export interface CheckoutFeeConfig {
 
 export interface CheckoutFeePreview {
   amount_naira: number;
+  /** The Processing fee the customer is charged on top (goods only): Uri's cut + the company's % on the goods. */
+  processing_fee_naira: number;
+  /** processing_fee as a % of the goods. */
+  fee_percent_effective: number;
   uri_fee_naira: number;
-  uri_percent_effective: number;
   uri_band_percent: number;
+  /** The payment company's part of the fee (its % on the goods, no flat). */
   provider_fee_naira: number;
   provider_name: string;
-  shop_receives_naira: number;
-  total_deducted_naira: number;
+  /** goods + processing fee (delivery is added separately, fee-free). */
+  customer_pays_naira: number;
 }
 
 /** Uri's delivery and commission money across every business, in kobo. */
